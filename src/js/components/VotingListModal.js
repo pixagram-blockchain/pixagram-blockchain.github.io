@@ -16,7 +16,7 @@ import { t, useLanguage } from "../utils/text";
 import { usePrices } from "../hooks/usePrices";
 import {
     voteSign, votePercentBp, formatPxs,
-    valueOfRshares, estimateVoteValue, fiatOf,
+    valueOfRshares, estimateVoteRshares, fiatOf,
     getRewardSnapshot, getRewardSnapshotSync,
     getVoterAccount, getVoterAccountSync,
 } from "../utils/voteValue";
@@ -189,24 +189,34 @@ function fullDate(ms, locales) {
 }
 
 /**
- * What one vote is worth right now — the HIVE estimate_upvote recipe:
- * rshares / recent_claims × reward_balance gives PXA; PXA is then priced
- * through usePrices() (PXA anchored in USD, PXS derived from it), never
- * through the raw 1:1 bootstrap feed. Chain rows use their rshares; an
- * optimistic placeholder is estimated from the voter's vesting shares
- * and current mana. Returns { pxs, usd, estimate, ready }.
+ * The rshares a vote row carries → { rshares, estimate, ready }. Chain rows
+ * know theirs; an optimistic placeholder is estimated from the voter's
+ * vesting shares (utils/voteValue) and is not ready until that account loads.
  */
-function voteValue(vote, snap, prices, accounts, api) {
+function voteRshares(vote, snap, accounts, api) {
     const estimate = !!(vote && vote._optimistic);
-    if (!vote || !snap || !snap.ok) return { pxs: 0, usd: 0, estimate, ready: false };
+    if (!vote || !snap || !snap.ok) return { rshares: 0, estimate, ready: false };
     if (estimate) {
         const acc = accounts[vote.voter] || getVoterAccountSync(api, vote.voter);
-        if (!acc) return { pxs: 0, usd: 0, estimate: true, ready: false };
-        const v = estimateVoteValue(acc, vote.weight, snap, prices);
-        return { pxs: v.pxs, usd: v.usd, estimate: true, ready: true };
+        if (!acc) return { rshares: 0, estimate: true, ready: false };
+        return { rshares: estimateVoteRshares(acc, vote.weight, snap), estimate: true, ready: true };
     }
-    const v = valueOfRshares(vote.rshares, snap, prices);
-    return { pxs: v.pxs, usd: v.usd, estimate: false, ready: true };
+    return { rshares: Number(vote.rshares) || 0, estimate: false, ready: true };
+}
+
+/**
+ * What one vote is worth right now: its share of the post's payout. The
+ * post's net rshares go through the reward fund's author curve (from
+ * hardfork 32 a vote counts for more the more votes its post has), and the
+ * payout is split between the votes in proportion to their rshares — so the
+ * upvotes minus the downvotes add up to the post's payout. PXA is then priced
+ * through usePrices() (PXA anchored in USD, PXS derived from it), never
+ * through the raw 1:1 bootstrap feed. Returns { pxs, usd, estimate, ready }.
+ */
+function voteValue(row, postNetRshares, snap, prices) {
+    if (!row.ready) return { pxs: 0, usd: 0, estimate: row.estimate, ready: false };
+    const v = valueOfRshares(row.rshares, snap, prices, postNetRshares);
+    return { pxs: v.pxs, usd: v.usd, estimate: row.estimate, ready: true };
 }
 
 /**
@@ -218,12 +228,21 @@ function voteValue(vote, snap, prices, accounts, api) {
 function rankVotes(votes, snap, prices, accounts, api) {
     const up = [];
     const down = [];
+    // The post's net rshares: every row counts, whichever tab it is listed
+    // on, a pending vote with the rshares it is estimated to carry.
+    const rows = [];
+    let postNetRshares = 0;
     for (const vote of Array.isArray(votes) ? votes : EMPTY_LIST) {
         // Direction from rshares first (weight isn't reliably the percent);
         // zeroed rows — what hivemind keeps after an unvote — are not votes.
         const sign = vote ? voteSign(vote) : 0;
         if (!sign || !vote.voter) continue;
-        const val = voteValue(vote, snap, prices, accounts, api);
+        const row = voteRshares(vote, snap, accounts, api);
+        postNetRshares += row.rshares;
+        rows.push({ vote, sign, row });
+    }
+    for (const { vote, sign, row } of rows) {
+        const val = voteValue(row, postNetRshares, snap, prices);
         // Percent only when the row actually knows it (|weight| ≤ 10 000);
         // bridge rows omit it and condenser rows may carry a curation weight.
         const bp = votePercentBp(vote);

@@ -9,7 +9,7 @@ import { withPrices } from "../hooks/usePrices";
 import { t, tk, tx } from "../utils/text";
 import { withLanguage } from "../utils/withLanguage";
 import {
-    estimateVoteValue, fiatOf, formatPxs,
+    estimateVoteValue, fiatOf, formatPxs, postRsharesFromVotes,
     getRewardSnapshot, getRewardSnapshotSync,
     getVoterAccount, getVoterAccountSync,
 } from "../utils/voteValue";
@@ -310,6 +310,10 @@ class VoteWeightDialog extends React.PureComponent {
             // caches so a re-opened dialog shows a figure on its first paint.
             snapshot: getRewardSnapshotSync(props.api),
             account: getVoterAccountSync(props.api, props.voter),
+            // The post's rshares ({ netRshares, ownRshares }): what a vote is
+            // worth depends on the votes its post already has (reward curve
+            // of hardfork 32). null until read.
+            post: null,
         };
         this._svgRef = null;
         this._dragging = false;
@@ -342,9 +346,12 @@ class VoteWeightDialog extends React.PureComponent {
                 weight: initialWeight(this.props.weight, this.props.defaultVotingPower, isUpvote),
                 broadcasting: false,
                 error: null,
+                post: null,
             });
             this._loadPricing();
-        } else if (this.props.open && (prevProps.api !== this.props.api || prevProps.voter !== this.props.voter)) {
+        } else if (this.props.open && (prevProps.api !== this.props.api || prevProps.voter !== this.props.voter
+            || prevProps.author !== this.props.author || prevProps.permlink !== this.props.permlink)) {
+            this.setState({ post: null });
             this._loadPricing();
         }
     }
@@ -354,9 +361,12 @@ class VoteWeightDialog extends React.PureComponent {
     // whose vesting shares and mana decide the rshares) — both optional props;
     // without them the confirm button shows only its icon. Fetches are RAM-
     // cached and deduped in utils/voteValue, so re-opening is instant.
+    // `author` + `permlink` name the post: its votes are read once per
+    // opening, because the same vote moves a post with many votes more than
+    // a post with few (reward curve of hardfork 32).
 
     _loadPricing = () => {
-        const { api, voter } = this.props;
+        const { api, voter, author, permlink } = this.props;
         if (!api) return;
         const token = ++this._pricingToken;
         const live = () => !this._unmounted && token === this._pricingToken;
@@ -368,20 +378,32 @@ class VoteWeightDialog extends React.PureComponent {
                 .then((acc) => { if (live() && acc) this.setState({ account: acc }); })
                 .catch(() => {});
         }
+        // A post that cannot be read is priced as a post without votes: the
+        // least the vote can be worth, never a figure the post would not pay.
+        const unread = postRsharesFromVotes(null, voter);
+        if (author && permlink && api.votes && typeof api.votes.getActiveVotes === "function") {
+            Promise.resolve()
+                .then(() => api.votes.getActiveVotes(author, permlink))
+                .then((rows) => { if (live()) this.setState({ post: postRsharesFromVotes(rows, voter) }); })
+                .catch(() => { if (live()) this.setState({ post: unread }); });
+        } else {
+            this.setState({ post: unread });
+        }
     };
 
     /**
-     * What a vote at `weight` would be worth right now → { pxs, fiat,
-     * currency, ready }. Pure math over the cached snapshot + account
-     * (HF20 vote evaluator → rshares → reward fund → PXA), priced through
-     * usePrices() — PXA anchored in USD, PXS derived from it — rather than
-     * the raw 1:1 bootstrap feed. Tracks the thumb live while dragging.
+     * What a vote at `weight` would add to (or take from) the post's payout
+     * right now → { pxs, fiat, currency, ready }. Pure math over the cached
+     * snapshot + account + the post's rshares (vote evaluator → rshares →
+     * author reward curve → reward fund → PXA), priced through usePrices() —
+     * PXA anchored in USD, PXS derived from it — rather than the raw 1:1
+     * bootstrap feed. Tracks the thumb live while dragging.
      */
     _estimate = (weight) => {
-        const { snapshot, account } = this.state;
+        const { snapshot, account, post } = this.state;
         const prices = this.props.prices;
-        const ready = !!(snapshot && snapshot.ok && account);
-        const value = ready ? estimateVoteValue(account, weight, snapshot, prices) : { pxs: 0, usd: 0 };
+        const ready = !!(snapshot && snapshot.ok && account && post);
+        const value = ready ? estimateVoteValue(account, weight, snapshot, prices, undefined, post) : { pxs: 0, usd: 0 };
         const fiat = fiatOf(value.usd, prices);
         return { pxs: value.pxs, fiat: fiat.amount, currency: fiat.currency, ready };
     };

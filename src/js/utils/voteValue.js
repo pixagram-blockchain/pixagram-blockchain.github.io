@@ -11,7 +11,8 @@
  *   mana            = voting_manabar regenerated to "now" (max = effective_vests × 1e6)
  *   used_mana       = mana × |weight| × 86 400 / 10 000
  *   rshares         = ceil(used_mana / (vote_power_reserve_rate × regen_seconds)) − dust
- *   PXA             = rshares / reward_fund.recent_claims × reward_fund.reward_balance
+ *   claims          = author_reward_curve(net rshares of the post)
+ *   PXA             = claims / reward_fund.recent_claims × reward_fund.reward_balance
  *   USD             = PXA × pxaUsd                       (PricesAPI / usePrices)
  *   PXS             = USD / pxsUsd  =  PXA × pxaUsd / pxsUsd
  *
@@ -22,12 +23,25 @@
  * (feed.base PXS / feed.quote PXA — 1:1 while the chain bootstraps) is only
  * the fallback when no price is available at all; pricing rewards through
  * the raw feed and then multiplying by PricesAPI's pxsUsd counted every PXA
- * as a full PXS, ~50× too much. Everything above is the marginal, linear
- * value of one vote (what the recipe computes). For a WHOLE post the chain
- * applies the reward fund's `author_reward_curve` to net_rshares before
- * dividing by recent_claims — payoutPxsForRshares() / estimatePayoutDeltaPxs()
- * implement that curve so a card's estimated payout tracks the chain figure
- * even on a convergent-linear fund.
+ * as a full PXS, ~50× too much.
+ *
+ * What a vote is worth depends on the post it lands on. The chain applies the
+ * reward fund's `author_reward_curve` to the post's net rshares, and from
+ * hardfork 32 that curve is `capped_quadratic`:
+ *
+ *   claims = r × min(r + c/20, c) / c        c = reward_fund.author_reward_ceiling
+ *
+ * A vote on a post with next to no votes counts for 5% of a vote on a post at
+ * the ceiling, and for more with every vote the post has. So:
+ *
+ *   · payoutPxsForRshares()       what a post holding r net rshares is paid;
+ *   · estimatePayoutDeltaPxs()    what rshares landing on a post change;
+ *   · estimateVoteValue(…, post)  the same for a vote about to be cast;
+ *   · valueOfRshares(…, postNet)  a vote's share of its post's payout (the
+ *                                 shares of all votes add up to the payout);
+ *   · rsharesToPxa() / rsharesToPxs() / valueOfRshares() without a post are
+ *     the recipe's linear figure — after hardfork 32 the MOST the rshares can
+ *     be worth (on a post at the ceiling), up to 20× too much for a small post.
  *
  * Nothing here touches the network on its own: getRewardSnapshot() and
  * getVoterAccount() are the only fetchers, both RAM-cached per api instance
@@ -48,6 +62,7 @@ export const VOTE_DEFAULTS = Object.freeze({
     dustThreshold: 50000000,   // *_VOTE_DUST_THRESHOLD
     reserveRate: 10,           // dgp.vote_power_reserve_rate
     pxsPerPxa: 1,              // feed fallback — the bootstrap feed reads 1:1
+    rewardFloorBp: 500,        // PIXA_REWARD_FLOOR: a vote on the smallest post, in 1/10000 of a vote at the ceiling
 });
 
 const SNAPSHOT_TTL_MS = 60_000;
@@ -164,6 +179,7 @@ function getChainConstants(api) {
         return {
             regenSeconds: pick('_VOTING_MANA_REGENERATION_SECONDS', VOTE_DEFAULTS.regenSeconds),
             dustThreshold: pick('_VOTE_DUST_THRESHOLD', VOTE_DEFAULTS.dustThreshold),
+            rewardFloorBp: pick('_REWARD_FLOOR', VOTE_DEFAULTS.rewardFloorBp),
         };
     })();
     CONFIG_CACHE.set(api, p);
@@ -224,6 +240,11 @@ export async function getRewardSnapshot(api, { maxAge = SNAPSHOT_TTL_MS, force =
             recentClaims: Number(fund && fund.recent_claims) || 0,
             curve: String((fund && fund.author_reward_curve) || 'linear'),
             contentConstant: Number(fund && fund.content_constant) || 0,
+            // Hardfork 32: the ceiling of the capped_quadratic curve, in net
+            // rshares of a post. Absent before the hardfork and 0 until a
+            // post has been paid under the curve; both read as "no ceiling".
+            rewardCeiling: Number(fund && fund.author_reward_ceiling) || 0,
+            rewardFloorBp: consts.rewardFloorBp,
             pxsPerPxa,
             reserveRate: Number(dgp && dgp.vote_power_reserve_rate) || VOTE_DEFAULTS.reserveRate,
             downvotePoolPercent: Number(dgp && dgp.downvote_pool_percent) || 0,
@@ -294,22 +315,66 @@ export function fiatOf(usd, prices) {
 }
 
 /**
- * { pxa, pxs, usd } of a bag of rshares, sign preserved. `pxa` is chain
- * arithmetic; `pxs` and `usd` go through `prices` (usd is 0 when neither
- * token has a price — never a made-up number).
+ * { pxa, pxs, usd } of an amount of PXA from the reward fund, sign preserved.
+ * `pxs` and `usd` go through `prices` (usd is 0 when neither token has a
+ * price — never a made-up number).
  */
-export function valueOfRshares(rshares, snap, prices) {
-    const pxa = rsharesToPxa(rshares, snap);
-    const pxs = pxa * rewardPxsPerPxa(snap, prices);
+export function priceOfPxa(pxa, snap, prices) {
+    const amount = Number(pxa) || 0;
+    const pxs = amount * rewardPxsPerPxa(snap, prices);
     const { pxaUsd, pxsUsd } = usdPrices(prices);
-    const usd = pxaUsd ? pxa * pxaUsd : (pxsUsd ? pxs * pxsUsd : 0);
-    return { pxa, pxs, usd };
+    const usd = pxaUsd ? amount * pxaUsd : (pxsUsd ? pxs * pxsUsd : 0);
+    return { pxa: amount, pxs, usd };
 }
 
-/** valueOfRshares() for a vote at `weight` cast now by `account`, plus the rshares it would carry. */
-export function estimateVoteValue(account, weight, snap, prices, nowMs) {
+/**
+ * { pxa, pxs, usd } of a bag of rshares, sign preserved.
+ *
+ * With `postNetRshares` (the net rshares of the post the rshares sit on):
+ * their share of that post's payout — the post's payout split between its
+ * votes in proportion to their rshares, so the upvotes minus the downvotes of
+ * a post add up to what the post is paid. Without it: the linear figure, which
+ * from hardfork 32 is what the rshares are worth on a post at the ceiling.
+ */
+export function valueOfRshares(rshares, snap, prices, postNetRshares) {
+    let pxa = rsharesToPxa(rshares, snap);
+    if (postNetRshares != null && postNetRshares !== '') pxa *= curveWeight(postNetRshares, snap);
+    return priceOfPxa(pxa, snap, prices);
+}
+
+/**
+ * { netRshares, ownRshares } of a post from its vote rows (get_active_votes,
+ * a card's active_votes): what estimateVoteValue() needs to price a vote on
+ * that post. A post's net rshares are the sum of its votes' rshares;
+ * `ownRshares` are those `voter` already has on it (0 without a vote).
+ */
+export function postRsharesFromVotes(votes, voter) {
+    let netRshares = 0;
+    let ownRshares = 0;
+    for (const v of Array.isArray(votes) ? votes : []) {
+        const rs = Number(v && v.rshares);
+        if (!Number.isFinite(rs)) continue;
+        netRshares += rs;
+        if (voter && v.voter === voter) ownRshares += rs;
+    }
+    return { netRshares, ownRshares };
+}
+
+/**
+ * What a vote at `weight` cast now by `account` is worth, plus the rshares it
+ * would carry → { rshares, pxa, pxs, usd }.
+ *
+ * With `post` = { netRshares, ownRshares } (see postRsharesFromVotes): the
+ * change in that post's payout when the vote lands, replacing the voter's
+ * previous vote if there is one. Without it: the linear figure (see
+ * valueOfRshares).
+ */
+export function estimateVoteValue(account, weight, snap, prices, nowMs, post) {
     const rshares = estimateVoteRshares(account, weight, snap, nowMs);
-    return { rshares, ...valueOfRshares(rshares, snap, prices) };
+    if (!post) return { rshares, ...valueOfRshares(rshares, snap, prices) };
+    const own = Number(post.ownRshares) || 0;
+    const pxa = estimatePayoutDeltaPxa({ baseNetRshares: Number(post.netRshares) || 0, deltaRshares: rshares - own }, snap);
+    return { rshares, ...priceOfPxa(pxa, snap, prices) };
 }
 
 // ── Reward curve (whole-post math) ────────────────────────────────────
@@ -317,13 +382,25 @@ export function estimateVoteValue(account, weight, snap, prices, nowMs) {
 /**
  * evaluate_reward_curve(): claims for a post's net rshares under the fund's
  * author curve. `linear` is the identity; `convergent_linear` (HF21 Hive)
- * halves tiny posts and converges to linear for large ones.
+ * halves tiny posts and converges to linear for large ones;
+ * `capped_quadratic` (Pixa hardfork 32) is Steem's first curve between a
+ * floor and a ceiling: r × min(r + floor, c) / c, with c the fund's
+ * author_reward_ceiling and floor 5% of it. A vote counts for 5% on the
+ * smallest post, for more with every vote the post has, and in full from
+ * 95% of the ceiling on. Without a ceiling yet (c = 0) the curve is linear.
  */
 export function claimsForRshares(rshares, snap) {
     const r = Math.max(0, Number(rshares) || 0);
     const curve = snap && snap.curve;
     const s = snap && snap.contentConstant > 0 ? snap.contentConstant : 0;
     switch (curve) {
+        case 'capped_quadratic': {
+            const c = snap && snap.rewardCeiling > 0 ? snap.rewardCeiling : 0;
+            if (!(c > 0)) return r;
+            const floorBp = snap.rewardFloorBp > 0 ? snap.rewardFloorBp : VOTE_DEFAULTS.rewardFloorBp;
+            // The node works in whole numbers: floor(c × floorBp / 10000).
+            return r * Math.min(r + Math.floor(c * floorBp / HUNDRED_PERCENT), c) / c;
+        }
         case 'convergent_linear':
             return s > 0 ? ((r + s) * (r + s) - s * s) / (r + 4 * s) : r;
         case 'convergent_square_root':
@@ -338,15 +415,36 @@ export function claimsForRshares(rshares, snap) {
 }
 
 /**
+ * What one rshare of a post holding `netRshares` counts for, next to the
+ * linear figure: claims / rshares. 1 on a linear fund; 0.05 … 1 under
+ * `capped_quadratic` (the floor on a post without votes, 1 from 95% of the
+ * ceiling on). A post without positive net rshares reads as the smallest post.
+ */
+export function curveWeight(netRshares, snap) {
+    const r = Math.max(1, Number(netRshares) || 0);
+    return claimsForRshares(r, snap) / r;
+}
+
+/** Payout (PXA) for a post holding `netRshares` — chain arithmetic, before pricing. */
+export function payoutPxaForRshares(netRshares, snap) {
+    if (!snap || !snap.ok) return 0;
+    return snap.rewardBalance * claimsForRshares(netRshares, snap) / snap.recentClaims;
+}
+
+/**
  * Payout (PXS) for a post holding `netRshares`, priced through `prices`
  * (usePrices() result) — the raw feed only when no price is known.
  */
 export function payoutPxsForRshares(netRshares, snap, prices) {
-    if (!snap || !snap.ok) return 0;
-    return snap.rewardBalance * claimsForRshares(netRshares, snap) / snap.recentClaims * rewardPxsPerPxa(snap, prices);
+    return payoutPxaForRshares(netRshares, snap) * rewardPxsPerPxa(snap, prices);
 }
 
-/** Linear value of a bag of rshares (sign preserved), in PXA / PXS — the recipe's formula. */
+/**
+ * Linear value of a bag of rshares (sign preserved), in PXA / PXS — the
+ * recipe's formula. From hardfork 32 this is what the rshares are worth on a
+ * post at the ceiling of the curve, the most they can be worth; for a given
+ * post use valueOfRshares(…, postNetRshares) or estimatePayoutDeltaPxs().
+ */
 export function rsharesToPxa(rshares, snap) {
     if (!snap || !snap.ok) return 0;
     return (Number(rshares) || 0) / snap.recentClaims * snap.rewardBalance;
@@ -356,16 +454,25 @@ export function rsharesToPxs(rshares, snap, prices) {
 }
 
 /**
- * Change in a post's payout when `deltaRshares` land on it. Curve-aware when
- * the post's current net_rshares are known; falls back to the linear vote
- * value otherwise (a fund on the `linear` curve gives identical results).
+ * Change in a post's payout (PXA) when `deltaRshares` land on it, by the
+ * fund's curve: payout(base + delta) − payout(base). When the post's current
+ * net rshares are not known, the rshares are valued as a post of their own —
+ * the least they can be worth under `capped_quadratic`, and the linear vote
+ * value on a `linear` fund.
  */
-export function estimatePayoutDeltaPxs({ baseNetRshares, deltaRshares }, snap, prices) {
+export function estimatePayoutDeltaPxa({ baseNetRshares, deltaRshares }, snap) {
     const delta = Number(deltaRshares) || 0;
     if (!snap || !snap.ok || delta === 0) return 0;
     const base = baseNetRshares == null || baseNetRshares === '' ? null : Number(baseNetRshares);
-    if (base == null || !Number.isFinite(base) || snap.curve === 'linear') return rsharesToPxs(delta, snap, prices);
-    return payoutPxsForRshares(base + delta, snap, prices) - payoutPxsForRshares(base, snap, prices);
+    if (base == null || !Number.isFinite(base)) {
+        return (delta < 0 ? -1 : 1) * payoutPxaForRshares(Math.abs(delta), snap);
+    }
+    return payoutPxaForRshares(base + delta, snap) - payoutPxaForRshares(base, snap);
+}
+
+/** estimatePayoutDeltaPxa() priced in PXS through `prices`. */
+export function estimatePayoutDeltaPxs(args, snap, prices) {
+    return estimatePayoutDeltaPxa(args, snap) * rewardPxsPerPxa(snap, prices);
 }
 
 // ── Account-side math ─────────────────────────────────────────────────
@@ -477,7 +584,10 @@ export function estimateVoteRshares(account, weight, snap, nowMs) {
     return w < 0 ? -rshares : rshares;
 }
 
-/** Marginal (linear) value in PXS of a vote at `weight` cast now — the recipe's headline figure. */
+/**
+ * Linear value in PXS of a vote at `weight` cast now — the recipe's headline
+ * figure; from hardfork 32 the most the vote can be worth (see rsharesToPxa).
+ */
 export function estimateVotePxs(account, weight, snap, nowMs, prices) {
     return rsharesToPxs(estimateVoteRshares(account, weight, snap, nowMs), snap, prices);
 }
