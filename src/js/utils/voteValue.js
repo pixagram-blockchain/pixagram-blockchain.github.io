@@ -8,13 +8,18 @@
  * adapted to Pixa:
  *
  *   effective_vests = vesting_shares + received − delegated (− next weekly power-down)
- *   mana            = voting_manabar regenerated to "now" (max = effective_vests × 1e6)
- *   used_mana       = mana × |weight| × 86 400 / 10 000
- *   rshares         = ceil(used_mana / (vote_power_reserve_rate × regen_seconds)) − dust
+ *   max_mana        = effective_vests × 1e6
+ *   used_mana       = ceil(max_mana × |weight| × 86 400 / 10 000 / (vote_power_reserve_rate × regen_seconds))
+ *   rshares         = used_mana − dust                   (0 when the bar holds less than used_mana)
  *   claims          = author_reward_curve(net rshares of the post)
  *   PXA             = claims / reward_fund.recent_claims × reward_fund.reward_balance
  *   USD             = PXA × pxaUsd                       (PricesAPI / usePrices)
  *   PXS             = USD / pxsUsd  =  PXA × pxaUsd / pxsUsd
+ *
+ * A vote is sized on the FULL bar (hardfork 28): what is left of the bar only
+ * decides whether the vote can be cast. regen_seconds and the reserve rate are
+ * global properties (5 days and 10 = 2% a vote; 576 000 s and 5 = 3% a vote
+ * from hardfork 32); dust is 50 000 since hardfork 30.
  *
  * Everything up to PXA is chain arithmetic and exact. Pricing PXA is NOT the
  * chain's job: PricesAPI anchors PXA in USD and derives PXS from it through
@@ -58,8 +63,8 @@ const SECONDS_PER_DAY = 86400;
 const VESTS_PRECISION = 1e6;
 
 export const VOTE_DEFAULTS = Object.freeze({
-    regenSeconds: 432000,      // *_VOTING_MANA_REGENERATION_SECONDS (5 days)
-    dustThreshold: 50000000,   // *_VOTE_DUST_THRESHOLD
+    regenSeconds: 432000,      // dgp.voting_mana_regeneration_seconds / *_VOTING_MANA_REGENERATION_SECONDS (5 days)
+    dustThreshold: 50000,      // PIXA_HF30_VOTE_DUST_THRESHOLD (50 000 000 before hardfork 30)
     reserveRate: 10,           // dgp.vote_power_reserve_rate
     pxsPerPxa: 1,              // feed fallback — the bootstrap feed reads 1:1
     rewardFloorBp: 500,        // PIXA_REWARD_FLOOR: a vote on the smallest post, in 1/10000 of a vote at the ceiling
@@ -152,30 +157,55 @@ export const countDownvotes = (votes) => (Array.isArray(votes) ? votes : []).red
 
 // ── Chain constants (get_config, fetched once per api) ────────────────
 
-const CONFIG_CACHE = new WeakMap(); // api → Promise<{ regenSeconds, dustThreshold }>
+const CONFIG_CACHE = new WeakMap(); // api → Promise<{ regenSeconds, dustThreshold, rewardFloorBp }>
+
+// The hardfork Pixa's mainnet had applied when this was written: what is
+// assumed when the node cannot be asked for its hardfork version.
+const KNOWN_HARDFORK = 30;
+
+/** "1.30.0" → 30; null when the version cannot be read. */
+export function hardforkNumber(version) {
+    const m = /^\s*\d+\.(\d+)(\.|$)/.exec(version == null ? '' : String(version));
+    return m ? Number(m[1]) : null;
+}
+
+/**
+ * The value in force of a constant get_config lists more than once.
+ *
+ * A constant a hardfork changed is listed under its original name and again
+ * under a name carrying the hardfork: HIVE_VOTE_DUST_THRESHOLD (50 000 000)
+ * and PIXA_HF30_VOTE_DUST_THRESHOLD (50 000). The value in force is the one
+ * of the latest hardfork the chain has applied — not the first key that
+ * matches, which is the original. Keys are matched on their suffix (the fork
+ * may rename the HIVE_ prefix); a key without _HF<n>_ counts as hardfork 0.
+ */
+export function pickConstant(cfg, suffix, def, hardfork = KNOWN_HARDFORK) {
+    if (!cfg || typeof cfg !== 'object') return def;
+    let best = null;
+    for (const k of Object.keys(cfg)) {
+        if (!k.endsWith(suffix)) continue;
+        const n = Number(cfg[k]);
+        if (!(Number.isFinite(n) && n > 0)) continue;
+        const m = /_HF(\d+)_/.exec(k);
+        const fork = m ? Number(m[1]) : 0;
+        if (fork > hardfork) continue; // a hardfork the chain has not applied
+        if (!best || fork > best.fork) best = { fork, value: n };
+    }
+    return best ? best.value : def;
+}
 
 function getChainConstants(api) {
     if (!api) return Promise.resolve({ ...VOTE_DEFAULTS });
     let p = CONFIG_CACHE.get(api);
     if (p) return p;
     p = (async () => {
-        let cfg = null;
-        try {
-            cfg = api.globals && typeof api.globals.getConfig === 'function'
-                ? await api.globals.getConfig()
-                : null;
-        } catch (_) { cfg = null; }
-        // The fork may have renamed the HIVE_ prefix; match on the suffix.
-        const pick = (suffix, def) => {
-            if (!cfg || typeof cfg !== 'object') return def;
-            for (const k of Object.keys(cfg)) {
-                if (k.endsWith(suffix)) {
-                    const n = Number(cfg[k]);
-                    if (Number.isFinite(n) && n > 0) return n;
-                }
-            }
-            return def;
-        };
+        const g = api.globals;
+        const [cfg, version] = await Promise.all([
+            g && typeof g.getConfig === 'function' ? Promise.resolve().then(() => g.getConfig()).catch(() => null) : null,
+            g && typeof g.getHardforkVersion === 'function' ? Promise.resolve().then(() => g.getHardforkVersion()).catch(() => null) : null,
+        ]);
+        const hardfork = Math.max(KNOWN_HARDFORK, hardforkNumber(version) || 0);
+        const pick = (suffix, def) => pickConstant(cfg, suffix, def, hardfork);
         return {
             regenSeconds: pick('_VOTING_MANA_REGENERATION_SECONDS', VOTE_DEFAULTS.regenSeconds),
             dustThreshold: pick('_VOTE_DUST_THRESHOLD', VOTE_DEFAULTS.dustThreshold),
@@ -251,7 +281,12 @@ export async function getRewardSnapshot(api, { maxAge = SNAPSHOT_TTL_MS, force =
             totalVestingFund: assetAmount(dgp && (dgp.total_vesting_fund_pixa ?? dgp.total_vesting_fund_hive
                 ?? dgp.total_vesting_fund_steem ?? dgp.total_vesting_fund)),
             totalVestingShares: assetAmount(dgp && dgp.total_vesting_shares),
-            regenSeconds: consts.regenSeconds,
+            // The refill time of the voting bar is a global property from
+            // hardfork 32 on (5 days before it, 6 days 16 hours after);
+            // nodes older than that only have the constant.
+            regenSeconds: Number(dgp && dgp.voting_mana_regeneration_seconds) > 0
+                ? Number(dgp.voting_mana_regeneration_seconds)
+                : consts.regenSeconds,
             dustThreshold: consts.dustThreshold,
             headTimeMs,
             fetchedAt: Date.now(),
@@ -549,9 +584,13 @@ export function currentDownvoteMana(account, snap, nowMs) {
 
 /**
  * rshares a vote of `weight` (−10 000…10 000) would carry right now — the
- * HF20+ vote evaluator: used_mana = mana × |w| × 86 400 / 10 000, divided by
- * vote_power_reserve_rate × regen_seconds (rounded up), minus the dust
- * threshold. Downvotes draw on the downvote pool first, then on voting mana.
+ * vote evaluator since hardfork 28 ("stable vote"): the vote is sized on the
+ * account's FULL bar, used_mana = max_mana × |w| × 86 400 / 10 000 divided by
+ * vote_power_reserve_rate × regen_seconds (rounded up), and carries used_mana
+ * minus the dust threshold. What is left of the bar does not make the vote
+ * weaker; it only has to cover used_mana, or the chain refuses the vote. A
+ * downvote draws on the downvote pool first, then on voting mana, and needs
+ * the two together to hold more than used_mana.
  * Returns a signed number (negative for downvotes), 0 when nothing would land.
  */
 export function estimateVoteRshares(account, weight, snap, nowMs) {
@@ -563,23 +602,20 @@ export function estimateVoteRshares(account, weight, snap, nowMs) {
     const regen = (snap && snap.regenSeconds) || VOTE_DEFAULTS.regenSeconds;
     const dust = snap && Number.isFinite(snap.dustThreshold) ? snap.dustThreshold : VOTE_DEFAULTS.dustThreshold;
 
-    // Mana the vote consumes (in vesting-satoshi units, ×86 400 as the chain
-    // does before dividing by max_vote_denom).
-    const wanted = vm.mana * absW / HUNDRED_PERCENT;
-    let usedMana;
+    // Mana the vote consumes, in vesting-satoshi units: the chain multiplies
+    // by 86 400 before dividing by max_vote_denom = reserve × regen.
+    const usedMana = Math.ceil(vm.max * absW / HUNDRED_PERCENT * SECONDS_PER_DAY / (reserve * regen));
+
+    // Can the bar pay for it? (voting_manabar.has_mana for an upvote; voting
+    // mana + downvote pool for a downvote on a chain with a pool.)
     const dv = w < 0 ? currentDownvoteMana(account, snap, nowMs) : null;
-    if (dv && snap && snap.downvotePoolPercent > 0) {
-        // The downvote pool is downvote_pool_percent of voting mana; scaled
-        // back to voting-mana units it caps the downvote when it can't cover
-        // the requested weight (HF21 vote evaluator).
-        const fromPool = dv.mana * HUNDRED_PERCENT / snap.downvotePoolPercent;
-        usedMana = Math.min(wanted, fromPool) * SECONDS_PER_DAY;
-    } else {
-        usedMana = wanted * SECONDS_PER_DAY;
+    if (dv) {
+        if (!(vm.mana + dv.mana > usedMana)) return 0;
+    } else if (vm.mana < usedMana) {
+        return 0;
     }
 
-    const denom = reserve * regen;
-    const rshares = Math.ceil(usedMana / denom) - dust;
+    const rshares = usedMana - dust;
     if (!(rshares > 0)) return 0;
     return w < 0 ? -rshares : rshares;
 }
