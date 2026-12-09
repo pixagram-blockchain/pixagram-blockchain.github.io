@@ -312,7 +312,7 @@ class VoteWeightDialog extends React.PureComponent {
             account: getVoterAccountSync(props.api, props.voter),
             // The post's rshares ({ netRshares, ownRshares }): what a vote is
             // worth depends on the votes its post already has (reward curve
-            // of hardfork 32). null until read.
+            // of hardfork 31). null until read.
             post: null,
         };
         this._svgRef = null;
@@ -363,7 +363,7 @@ class VoteWeightDialog extends React.PureComponent {
     // cached and deduped in utils/voteValue, so re-opening is instant.
     // `author` + `permlink` name the post: its votes are read once per
     // opening, because the same vote moves a post with many votes more than
-    // a post with few (reward curve of hardfork 32).
+    // a post with few (reward curve of hardfork 31).
 
     _loadPricing = () => {
         const { api, voter, author, permlink } = this.props;

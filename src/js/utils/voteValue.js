@@ -19,7 +19,7 @@
  * A vote is sized on the FULL bar (hardfork 28): what is left of the bar only
  * decides whether the vote can be cast. regen_seconds and the reserve rate are
  * global properties (5 days and 10 = 2% a vote; 576 000 s and 5 = 3% a vote
- * from hardfork 32); dust is 50 000 since hardfork 30.
+ * from hardfork 31); dust is 50 000 since hardfork 30.
  *
  * Everything up to PXA is chain arithmetic and exact. Pricing PXA is NOT the
  * chain's job: PricesAPI anchors PXA in USD and derives PXS from it through
@@ -32,11 +32,12 @@
  *
  * What a vote is worth depends on the post it lands on. The chain applies the
  * reward fund's `author_reward_curve` to the post's net rshares, and from
- * hardfork 32 that curve is `capped_quadratic`:
+ * hardfork 31 that curve is `capped_quadratic`:
  *
- *   claims = r × min(r + c/20, c) / c        c = reward_fund.author_reward_ceiling
+ *   claims = r × min(r + f × c, c) / c       c = reward_fund.author_reward_ceiling
+ *                                            f = PIXA_REWARD_FLOOR (get_config), 30%
  *
- * A vote on a post with next to no votes counts for 5% of a vote on a post at
+ * A vote on a post with next to no votes counts for 30% of a vote on a post at
  * the ceiling, and for more with every vote the post has. So:
  *
  *   · payoutPxsForRshares()       what a post holding r net rshares is paid;
@@ -45,8 +46,8 @@
  *   · valueOfRshares(…, postNet)  a vote's share of its post's payout (the
  *                                 shares of all votes add up to the payout);
  *   · rsharesToPxa() / rsharesToPxs() / valueOfRshares() without a post are
- *     the recipe's linear figure — after hardfork 32 the MOST the rshares can
- *     be worth (on a post at the ceiling), up to 20× too much for a small post.
+ *     the recipe's linear figure — after hardfork 31 the MOST the rshares can
+ *     be worth (on a post at the ceiling), up to 3.3× too much for a small post.
  *
  * Nothing here touches the network on its own: getRewardSnapshot() and
  * getVoterAccount() are the only fetchers, both RAM-cached per api instance
@@ -67,7 +68,7 @@ export const VOTE_DEFAULTS = Object.freeze({
     dustThreshold: 50000,      // PIXA_HF30_VOTE_DUST_THRESHOLD (50 000 000 before hardfork 30)
     reserveRate: 10,           // dgp.vote_power_reserve_rate
     pxsPerPxa: 1,              // feed fallback — the bootstrap feed reads 1:1
-    rewardFloorBp: 500,        // PIXA_REWARD_FLOOR: a vote on the smallest post, in 1/10000 of a vote at the ceiling
+    rewardFloorBp: 3000,       // PIXA_REWARD_FLOOR: a vote on the smallest post, in 1/10000 of a vote at the ceiling
 });
 
 const SNAPSHOT_TTL_MS = 60_000;
@@ -270,7 +271,7 @@ export async function getRewardSnapshot(api, { maxAge = SNAPSHOT_TTL_MS, force =
             recentClaims: Number(fund && fund.recent_claims) || 0,
             curve: String((fund && fund.author_reward_curve) || 'linear'),
             contentConstant: Number(fund && fund.content_constant) || 0,
-            // Hardfork 32: the ceiling of the capped_quadratic curve, in net
+            // Hardfork 31: the ceiling of the capped_quadratic curve, in net
             // rshares of a post. Absent before the hardfork and 0 until a
             // post has been paid under the curve; both read as "no ceiling".
             rewardCeiling: Number(fund && fund.author_reward_ceiling) || 0,
@@ -282,7 +283,7 @@ export async function getRewardSnapshot(api, { maxAge = SNAPSHOT_TTL_MS, force =
                 ?? dgp.total_vesting_fund_steem ?? dgp.total_vesting_fund)),
             totalVestingShares: assetAmount(dgp && dgp.total_vesting_shares),
             // The refill time of the voting bar is a global property from
-            // hardfork 32 on (5 days before it, 6 days 16 hours after);
+            // hardfork 31 on (5 days before it, 6 days 16 hours after);
             // nodes older than that only have the constant.
             regenSeconds: Number(dgp && dgp.voting_mana_regeneration_seconds) > 0
                 ? Number(dgp.voting_mana_regeneration_seconds)
@@ -369,7 +370,7 @@ export function priceOfPxa(pxa, snap, prices) {
  * their share of that post's payout — the post's payout split between its
  * votes in proportion to their rshares, so the upvotes minus the downvotes of
  * a post add up to what the post is paid. Without it: the linear figure, which
- * from hardfork 32 is what the rshares are worth on a post at the ceiling.
+ * from hardfork 31 is what the rshares are worth on a post at the ceiling.
  */
 export function valueOfRshares(rshares, snap, prices, postNetRshares) {
     let pxa = rsharesToPxa(rshares, snap);
@@ -418,11 +419,12 @@ export function estimateVoteValue(account, weight, snap, prices, nowMs, post) {
  * evaluate_reward_curve(): claims for a post's net rshares under the fund's
  * author curve. `linear` is the identity; `convergent_linear` (HF21 Hive)
  * halves tiny posts and converges to linear for large ones;
- * `capped_quadratic` (Pixa hardfork 32) is Steem's first curve between a
+ * `capped_quadratic` (Pixa hardfork 31) is Steem's first curve between a
  * floor and a ceiling: r × min(r + floor, c) / c, with c the fund's
- * author_reward_ceiling and floor 5% of it. A vote counts for 5% on the
- * smallest post, for more with every vote the post has, and in full from
- * 95% of the ceiling on. Without a ceiling yet (c = 0) the curve is linear.
+ * author_reward_ceiling and floor 30% of it (PIXA_REWARD_FLOOR, read from
+ * get_config). A vote counts for 30% on the smallest post, for more with
+ * every vote the post has, and in full from 70% of the ceiling on. Without a
+ * ceiling yet (c = 0) the curve is linear.
  */
 export function claimsForRshares(rshares, snap) {
     const r = Math.max(0, Number(rshares) || 0);
@@ -451,8 +453,8 @@ export function claimsForRshares(rshares, snap) {
 
 /**
  * What one rshare of a post holding `netRshares` counts for, next to the
- * linear figure: claims / rshares. 1 on a linear fund; 0.05 … 1 under
- * `capped_quadratic` (the floor on a post without votes, 1 from 95% of the
+ * linear figure: claims / rshares. 1 on a linear fund; 0.3 … 1 under
+ * `capped_quadratic` (the floor on a post without votes, 1 from 70% of the
  * ceiling on). A post without positive net rshares reads as the smallest post.
  */
 export function curveWeight(netRshares, snap) {
@@ -476,7 +478,7 @@ export function payoutPxsForRshares(netRshares, snap, prices) {
 
 /**
  * Linear value of a bag of rshares (sign preserved), in PXA / PXS — the
- * recipe's formula. From hardfork 32 this is what the rshares are worth on a
+ * recipe's formula. From hardfork 31 this is what the rshares are worth on a
  * post at the ceiling of the curve, the most they can be worth; for a given
  * post use valueOfRshares(…, postNetRshares) or estimatePayoutDeltaPxs().
  */
@@ -583,6 +585,32 @@ export function currentDownvoteMana(account, snap, nowMs) {
 }
 
 /**
+ * Both bars of an account as the profile shows them, regenerated to now with
+ * the chain's refill time (5 days until hardfork 31, 6 days 16 hours after):
+ * { current_mana, max_mana, percentage (basis points), regen_seconds,
+ *   downvote: { current_mana, max_mana, percentage } | null }.
+ * The first three fields have the shape of dpixa's rc.calculateVPMana(),
+ * which regenerates over 5 days whatever the chain says.
+ */
+export function votingBars(account, snap, nowMs) {
+    // Without a time, both read the chain's clock (head block time of the
+    // snapshot, extrapolated), or the local clock when there is no snapshot.
+    const vm = currentVotingMana(account, snap, nowMs);
+    const dv = currentDownvoteMana(account, snap, nowMs);
+    return {
+        current_mana: vm.mana,
+        max_mana: vm.max,
+        percentage: vm.percent,
+        regen_seconds: (snap && snap.regenSeconds) || VOTE_DEFAULTS.regenSeconds,
+        downvote: dv ? {
+            current_mana: dv.mana,
+            max_mana: dv.max,
+            percentage: dv.max > 0 ? Math.round(dv.mana / dv.max * HUNDRED_PERCENT) : 0,
+        } : null,
+    };
+}
+
+/**
  * rshares a vote of `weight` (−10 000…10 000) would carry right now — the
  * vote evaluator since hardfork 28 ("stable vote"): the vote is sized on the
  * account's FULL bar, used_mana = max_mana × |w| × 86 400 / 10 000 divided by
@@ -622,7 +650,7 @@ export function estimateVoteRshares(account, weight, snap, nowMs) {
 
 /**
  * Linear value in PXS of a vote at `weight` cast now — the recipe's headline
- * figure; from hardfork 32 the most the vote can be worth (see rsharesToPxa).
+ * figure; from hardfork 31 the most the vote can be worth (see rsharesToPxa).
  */
 export function estimateVotePxs(account, weight, snap, nowMs, prices) {
     return rsharesToPxs(estimateVoteRshares(account, weight, snap, nowMs), snap, prices);

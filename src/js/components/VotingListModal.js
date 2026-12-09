@@ -207,7 +207,7 @@ function voteRshares(vote, snap, accounts, api) {
 /**
  * What one vote is worth right now: its share of the post's payout. The
  * post's net rshares go through the reward fund's author curve (from
- * hardfork 32 a vote counts for more the more votes its post has), and the
+ * hardfork 31 a vote counts for more the more votes its post has), and the
  * payout is split between the votes in proportion to their rshares — so the
  * upvotes minus the downvotes add up to the post's payout. PXA is then priced
  * through usePrices() (PXA anchored in USD, PXS derived from it), never
