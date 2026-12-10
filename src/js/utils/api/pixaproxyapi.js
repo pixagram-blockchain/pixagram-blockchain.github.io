@@ -579,6 +579,7 @@ import JSLoader from '../JSLoader';
 // v4.9.0: the reward beneficiary of every new post and comment. Lives with
 // the app's other shared literals (utils/settings.js imports the same file).
 import { REWARD_BENEFICIARY } from '../constants';
+import { getRewardSnapshot, getRewardSnapshotSync, votingBars } from '../voteValue';
 import EventEmitter from 'events';
 import { CryptoUtils } from './crypto-utils.js';
 import { PixaEvents }  from './events.js';
@@ -9126,10 +9127,31 @@ class ResourceCreditsAPI {
         return this.proxy.client.rc.getRCMana(normalizedAccount);
     }
 
+    /**
+     * Voting bar of an account, regenerated to now, with its downvote bar:
+     * { current_mana, max_mana, percentage, regen_seconds, downvote }.
+     *
+     * dpixa's rc.getVPMana() refills a bar in 5 days whatever the chain says.
+     * The refill time is a global property since hardfork 31 (6 days 16
+     * hours), so the bars are computed here with the value the node reports
+     * (see votingBars in utils/voteValue). dpixa's own figure is the fallback
+     * when the account cannot be read.
+     */
     async getVPMana(account) {
         const normalizedAccount = normalizeAccount(account);
+        const client = this.proxy.client;
+        try {
+            const [accounts, snap] = await Promise.all([
+                client.database.getAccounts([normalizedAccount]),
+                getRewardSnapshot(this.proxy).catch(() => null),
+            ]);
+            const acc = Array.isArray(accounts) ? accounts[0] : null;
+            if (acc && acc.voting_manabar) return votingBars(acc, snap);
+        } catch (e) {
+            console.warn('[ResourceCreditsAPI] voting bar from the account failed:', e.message);
+        }
         // rc.getVPMana(username) — documented dpixa method
-        return this.proxy.client.rc.getVPMana(normalizedAccount);
+        return client.rc.getVPMana(normalizedAccount);
     }
 
     /**
@@ -9168,11 +9190,16 @@ class ResourceCreditsAPI {
 
     /**
      * Calculate current voting power mana from a standard account object.
-     * Regenerates mana to current time.
+     * Regenerates mana to current time, with the refill time of the last
+     * chain snapshot read (getRewardSnapshot); 5 days when none was read yet.
      * @param {object} account - Account object from getAccounts()
-     * @returns {object} Manabar { current_mana, max_mana, percentage }
+     * @param {object} [snap] - Chain snapshot; defaults to the cached one
+     * @returns {object} Manabar { current_mana, max_mana, percentage, regen_seconds, downvote }
      */
-    calculateVPMana(account) {
+    calculateVPMana(account, snap) {
+        if (account && account.voting_manabar) {
+            return votingBars(account, snap || getRewardSnapshotSync(this.proxy));
+        }
         // rc.calculateVPMana(account) — documented dpixa method
         return this.proxy.client.rc.calculateVPMana(account);
     }

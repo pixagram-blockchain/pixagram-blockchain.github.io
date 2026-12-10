@@ -8,12 +8,18 @@
  * adapted to Pixa:
  *
  *   effective_vests = vesting_shares + received − delegated (− next weekly power-down)
- *   mana            = voting_manabar regenerated to "now" (max = effective_vests × 1e6)
- *   used_mana       = mana × |weight| × 86 400 / 10 000
- *   rshares         = ceil(used_mana / (vote_power_reserve_rate × regen_seconds)) − dust
- *   PXA             = rshares / reward_fund.recent_claims × reward_fund.reward_balance
+ *   max_mana        = effective_vests × 1e6
+ *   used_mana       = ceil(max_mana × |weight| × 86 400 / 10 000 / (vote_power_reserve_rate × regen_seconds))
+ *   rshares         = used_mana − dust                   (0 when the bar holds less than used_mana)
+ *   claims          = author_reward_curve(net rshares of the post)
+ *   PXA             = claims / reward_fund.recent_claims × reward_fund.reward_balance
  *   USD             = PXA × pxaUsd                       (PricesAPI / usePrices)
  *   PXS             = USD / pxsUsd  =  PXA × pxaUsd / pxsUsd
+ *
+ * A vote is sized on the FULL bar (hardfork 28): what is left of the bar only
+ * decides whether the vote can be cast. regen_seconds and the reserve rate are
+ * global properties (5 days and 10 = 2% a vote; 576 000 s and 5 = 3% a vote
+ * from hardfork 31); dust is 50 000 since hardfork 30.
  *
  * Everything up to PXA is chain arithmetic and exact. Pricing PXA is NOT the
  * chain's job: PricesAPI anchors PXA in USD and derives PXS from it through
@@ -22,12 +28,26 @@
  * (feed.base PXS / feed.quote PXA — 1:1 while the chain bootstraps) is only
  * the fallback when no price is available at all; pricing rewards through
  * the raw feed and then multiplying by PricesAPI's pxsUsd counted every PXA
- * as a full PXS, ~50× too much. Everything above is the marginal, linear
- * value of one vote (what the recipe computes). For a WHOLE post the chain
- * applies the reward fund's `author_reward_curve` to net_rshares before
- * dividing by recent_claims — payoutPxsForRshares() / estimatePayoutDeltaPxs()
- * implement that curve so a card's estimated payout tracks the chain figure
- * even on a convergent-linear fund.
+ * as a full PXS, ~50× too much.
+ *
+ * What a vote is worth depends on the post it lands on. The chain applies the
+ * reward fund's `author_reward_curve` to the post's net rshares, and from
+ * hardfork 31 that curve is `capped_quadratic`:
+ *
+ *   claims = r × min(r + f × c, c) / c       c = reward_fund.author_reward_ceiling
+ *                                            f = PIXA_REWARD_FLOOR (get_config), 30%
+ *
+ * A vote on a post with next to no votes counts for 30% of a vote on a post at
+ * the ceiling, and for more with every vote the post has. So:
+ *
+ *   · payoutPxsForRshares()       what a post holding r net rshares is paid;
+ *   · estimatePayoutDeltaPxs()    what rshares landing on a post change;
+ *   · estimateVoteValue(…, post)  the same for a vote about to be cast;
+ *   · valueOfRshares(…, postNet)  a vote's share of its post's payout (the
+ *                                 shares of all votes add up to the payout);
+ *   · rsharesToPxa() / rsharesToPxs() / valueOfRshares() without a post are
+ *     the recipe's linear figure — after hardfork 31 the MOST the rshares can
+ *     be worth (on a post at the ceiling), up to 3.3× too much for a small post.
  *
  * Nothing here touches the network on its own: getRewardSnapshot() and
  * getVoterAccount() are the only fetchers, both RAM-cached per api instance
@@ -44,10 +64,11 @@ const SECONDS_PER_DAY = 86400;
 const VESTS_PRECISION = 1e6;
 
 export const VOTE_DEFAULTS = Object.freeze({
-    regenSeconds: 432000,      // *_VOTING_MANA_REGENERATION_SECONDS (5 days)
-    dustThreshold: 50000000,   // *_VOTE_DUST_THRESHOLD
+    regenSeconds: 432000,      // dgp.voting_mana_regeneration_seconds / *_VOTING_MANA_REGENERATION_SECONDS (5 days)
+    dustThreshold: 50000,      // PIXA_HF30_VOTE_DUST_THRESHOLD (50 000 000 before hardfork 30)
     reserveRate: 10,           // dgp.vote_power_reserve_rate
     pxsPerPxa: 1,              // feed fallback — the bootstrap feed reads 1:1
+    rewardFloorBp: 3000,       // PIXA_REWARD_FLOOR: a vote on the smallest post, in 1/10000 of a vote at the ceiling
 });
 
 const SNAPSHOT_TTL_MS = 60_000;
@@ -137,33 +158,59 @@ export const countDownvotes = (votes) => (Array.isArray(votes) ? votes : []).red
 
 // ── Chain constants (get_config, fetched once per api) ────────────────
 
-const CONFIG_CACHE = new WeakMap(); // api → Promise<{ regenSeconds, dustThreshold }>
+const CONFIG_CACHE = new WeakMap(); // api → Promise<{ regenSeconds, dustThreshold, rewardFloorBp }>
+
+// The hardfork Pixa's mainnet had applied when this was written: what is
+// assumed when the node cannot be asked for its hardfork version.
+const KNOWN_HARDFORK = 30;
+
+/** "1.30.0" → 30; null when the version cannot be read. */
+export function hardforkNumber(version) {
+    const m = /^\s*\d+\.(\d+)(\.|$)/.exec(version == null ? '' : String(version));
+    return m ? Number(m[1]) : null;
+}
+
+/**
+ * The value in force of a constant get_config lists more than once.
+ *
+ * A constant a hardfork changed is listed under its original name and again
+ * under a name carrying the hardfork: HIVE_VOTE_DUST_THRESHOLD (50 000 000)
+ * and PIXA_HF30_VOTE_DUST_THRESHOLD (50 000). The value in force is the one
+ * of the latest hardfork the chain has applied — not the first key that
+ * matches, which is the original. Keys are matched on their suffix (the fork
+ * may rename the HIVE_ prefix); a key without _HF<n>_ counts as hardfork 0.
+ */
+export function pickConstant(cfg, suffix, def, hardfork = KNOWN_HARDFORK) {
+    if (!cfg || typeof cfg !== 'object') return def;
+    let best = null;
+    for (const k of Object.keys(cfg)) {
+        if (!k.endsWith(suffix)) continue;
+        const n = Number(cfg[k]);
+        if (!(Number.isFinite(n) && n > 0)) continue;
+        const m = /_HF(\d+)_/.exec(k);
+        const fork = m ? Number(m[1]) : 0;
+        if (fork > hardfork) continue; // a hardfork the chain has not applied
+        if (!best || fork > best.fork) best = { fork, value: n };
+    }
+    return best ? best.value : def;
+}
 
 function getChainConstants(api) {
     if (!api) return Promise.resolve({ ...VOTE_DEFAULTS });
     let p = CONFIG_CACHE.get(api);
     if (p) return p;
     p = (async () => {
-        let cfg = null;
-        try {
-            cfg = api.globals && typeof api.globals.getConfig === 'function'
-                ? await api.globals.getConfig()
-                : null;
-        } catch (_) { cfg = null; }
-        // The fork may have renamed the HIVE_ prefix; match on the suffix.
-        const pick = (suffix, def) => {
-            if (!cfg || typeof cfg !== 'object') return def;
-            for (const k of Object.keys(cfg)) {
-                if (k.endsWith(suffix)) {
-                    const n = Number(cfg[k]);
-                    if (Number.isFinite(n) && n > 0) return n;
-                }
-            }
-            return def;
-        };
+        const g = api.globals;
+        const [cfg, version] = await Promise.all([
+            g && typeof g.getConfig === 'function' ? Promise.resolve().then(() => g.getConfig()).catch(() => null) : null,
+            g && typeof g.getHardforkVersion === 'function' ? Promise.resolve().then(() => g.getHardforkVersion()).catch(() => null) : null,
+        ]);
+        const hardfork = Math.max(KNOWN_HARDFORK, hardforkNumber(version) || 0);
+        const pick = (suffix, def) => pickConstant(cfg, suffix, def, hardfork);
         return {
             regenSeconds: pick('_VOTING_MANA_REGENERATION_SECONDS', VOTE_DEFAULTS.regenSeconds),
             dustThreshold: pick('_VOTE_DUST_THRESHOLD', VOTE_DEFAULTS.dustThreshold),
+            rewardFloorBp: pick('_REWARD_FLOOR', VOTE_DEFAULTS.rewardFloorBp),
         };
     })();
     CONFIG_CACHE.set(api, p);
@@ -224,13 +271,23 @@ export async function getRewardSnapshot(api, { maxAge = SNAPSHOT_TTL_MS, force =
             recentClaims: Number(fund && fund.recent_claims) || 0,
             curve: String((fund && fund.author_reward_curve) || 'linear'),
             contentConstant: Number(fund && fund.content_constant) || 0,
+            // Hardfork 31: the ceiling of the capped_quadratic curve, in net
+            // rshares of a post. Absent before the hardfork and 0 until a
+            // post has been paid under the curve; both read as "no ceiling".
+            rewardCeiling: Number(fund && fund.author_reward_ceiling) || 0,
+            rewardFloorBp: consts.rewardFloorBp,
             pxsPerPxa,
             reserveRate: Number(dgp && dgp.vote_power_reserve_rate) || VOTE_DEFAULTS.reserveRate,
             downvotePoolPercent: Number(dgp && dgp.downvote_pool_percent) || 0,
             totalVestingFund: assetAmount(dgp && (dgp.total_vesting_fund_pixa ?? dgp.total_vesting_fund_hive
                 ?? dgp.total_vesting_fund_steem ?? dgp.total_vesting_fund)),
             totalVestingShares: assetAmount(dgp && dgp.total_vesting_shares),
-            regenSeconds: consts.regenSeconds,
+            // The refill time of the voting bar is a global property from
+            // hardfork 31 on (5 days before it, 6 days 16 hours after);
+            // nodes older than that only have the constant.
+            regenSeconds: Number(dgp && dgp.voting_mana_regeneration_seconds) > 0
+                ? Number(dgp.voting_mana_regeneration_seconds)
+                : consts.regenSeconds,
             dustThreshold: consts.dustThreshold,
             headTimeMs,
             fetchedAt: Date.now(),
@@ -294,22 +351,66 @@ export function fiatOf(usd, prices) {
 }
 
 /**
- * { pxa, pxs, usd } of a bag of rshares, sign preserved. `pxa` is chain
- * arithmetic; `pxs` and `usd` go through `prices` (usd is 0 when neither
- * token has a price — never a made-up number).
+ * { pxa, pxs, usd } of an amount of PXA from the reward fund, sign preserved.
+ * `pxs` and `usd` go through `prices` (usd is 0 when neither token has a
+ * price — never a made-up number).
  */
-export function valueOfRshares(rshares, snap, prices) {
-    const pxa = rsharesToPxa(rshares, snap);
-    const pxs = pxa * rewardPxsPerPxa(snap, prices);
+export function priceOfPxa(pxa, snap, prices) {
+    const amount = Number(pxa) || 0;
+    const pxs = amount * rewardPxsPerPxa(snap, prices);
     const { pxaUsd, pxsUsd } = usdPrices(prices);
-    const usd = pxaUsd ? pxa * pxaUsd : (pxsUsd ? pxs * pxsUsd : 0);
-    return { pxa, pxs, usd };
+    const usd = pxaUsd ? amount * pxaUsd : (pxsUsd ? pxs * pxsUsd : 0);
+    return { pxa: amount, pxs, usd };
 }
 
-/** valueOfRshares() for a vote at `weight` cast now by `account`, plus the rshares it would carry. */
-export function estimateVoteValue(account, weight, snap, prices, nowMs) {
+/**
+ * { pxa, pxs, usd } of a bag of rshares, sign preserved.
+ *
+ * With `postNetRshares` (the net rshares of the post the rshares sit on):
+ * their share of that post's payout — the post's payout split between its
+ * votes in proportion to their rshares, so the upvotes minus the downvotes of
+ * a post add up to what the post is paid. Without it: the linear figure, which
+ * from hardfork 31 is what the rshares are worth on a post at the ceiling.
+ */
+export function valueOfRshares(rshares, snap, prices, postNetRshares) {
+    let pxa = rsharesToPxa(rshares, snap);
+    if (postNetRshares != null && postNetRshares !== '') pxa *= curveWeight(postNetRshares, snap);
+    return priceOfPxa(pxa, snap, prices);
+}
+
+/**
+ * { netRshares, ownRshares } of a post from its vote rows (get_active_votes,
+ * a card's active_votes): what estimateVoteValue() needs to price a vote on
+ * that post. A post's net rshares are the sum of its votes' rshares;
+ * `ownRshares` are those `voter` already has on it (0 without a vote).
+ */
+export function postRsharesFromVotes(votes, voter) {
+    let netRshares = 0;
+    let ownRshares = 0;
+    for (const v of Array.isArray(votes) ? votes : []) {
+        const rs = Number(v && v.rshares);
+        if (!Number.isFinite(rs)) continue;
+        netRshares += rs;
+        if (voter && v.voter === voter) ownRshares += rs;
+    }
+    return { netRshares, ownRshares };
+}
+
+/**
+ * What a vote at `weight` cast now by `account` is worth, plus the rshares it
+ * would carry → { rshares, pxa, pxs, usd }.
+ *
+ * With `post` = { netRshares, ownRshares } (see postRsharesFromVotes): the
+ * change in that post's payout when the vote lands, replacing the voter's
+ * previous vote if there is one. Without it: the linear figure (see
+ * valueOfRshares).
+ */
+export function estimateVoteValue(account, weight, snap, prices, nowMs, post) {
     const rshares = estimateVoteRshares(account, weight, snap, nowMs);
-    return { rshares, ...valueOfRshares(rshares, snap, prices) };
+    if (!post) return { rshares, ...valueOfRshares(rshares, snap, prices) };
+    const own = Number(post.ownRshares) || 0;
+    const pxa = estimatePayoutDeltaPxa({ baseNetRshares: Number(post.netRshares) || 0, deltaRshares: rshares - own }, snap);
+    return { rshares, ...priceOfPxa(pxa, snap, prices) };
 }
 
 // ── Reward curve (whole-post math) ────────────────────────────────────
@@ -317,13 +418,26 @@ export function estimateVoteValue(account, weight, snap, prices, nowMs) {
 /**
  * evaluate_reward_curve(): claims for a post's net rshares under the fund's
  * author curve. `linear` is the identity; `convergent_linear` (HF21 Hive)
- * halves tiny posts and converges to linear for large ones.
+ * halves tiny posts and converges to linear for large ones;
+ * `capped_quadratic` (Pixa hardfork 31) is Steem's first curve between a
+ * floor and a ceiling: r × min(r + floor, c) / c, with c the fund's
+ * author_reward_ceiling and floor 30% of it (PIXA_REWARD_FLOOR, read from
+ * get_config). A vote counts for 30% on the smallest post, for more with
+ * every vote the post has, and in full from 70% of the ceiling on. Without a
+ * ceiling yet (c = 0) the curve is linear.
  */
 export function claimsForRshares(rshares, snap) {
     const r = Math.max(0, Number(rshares) || 0);
     const curve = snap && snap.curve;
     const s = snap && snap.contentConstant > 0 ? snap.contentConstant : 0;
     switch (curve) {
+        case 'capped_quadratic': {
+            const c = snap && snap.rewardCeiling > 0 ? snap.rewardCeiling : 0;
+            if (!(c > 0)) return r;
+            const floorBp = snap.rewardFloorBp > 0 ? snap.rewardFloorBp : VOTE_DEFAULTS.rewardFloorBp;
+            // The node works in whole numbers: floor(c × floorBp / 10000).
+            return r * Math.min(r + Math.floor(c * floorBp / HUNDRED_PERCENT), c) / c;
+        }
         case 'convergent_linear':
             return s > 0 ? ((r + s) * (r + s) - s * s) / (r + 4 * s) : r;
         case 'convergent_square_root':
@@ -338,15 +452,36 @@ export function claimsForRshares(rshares, snap) {
 }
 
 /**
+ * What one rshare of a post holding `netRshares` counts for, next to the
+ * linear figure: claims / rshares. 1 on a linear fund; 0.3 … 1 under
+ * `capped_quadratic` (the floor on a post without votes, 1 from 70% of the
+ * ceiling on). A post without positive net rshares reads as the smallest post.
+ */
+export function curveWeight(netRshares, snap) {
+    const r = Math.max(1, Number(netRshares) || 0);
+    return claimsForRshares(r, snap) / r;
+}
+
+/** Payout (PXA) for a post holding `netRshares` — chain arithmetic, before pricing. */
+export function payoutPxaForRshares(netRshares, snap) {
+    if (!snap || !snap.ok) return 0;
+    return snap.rewardBalance * claimsForRshares(netRshares, snap) / snap.recentClaims;
+}
+
+/**
  * Payout (PXS) for a post holding `netRshares`, priced through `prices`
  * (usePrices() result) — the raw feed only when no price is known.
  */
 export function payoutPxsForRshares(netRshares, snap, prices) {
-    if (!snap || !snap.ok) return 0;
-    return snap.rewardBalance * claimsForRshares(netRshares, snap) / snap.recentClaims * rewardPxsPerPxa(snap, prices);
+    return payoutPxaForRshares(netRshares, snap) * rewardPxsPerPxa(snap, prices);
 }
 
-/** Linear value of a bag of rshares (sign preserved), in PXA / PXS — the recipe's formula. */
+/**
+ * Linear value of a bag of rshares (sign preserved), in PXA / PXS — the
+ * recipe's formula. From hardfork 31 this is what the rshares are worth on a
+ * post at the ceiling of the curve, the most they can be worth; for a given
+ * post use valueOfRshares(…, postNetRshares) or estimatePayoutDeltaPxs().
+ */
 export function rsharesToPxa(rshares, snap) {
     if (!snap || !snap.ok) return 0;
     return (Number(rshares) || 0) / snap.recentClaims * snap.rewardBalance;
@@ -356,16 +491,25 @@ export function rsharesToPxs(rshares, snap, prices) {
 }
 
 /**
- * Change in a post's payout when `deltaRshares` land on it. Curve-aware when
- * the post's current net_rshares are known; falls back to the linear vote
- * value otherwise (a fund on the `linear` curve gives identical results).
+ * Change in a post's payout (PXA) when `deltaRshares` land on it, by the
+ * fund's curve: payout(base + delta) − payout(base). When the post's current
+ * net rshares are not known, the rshares are valued as a post of their own —
+ * the least they can be worth under `capped_quadratic`, and the linear vote
+ * value on a `linear` fund.
  */
-export function estimatePayoutDeltaPxs({ baseNetRshares, deltaRshares }, snap, prices) {
+export function estimatePayoutDeltaPxa({ baseNetRshares, deltaRshares }, snap) {
     const delta = Number(deltaRshares) || 0;
     if (!snap || !snap.ok || delta === 0) return 0;
     const base = baseNetRshares == null || baseNetRshares === '' ? null : Number(baseNetRshares);
-    if (base == null || !Number.isFinite(base) || snap.curve === 'linear') return rsharesToPxs(delta, snap, prices);
-    return payoutPxsForRshares(base + delta, snap, prices) - payoutPxsForRshares(base, snap, prices);
+    if (base == null || !Number.isFinite(base)) {
+        return (delta < 0 ? -1 : 1) * payoutPxaForRshares(Math.abs(delta), snap);
+    }
+    return payoutPxaForRshares(base + delta, snap) - payoutPxaForRshares(base, snap);
+}
+
+/** estimatePayoutDeltaPxa() priced in PXS through `prices`. */
+export function estimatePayoutDeltaPxs(args, snap, prices) {
+    return estimatePayoutDeltaPxa(args, snap) * rewardPxsPerPxa(snap, prices);
 }
 
 // ── Account-side math ─────────────────────────────────────────────────
@@ -441,10 +585,40 @@ export function currentDownvoteMana(account, snap, nowMs) {
 }
 
 /**
+ * Both bars of an account as the profile shows them, regenerated to now with
+ * the chain's refill time (5 days until hardfork 31, 6 days 16 hours after):
+ * { current_mana, max_mana, percentage (basis points), regen_seconds,
+ *   downvote: { current_mana, max_mana, percentage } | null }.
+ * The first three fields have the shape of dpixa's rc.calculateVPMana(),
+ * which regenerates over 5 days whatever the chain says.
+ */
+export function votingBars(account, snap, nowMs) {
+    // Without a time, both read the chain's clock (head block time of the
+    // snapshot, extrapolated), or the local clock when there is no snapshot.
+    const vm = currentVotingMana(account, snap, nowMs);
+    const dv = currentDownvoteMana(account, snap, nowMs);
+    return {
+        current_mana: vm.mana,
+        max_mana: vm.max,
+        percentage: vm.percent,
+        regen_seconds: (snap && snap.regenSeconds) || VOTE_DEFAULTS.regenSeconds,
+        downvote: dv ? {
+            current_mana: dv.mana,
+            max_mana: dv.max,
+            percentage: dv.max > 0 ? Math.round(dv.mana / dv.max * HUNDRED_PERCENT) : 0,
+        } : null,
+    };
+}
+
+/**
  * rshares a vote of `weight` (−10 000…10 000) would carry right now — the
- * HF20+ vote evaluator: used_mana = mana × |w| × 86 400 / 10 000, divided by
- * vote_power_reserve_rate × regen_seconds (rounded up), minus the dust
- * threshold. Downvotes draw on the downvote pool first, then on voting mana.
+ * vote evaluator since hardfork 28 ("stable vote"): the vote is sized on the
+ * account's FULL bar, used_mana = max_mana × |w| × 86 400 / 10 000 divided by
+ * vote_power_reserve_rate × regen_seconds (rounded up), and carries used_mana
+ * minus the dust threshold. What is left of the bar does not make the vote
+ * weaker; it only has to cover used_mana, or the chain refuses the vote. A
+ * downvote draws on the downvote pool first, then on voting mana, and needs
+ * the two together to hold more than used_mana.
  * Returns a signed number (negative for downvotes), 0 when nothing would land.
  */
 export function estimateVoteRshares(account, weight, snap, nowMs) {
@@ -456,28 +630,28 @@ export function estimateVoteRshares(account, weight, snap, nowMs) {
     const regen = (snap && snap.regenSeconds) || VOTE_DEFAULTS.regenSeconds;
     const dust = snap && Number.isFinite(snap.dustThreshold) ? snap.dustThreshold : VOTE_DEFAULTS.dustThreshold;
 
-    // Mana the vote consumes (in vesting-satoshi units, ×86 400 as the chain
-    // does before dividing by max_vote_denom).
-    const wanted = vm.mana * absW / HUNDRED_PERCENT;
-    let usedMana;
+    // Mana the vote consumes, in vesting-satoshi units: the chain multiplies
+    // by 86 400 before dividing by max_vote_denom = reserve × regen.
+    const usedMana = Math.ceil(vm.max * absW / HUNDRED_PERCENT * SECONDS_PER_DAY / (reserve * regen));
+
+    // Can the bar pay for it? (voting_manabar.has_mana for an upvote; voting
+    // mana + downvote pool for a downvote on a chain with a pool.)
     const dv = w < 0 ? currentDownvoteMana(account, snap, nowMs) : null;
-    if (dv && snap && snap.downvotePoolPercent > 0) {
-        // The downvote pool is downvote_pool_percent of voting mana; scaled
-        // back to voting-mana units it caps the downvote when it can't cover
-        // the requested weight (HF21 vote evaluator).
-        const fromPool = dv.mana * HUNDRED_PERCENT / snap.downvotePoolPercent;
-        usedMana = Math.min(wanted, fromPool) * SECONDS_PER_DAY;
-    } else {
-        usedMana = wanted * SECONDS_PER_DAY;
+    if (dv) {
+        if (!(vm.mana + dv.mana > usedMana)) return 0;
+    } else if (vm.mana < usedMana) {
+        return 0;
     }
 
-    const denom = reserve * regen;
-    const rshares = Math.ceil(usedMana / denom) - dust;
+    const rshares = usedMana - dust;
     if (!(rshares > 0)) return 0;
     return w < 0 ? -rshares : rshares;
 }
 
-/** Marginal (linear) value in PXS of a vote at `weight` cast now — the recipe's headline figure. */
+/**
+ * Linear value in PXS of a vote at `weight` cast now — the recipe's headline
+ * figure; from hardfork 31 the most the vote can be worth (see rsharesToPxa).
+ */
 export function estimateVotePxs(account, weight, snap, nowMs, prices) {
     return rsharesToPxs(estimateVoteRshares(account, weight, snap, nowMs), snap, prices);
 }
