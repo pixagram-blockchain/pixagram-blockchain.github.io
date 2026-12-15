@@ -23,6 +23,12 @@ import { withLanguage } from "../utils/withLanguage";
 // The list can also be supplied at render time through the `exchanges` prop.
 export const EXCHANGES = [
     {
+        id: "pixa_markets",
+        name: "PIXA MARKETS",
+        url: "https://pixa.markets",
+        caption: "pixa.markets"
+    },
+    {
         id: "coinstore",
         name: "COINSTORE",
         url: "https://coinstore.com",
@@ -33,7 +39,8 @@ export const EXCHANGES = [
 
 const TRANSITION = "250ms cubic-bezier(0.4, 0, 0.2, 1) 5ms";
 
-const styles = theme => ({
+// Shared with AppsDialog, which lays the same tiles out in sections.
+export const styles = theme => ({
     paper: {
         "&.MuiDialog-paper": {
             backgroundColor: "#0e0e0e",
@@ -204,13 +211,13 @@ const styles = theme => ({
 });
 
 // Only http(s) links leave the app; anything else renders as a static tile.
-function safeHref(url) {
+export function safeHref(url) {
     if (typeof url !== "string") return null;
     const trimmed = url.trim();
     return /^https?:\/\//i.test(trimmed) ? trimmed : null;
 }
 
-function monogram(name) {
+export function monogram(name) {
     const s = String(name || "").trim();
     return s ? s.charAt(0).toUpperCase() : "?";
 }
@@ -279,7 +286,7 @@ class PixaWalletExchangesDialog extends React.Component {
                 <DialogTitle disableTypography className={classes.title}>
                     <Typography id="pixa-wallet-exchanges-title" component="h2" variant="h5" className={classes.heading}>{t("components.pixa_wallet_exchanges_dialog.title")}</Typography>
                     <Typography component="p" variant="body2" className={classes.subtitle}>{t("components.pixa_wallet_exchanges_dialog.subtitle")}</Typography>
-                    <IconButton onClick={onClose} size="small" className={classes.closeButton} aria-label={t("components.pixa_wallet_exchanges_dialog.close")}><CloseRounded/></IconButton>
+                    <IconButton onClick={onClose} size="small" className={classes.closeButton} aria-label={t("words.close")}><CloseRounded/></IconButton>
                 </DialogTitle>
                 <DialogContent className={classes.content}>
                     {exchanges.length ? (

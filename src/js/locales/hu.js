@@ -3910,6 +3910,13 @@ export default {
             "your_biography_might_come_across_as_toxic": "Az életrajzod bántónak tűnhet — egy kedvesebb megfogalmazás jobban célba ér.",
             "your_message_might_come_across_as_toxic": "Az üzeneted bántónak tűnhet — egy kedvesebb megfogalmazás jobban célba ér."
         },
+        "apps_dialog": {
+            "title": "Alkalmazások",
+            "subtitle": "A Pixa ökoszisztéma alkalmazásai, játékai és tőzsdéi.",
+            "apps": "Alkalmazások",
+            "games": "Játékok",
+            "exchanges": "Tőzsdék"
+        },
         "pixa_wallet_exchanges_dialog": {
             "title": "Tőzsdék",
             "subtitle": "Platformok, ahol kereskedhetsz a tokenjeiddel.",

@@ -36,16 +36,42 @@
 //     another account — and "Switch account" (SupervisorAccount) once several
 //     are: a menu of the OTHER logged-in accounts, each with its session's
 //     time left as secondary text, and "Add account" at the bottom.
-//   - The active session's time left (days + hours) is shown under @username.
+//   - The active session's time left (days + hours) is the tooltip of
+//     @username — it used to be a line printed under it — along with the
+//     lock mark of a session whose keys are locked.
 //   - The header follows `account_switched`, and a logout that hands over to
 //     another account (session_ended { switching }) no longer flashes the
 //     logged-out header.
 //
-// Help & info (the toolbar's former Ask Help and Info buttons):
+// Help & info (the toolbar's former Ask Help, Governance and Info buttons):
 //   - The main view closes on a "Help & info" section, shown logged in or
-//     out: "Ask Help", a link to the community's Telegram group, and "Info",
-//     which opens the app-info overlay (+info). Each row keeps its button's
-//     icon, label and tooltip.
+//     out: "Ask Help", a link to the community's Telegram group;
+//     "Governance", which opens the governance overlay (+governance); and
+//     "Info", which opens the app-info overlay (+info). Each row keeps its
+//     button's icon, label and tooltip.
+//
+// Collapsing header (logged in):
+//   - The header (picture, the three buttons beside it, @username, log-out)
+//     now sits INSIDE the scrolling view, stuck to its top, and hands its
+//     room to the list as the reader scrolls: over the first 168px it folds
+//     into a 64px bar — the picture at 40px with @username on the same line,
+//     log-out still closing that line — while the three buttons scroll away.
+//     Back at the top it opens again. The banner follows the header in the
+//     flow and scrolls with the sections.
+//   - The fold is scroll-linked: one passive scroll listener writes a few
+//     custom properties on the header and CSS does the rest with transforms
+//     and opacity — no layout, no React render. See "Collapsing header".
+//   - In the drawer (phones) the logo and wordmark above the menu are this
+//     component's to place (`wordmark`, handed over by Index's DrawerSlot):
+//     once the header has folded, the next 90px of scroll take them away
+//     too, and the bar rises to the top of the drawer.
+//
+// Governance unseen badges:
+//   - Each tile of the Governance grid carries, top left, the number of
+//     posts published in its portal since the account last opened it
+//     (utils/portalSeen — the Community page stamps the visit): 1 to 9, then
+//     "9+". Ten posts per portal are read, never more: one past the nine
+//     that can be printed is enough to know there are more.
 // ============================================================================
 
 import * as React from "preact/compat";
@@ -57,7 +83,7 @@ import AccountBalanceWallet from "@material-ui/icons/AccountBalanceWallet"; // e
 import ExitToApp from "@material-ui/icons/ExitToApp";
 import Tooltip from "@material-ui/core/Tooltip";
 import * as actions from "../actions/utils";
-import { HISTORY, PROPOSALS_PORTAL, COMMUNITY_PORTALS, buildFeedFocusHash, HELP_TELEGRAM_URL, profilePath } from "../utils/constants";
+import { HISTORY, PROPOSALS_PORTAL, COMMUNITY_PORTALS, buildFeedFocusHash, HELP_TELEGRAM_URL, profilePath, isDeletedPost } from "../utils/constants";
 import { feedTagPath, useFeedSort } from "../utils/feedSort";
 import { link, useLink, wantsNewTab, openInNewTab } from "../utils/link";
 import ChipLink from "./ChipLink";
@@ -90,6 +116,7 @@ import ExploreRounded from "@material-ui/icons/ExploreRounded";
 // The Help & info rows wear the icons their toolbar buttons had.
 import TelegramIcon from "@material-ui/icons/Telegram";
 import HelpIcon from "@material-ui/icons/Help";
+import VoteIcon from "../icons/Vote";
 import Community from "../icons/Community";
 import Avatar from "@material-ui/core/Avatar";
 import List from "@material-ui/core/List";
@@ -113,34 +140,186 @@ import LockRounded from "@material-ui/icons/LockRounded";
 import dispatcher from "../dispatcher";
 import { cssBackgroundImage } from "../utils/safeUrl";
 import { readFeedSeen, isFeedPostSeen, subscribeFeedSeen, toMs } from "../utils/feedSeen";
+import { readPortalSeen, isPortalPostSeen, subscribePortalSeen } from "../utils/portalSeen";
+import { idle, cancelIdle } from "../utils/idle";
+import { onPageVisibility } from "../utils/visibility";
 
 import { t, useLanguage } from "../utils/text";
 
-const { useMemo, useCallback, memo, useState, useEffect, useRef } = React;
+const { useMemo, useCallback, memo, useState, useEffect, useLayoutEffect, useRef } = React;
 
 // Safe Banner Load
 let linkedinBanner = "";
 try { linkedinBanner = getIt(); } catch (e) { }
 
 // ============================================================================
+// Collapsing header — geometry
+// ----------------------------------------------------------------------------
+// The logged-in header is a sticky box at the top of the scrolling view. The
+// box itself never moves or resizes (so the list's scroll range is constant
+// and nothing feeds back into the scroll); what folds is what it shows.
+// MenuContent's scroll listener turns the view's scrollTop into three
+// progress values, written on the box as custom properties:
+//
+//   --p    0 → 1 over HEADER_RANGE px of scroll: the fold as a whole. Drives
+//          what travels with the list — the @username row rising into the
+//          bar, the three buttons leaving by the top, the backdrop's bottom
+//          edge following the first section up.
+//   --ps   0 → 1 over the first HEADER_SHRINK_END of it: the picture
+//          shrinking to bar size, and @username stepping right and down to
+//          18px to make room for it.
+//   --pf   0 → 1 over the first HEADER_ICONS_END of it: the buttons fading.
+//   --pw   drawer only. 0 → 1 over the HEADER_WORDMARK px of scroll that
+//          FOLLOW the fold: the logo and wordmark above the header leaving
+//          by the top, and the folded bar rising into their place. The
+//          sticky box is taller by that zone there, and just as constant.
+//
+// Two phases keep the picture and the name off each other. While it shrinks,
+// the picture's bottom edge rides the name row's top edge, exactly as the
+// two touch when open — HEADER_SHRINK_END is where that leaves it at bar
+// size. By then the name stands clear of it on the right, and the row
+// finishes its rise beside the picture instead of under it.
+//
+// Everything is a transform or an opacity: no layout while scrolling.
+// ============================================================================
+const HEADER_PICTURE = 160;             // the picture, open
+const HEADER_PICTURE_TOP = 16;          // …and its top / left margins
+const HEADER_PICTURE_LEFT = 24;
+const HEADER_PICTURE_RADIUS = 32;
+const HEADER_NAME_ROW = 56;             // the @username row
+const HEADER_NAME_LEFT = 24;            // …where the name starts in it
+const HEADER_NAME_WIDTH = 172;          // …and the room it has before log-out
+const HEADER_EXPANDED = HEADER_PICTURE_TOP + HEADER_PICTURE + HEADER_NAME_ROW;      // 232
+const HEADER_BAR = 64;                  // the folded bar
+const HEADER_BAR_PICTURE = 40;          // the picture in it: the toolbar avatar's size…
+const HEADER_BAR_PICTURE_RADIUS = 12;   // …and radius (Index, toolbarMenuAvatar)
+const HEADER_BAR_INSET = 16;            // its left inset: the section headers' own
+const HEADER_BAR_GAP = 12;              // picture → @username
+const HEADER_BAR_NAME_SCALE = 0.75;     // 24px → 18px
+const HEADER_RANGE = HEADER_EXPANDED - HEADER_BAR;                                  // 168px of scroll
+const HEADER_ICONS_END = 0.35;          // share of the fold over which the buttons fade
+const HEADER_WORDMARK = 90;             // the drawer's logo + wordmark zone, above the header
+// Travels, open → folded.
+const HEADER_PICTURE_SCALE = HEADER_BAR_PICTURE / HEADER_PICTURE;                   // 0.25
+const HEADER_PICTURE_DX = HEADER_BAR_INSET - HEADER_PICTURE_LEFT;                   // -8
+const HEADER_PICTURE_DY = (HEADER_BAR - HEADER_BAR_PICTURE) / 2 - HEADER_PICTURE_TOP;                   // -4
+const HEADER_ROW_DY = (HEADER_BAR - HEADER_NAME_ROW) / 2 - (HEADER_PICTURE_TOP + HEADER_PICTURE);       // -172
+const HEADER_NAME_DX = HEADER_BAR_INSET + HEADER_BAR_PICTURE + HEADER_BAR_GAP - HEADER_NAME_LEFT;       // 44
+// Picture bottom = row top, solved for the picture at bar size (see above).
+const HEADER_SHRINK_END = (HEADER_PICTURE - HEADER_BAR_PICTURE) / (HEADER_PICTURE_DY - HEADER_ROW_DY);  // 120 / 168
+
+// ============================================================================
 // Styles
 // ============================================================================
 const styles = theme => ({
+    // ── Collapsing header (see "Collapsing header — geometry") ─────────────
+    // The sticky box: as tall as the open header, always. Once folded it
+    // still overlies the top of the list below the bar, so it takes no
+    // pointer events itself — its controls opt back in — and a click or a
+    // wheel there goes to the row underneath. Being inside the scrolling
+    // view, a wheel or a drag over the controls scrolls it too.
+    menuHeader: {
+        position: "sticky", top: 0, zIndex: 2, height: HEADER_EXPANDED, pointerEvents: "none",
+        "--p": "0", "--ps": "0", "--pf": "0", "--pw": "0",
+        // Faded out, the three buttons also leave the tab order and stop
+        // taking clicks (the listener sets the attribute at --pf = 1).
+        "&[data-icons='off'] $menuButtons": { visibility: "hidden" }
+    },
+    // What hides the list as it passes under the header: the menu's own
+    // background (--menu-bg, read from the page by the listener — the rail
+    // and the drawer don't share one), its bottom edge following the first
+    // section up, and a short fade under that edge once folded so rows
+    // slide out of sight rather than being cut.
+    menuHeaderBackdrop: {
+        position: "absolute", top: 0, left: 0, right: 0, height: "100%",
+        backgroundColor: "var(--menu-bg, #151515)",
+        transform: `translateY(calc(var(--p) * ${-HEADER_RANGE}px + var(--pw) * ${-HEADER_WORDMARK}px))`,
+        "&::after": {
+            content: "''", position: "absolute", top: "100%", left: 0, right: 0, height: 16,
+            background: "linear-gradient(to bottom, var(--menu-bg, #151515), transparent)",
+            opacity: "var(--p)"
+        }
+    },
+    // In the drawer the sticky box starts under the logo and wordmark: it
+    // is taller by their zone (the padding; the backdrop covers it too), and
+    // once folded its content rises through that zone as they leave (--pw).
+    // border-box said outright, so the height is the whole box whatever the
+    // page's box-sizing is.
+    menuHeaderUnderWordmark: { boxSizing: "border-box", height: HEADER_EXPANDED + HEADER_WORDMARK, paddingTop: HEADER_WORDMARK },
+    menuHeaderBody: { transform: `translateY(calc(var(--pw) * ${-HEADER_WORDMARK}px))` },
+    // The drawer's logo and wordmark (Index's Wordmark, as `wordmark`): a
+    // fixed zone at the top of the menu — the 90px the drawer always kept
+    // for them. Logged out it is simply the first block of the column.
+    // Logged in (menuWordmarkOver) it lies OVER the top of the scrolling
+    // view instead, which then runs the drawer's full height, and leaves by
+    // the top once the header has folded (--pw, written by the same
+    // listener). Not a child of the scrolling view, so that it keeps its
+    // place in the tree — and its fade-ins don't replay — when a session
+    // starts or ends; only the logo and the wordmark take pointer events.
+    menuWordmark: { flex: "none", height: HEADER_WORDMARK, boxSizing: "border-box", paddingTop: 8, "--pw": "0" },
+    menuWordmarkOver: {
+        position: "absolute", top: 0, left: 0, right: 0, zIndex: 3, pointerEvents: "none",
+        transform: `translateY(calc(var(--pw) * ${-HEADER_WORDMARK}px))`,
+        opacity: "calc(1 - var(--pw))",
+        "& > *": { pointerEvents: "auto" }
+    },
     menuUserProfile: { display: "flex", position: "relative" },
     menuProfileImage: {
-        position: "relative", borderRadius: "32px", margin: "16px 16px 0px 24px", width: 160, height: 160, cursor: "pointer",
-        "& > div": { borderRadius: "32px", width: "100%", height: "100%", backgroundPosition: "50% 50%", backgroundSize: "cover" }
+        position: "relative", margin: `${HEADER_PICTURE_TOP}px 16px 0px ${HEADER_PICTURE_LEFT}px`, width: HEADER_PICTURE, height: HEADER_PICTURE, cursor: "pointer",
+        pointerEvents: "auto",
+        // Scaled from its top-left corner; the radius grows as it shrinks so
+        // the 40px picture ends on the 12px corners of the app's small avatars.
+        borderRadius: `calc(${HEADER_PICTURE_RADIUS}px + var(--ps) * ${HEADER_BAR_PICTURE_RADIUS / HEADER_PICTURE_SCALE - HEADER_PICTURE_RADIUS}px)`,
+        transformOrigin: "0 0",
+        transform: `translate(calc(var(--ps) * ${HEADER_PICTURE_DX}px), calc(var(--p) * ${HEADER_PICTURE_DY}px)) scale(calc(1 - var(--ps) * ${1 - HEADER_PICTURE_SCALE}))`,
+        "& > div": { borderRadius: "inherit", width: "100%", height: "100%", backgroundPosition: "50% 50%", backgroundSize: "cover" }
     },
-    menuButtons: { margin: "0px 0px 0px 8px", alignContent: "space-around" },
+    // The three buttons leave with the list — same travel as the name row,
+    // so log-out, rising under them, never runs into them — and fade early.
+    menuButtons: {
+        margin: "0px 0px 0px 8px", alignContent: "space-around", pointerEvents: "auto",
+        opacity: "calc(1 - var(--pf))",
+        transform: `translateY(calc(var(--p) * ${HEADER_ROW_DY}px))`
+    },
     menuButton: { color: "#888", display: "block" },
     badge: { "& .MuiBadge-colorPrimary": { color: "#ffffff75", backgroundColor: "#ffffff21" } },
-    menuProfileTextContainer: { position: "relative", display: "flex", lineHeight: "48px" },
-    menuProfileText: {
-        fontWeight: "400 !important", marginLeft: 24, verticalAlign: "middle", fontSize: "24px !important", cursor: "pointer",
-        width: "192px", height: 56, lineHeight: "56px", wordWrap: "break-word", whiteSpace: "nowrap", textOverflow: "ellipsis",
-        "&::after": { content: "''", position: "absolute", width: 96, height: 56, top: 0, right: 0, background: "linear-gradient(to right, transparent 0%, #151515 50%)" }
+    // The name row rises into the bar as a whole (log-out with it).
+    menuProfileTextContainer: {
+        position: "relative", display: "flex", lineHeight: "48px",
+        transform: `translateY(calc(var(--p) * ${HEADER_ROW_DY}px))`
     },
-    exitButton: { marginRight: 24, verticalAlign: "middle", float: "right", margin: "0px 24px 0px 8px", color: "#7f7f7f90", width: "56px", height: "56px", "& svg": { width: "1.125em", height: "1.125em" } },
+    // …and the name steps right, clear of the folded picture, and down a size.
+    // Its width is the 172px the 284px menu always squeezed the old 192px
+    // into, now said outright and held (no shrink): the row lives in the
+    // scrolling view, and that view's scrollbar would otherwise take its
+    // width out of the name and pull log-out out of line with the three
+    // buttons above it. Log-out's right margin went for the same reason —
+    // the row has to fit beside a scrollbar without the name giving way.
+    menuProfileText: {
+        fontWeight: "400 !important", marginLeft: HEADER_NAME_LEFT, verticalAlign: "middle", fontSize: "24px !important", cursor: "pointer",
+        width: HEADER_NAME_WIDTH, flexShrink: 0, height: HEADER_NAME_ROW, lineHeight: `${HEADER_NAME_ROW}px`, wordWrap: "break-word", whiteSpace: "nowrap", textOverflow: "ellipsis",
+        pointerEvents: "auto",
+        transformOrigin: "0 50%",
+        transform: `translateX(calc(var(--ps) * ${HEADER_NAME_DX}px)) scale(calc(1 - var(--ps) * ${1 - HEADER_BAR_NAME_SCALE}))`
+    },
+    // The fade a long name runs out under, at the row's right end and on
+    // past log-out. It was the heading's ::after; the heading moves now, and
+    // a transformed element positions its own pseudo-elements, so the fade
+    // is a box of the row's instead — same place, same click (ProfileHeader).
+    menuProfileFade: {
+        position: "absolute", width: 96, height: HEADER_NAME_ROW, top: 0, right: 0, cursor: "pointer", pointerEvents: "auto",
+        background: "linear-gradient(to right, transparent 0%, var(--menu-bg, #151515) 50%)"
+    },
+    exitButton: { verticalAlign: "middle", float: "right", margin: "0px 0px 0px 8px", color: "#7f7f7f90", width: "56px", height: "56px", pointerEvents: "auto", "& svg": { width: "1.125em", height: "1.125em" } },
+    // The @username tooltip: the session's time left, and its lock mark.
+    sessionTip: {
+        display: "inline-flex", alignItems: "center", gap: "4px",
+        "& svg": { width: 14, height: 14 }
+    },
+    // …placed closer than MUI's 14px: the gap is measured from the name's
+    // whole 56px line, not from the text in the middle of it. (A margin, not
+    // a Popper offset: pulled over its anchor, Popper flips the tooltip up.)
+    sessionTipBelow: { margin: "2px 0" },
     chips: {
         padding: "8px 16px 16px 16px", display: "flex", columnGap: "8px", rowGap: "8px", flexFlow: "wrap",
         // contain isolates paint/layout for the chip wrap, so toggling chips
@@ -204,6 +383,9 @@ const styles = theme => ({
         overflowX: "hidden",
         contain: "layout style"
     },
+    // With the header stuck over its top (logged in): whatever is scrolled
+    // into view — a focused row, the tour's Info step — stops below the bar.
+    mainScrollHeaded: { scrollPaddingTop: HEADER_BAR },
     communitiesList: { padding: "0px", contain: "layout style" },
     communityListItem: {
         padding: "4px 16px",
@@ -283,9 +465,25 @@ const styles = theme => ({
         "& .MuiBadge-badge": {
             backgroundColor: "#c7c7c7", color: "#101010", fontWeight: 600,
             fontSize: "10px", height: "18px", minWidth: "18px", borderRadius: "9px",
-            padding: "0 5px", transform: "scale(1) translate(35%, -35%)"
+            padding: "0 5px", transform: "scale(1) translate(-35%, -35%)"
         }
     },
+    // The unseen-posts badge of a Governance tile: the friend badge's look,
+    // top left like it. The corner offset is left off the hidden state — MUI
+    // scales an empty badge to nothing there, and that is how a count
+    // falling to zero pops out. No pointer events: the badge overlaps the
+    // tile's corner, which stays the tile's to click.
+    portalBadge: {
+        "& .MuiBadge-badge": {
+            backgroundColor: "#333", color: "#ccc", fontWeight: 600,
+            fontSize: "10px", height: "18px", minWidth: "18px", borderRadius: "9px",
+            padding: "0 5px", pointerEvents: "none"
+        },
+        "& .MuiBadge-badge:not(.MuiBadge-invisible)": { transform: "scale(1) translate(-35%, -35%)" }
+    },
+    // Around the proposals row the badge wrapper is the grid item, so it is
+    // the one that spans the four columns (discoverWideTile fills it).
+    portalBadgeWide: { gridColumn: "1 / -1", justifySelf: "stretch", display: "flex" },
     // ── Apps menu (popover behind the grid button in the header) ───────────
     appsMenuPaper: {
         backgroundColor: "#212121",
@@ -303,17 +501,12 @@ const styles = theme => ({
     },
     appsMenuTitle: { display: "block", fontSize: "14px", fontWeight: 600, color: "#fff", lineHeight: "20px" },
     appsMenuSub: { display: "block", fontSize: "12px", color: "#888", lineHeight: "16px" },
-    // ── Accounts menu (behind the third header button) + session time left ─
+    // ── Accounts menu (behind the third header button) ─────────────────────
     accountsMenuAvatar: { width: 32, height: 32, borderRadius: "10px", backgroundColor: "#333", fontSize: "14px", color: "#bbb" },
     accountsMenuDivider: { backgroundColor: "#ffffff14", margin: "6px 0px" },
     accountsMenuSub: {
         display: "flex", alignItems: "center", gap: "4px", fontSize: "12px", color: "#888", lineHeight: "16px",
         "& svg": { width: 12, height: 12 }
-    },
-    sessionTimeLeft: {
-        display: "flex", alignItems: "center", gap: "6px", margin: "-6px 24px 4px 24px",
-        fontSize: "12px", lineHeight: "16px", color: "#8a8a8a",
-        "& svg": { width: 14, height: 14, color: "#6f6f6f" }
     }
 });
 
@@ -434,13 +627,94 @@ const DISCOVER_PORTALS_MAX = 6; // random trending portals (must stay < 8)
 // eight topical portals). They never appear among the random "Trending
 // portals" — they already have their own grid below — so the trending
 // sample draws from the fetched page MINUS this set.
-const GOVERNANCE_PORTAL_IDS = new Set([PROPOSALS_PORTAL, ...COMMUNITY_PORTALS].map(p => p.id));
+const GOVERNANCE_PORTALS = [PROPOSALS_PORTAL, ...COMMUNITY_PORTALS];
+const GOVERNANCE_PORTAL_IDS = new Set(GOVERNANCE_PORTALS.map(p => p.id));
 
 // listCommunities page size (sorted by rank): the trending sample plus one
 // slot per governance portal, so that even in the worst case — all nine
 // governance portals occupying the top nine ranks — the page still holds
 // DISCOVER_PORTALS_MAX non-governance portals to sample from.
 const COMMUNITIES_FETCH_LIMIT = DISCOVER_PORTALS_MAX + GOVERNANCE_PORTAL_IDS.size;
+
+// ── Governance unseen badges ─────────────────────────────────────────────────
+// A tile's badge prints the unseen posts of its portal up to PORTAL_UNSEEN_MAX,
+// then "9+". Telling "more than nine" takes one post past the nine, so the
+// scan asks each portal for its ten newest and stops there — the count is
+// never chased down the list.
+// Not every one of the ten can count: the account's own posts, muted and
+// deleted ones are skipped. They still use up the window, so a window that
+// was full and whose oldest post is itself newer than the last visit may
+// have unseen posts past it. The badge then says so the way the friend
+// badges do — "6+": six counted, maybe more — instead of passing the six off
+// as the whole count.
+const PORTAL_UNSEEN_MAX = 9;
+const PORTAL_SCAN_LIMIT = PORTAL_UNSEEN_MAX + 1;
+const PORTAL_SCAN_PARALLEL = 3;             // portals read at a time (every post read is sanitized)
+const PORTAL_SCAN_IDLE_TIMEOUT_MS = 4000;   // the scan waits for idle time, this long at most
+const PORTAL_SCAN_SHARE_MS = 30 * 1000;     // a scan this fresh is reused, not redone
+const PORTAL_RESCAN_MS = 10 * 60 * 1000;    // back on a tab whose scan is older: scan again
+
+// What a tile's badge prints: nothing at 0, the count, "9+" past nine.
+// `atLeast`: the count is a floor (see above) — "6+".
+const portalBadgeLabel = (unseen, atLeast) =>
+    (unseen > PORTAL_UNSEEN_MAX ? PORTAL_UNSEEN_MAX + "+" : unseen > 0 ? unseen + (atLeast ? "+" : "") : null);
+
+// The scan: for each governance portal, its window of newest posts as
+//   created  the `created` of the ones that can count as unseen for
+//            `account` — not their own, not muted, not deleted;
+//   tail     the `created` of the window's oldest post, countable or not
+//            (pinned posts aside: they lead the list whatever their age);
+//   full     whether the portal filled the window.
+// A plain function over a module-level slot rather than a hook, because the
+// menu is mounted twice on the compact layout (the hidden rail and the
+// drawer): both copies ask at the same moments, and the second one gets the
+// first one's promise. Resolves `{ [portalId]: { created, tail, full } }`; a
+// portal whose read failed is simply absent (no badge).
+let sharedPortalScan = null;   // { api, account, at, promise }
+const scanGovernancePortals = (pixaAPI, account) => {
+    const live = sharedPortalScan;
+    if (live && live.api === pixaAPI && live.account === account && Date.now() - live.at < PORTAL_SCAN_SHARE_MS) {
+        return live.promise;
+    }
+    const promise = (async () => {
+        const posts = {};
+        const read = async (portal) => {
+            try {
+                const page = await pixaAPI.communities.getRankedPosts({ sort: "created", tag: portal.id, limit: PORTAL_SCAN_LIMIT });
+                const rows = (Array.isArray(page) ? page : []).filter(p => p && p._entity_type !== "comment");
+                const created = [];
+                let tail = 0;
+                for (const p of rows) {
+                    const at = toMs(p.created);
+                    if (!at) continue;   // no usable date: it can't be placed against a visit
+                    const stats = p.stats || {};
+                    if (!stats.is_pinned) tail = at;   // newest first: the last one read is the oldest
+                    if (p.author && p.author !== account && !stats.hide && !stats.gray && !isDeletedPost(p)) created.push(at);
+                }
+                posts[portal.id] = { created, tail, full: rows.length >= PORTAL_SCAN_LIMIT };
+            } catch (e) {
+                console.log("[MenuContent] Portal scan failed:", portal.id, e.message);
+            }
+        };
+        for (let i = 0; i < GOVERNANCE_PORTALS.length; i += PORTAL_SCAN_PARALLEL) {
+            await Promise.all(GOVERNANCE_PORTALS.slice(i, i + PORTAL_SCAN_PARALLEL).map(read));
+        }
+        return posts;
+    })();
+    sharedPortalScan = { api: pixaAPI, account, at: Date.now(), promise };
+    return promise;
+};
+
+// Badge labels by portal id ("3", "6+", "9+"), portals with nothing unseen
+// left out. MainView compares the object by reference, so a re-derivation
+// that moved nothing must hand the previous one back (samePortalLabels).
+const NO_PORTAL_UNSEEN = Object.freeze({});
+const samePortalLabels = (a, b) => {
+    const keys = Object.keys(a);
+    if (keys.length !== Object.keys(b).length) return false;
+    for (let i = 0; i < keys.length; i++) if (a[keys[i]] !== b[keys[i]]) return false;
+    return true;
+};
 
 // Which feed posts count as seen — the floor and the scrolled-through ranges
 // FeedPersonal records as the reader rests on cards — is read through
@@ -489,6 +763,9 @@ const PROFILE_TEXT_STYLE = { display: "block" };
 const ICON_MR_STYLE = { marginRight: 8 };
 const BANNER_IMG_STYLE = { cursor: "pointer", width: "100%", filter: "invert(1)" };
 const BADGE_ANCHOR = { vertical: "bottom", horizontal: "right" };
+// Where the count badges sit — friend tiles and Governance tiles: the tile's
+// top left corner. (The notification bell's keeps MUI's top right.)
+const BADGE_TOP_LEFT = { vertical: "top", horizontal: "left" };
 const COMMUNITY_AVATAR_STYLE = { backgroundColor: "#333" };
 const COMMUNITY_AVATAR_LINK_STYLE = { cursor: "pointer" };
 const COMMUNITY_TITLE_STYLE = { cursor: "pointer", lineHeight: "1.618rem", display: "block", fontWeight: "bold", fontSize: "14px", color: "#fff" };
@@ -496,6 +773,22 @@ const COMMUNITY_LABEL_STYLE = { color: "#717171" };
 const COMMUNITY_NAME_STYLE = { marginRight: "8px" };
 const COMMUNITY_ABOUT_STYLE = { fontSize: "12px", color: "#ccc", lineHeight: "1rem" };
 const PROFILE_LOADER_BOX = { display: "flex", alignItems: "center", justifyContent: "center", width: "100%", height: "100%" };
+
+// The colour the menu is painted on: the first painted background up from
+// `el`. The rail sits on the shell's and the drawer on its own paper's, a
+// shade apart, and neither is this file's to know — so the collapsing
+// header, which has to hide the list passing under it, reads it off the page
+// (once, when the header mounts). "" when none is found: the styles fall
+// back to the shell's.
+const backdropColorOf = (el) => {
+    try {
+        for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+            const c = window.getComputedStyle(n).backgroundColor;
+            if (c && c !== "transparent" && !/^rgba\([^)]*,\s*0\s*\)$/.test(c)) return c;
+        }
+    } catch (e) { /* no computed style: fall back */ }
+    return "";
+};
 
 // ============================================================================
 // Comparators - shallow-equal on a hand-picked subset of props.
@@ -616,42 +909,40 @@ const ActionButtons = React.memo(React.forwardRef(({
 ActionButtons.displayName = "ActionButtons";
 
 // `timeLeft`: the active session's remaining lifetime ("6d 23h left", or
-// "This tab only"), printed under @username; `locked` adds the lock mark of a
-// PIN-protected session whose keys are not unlocked.
+// "This tab only") — the tooltip of @username, where it used to be a line
+// under it; `locked` adds the lock mark of a PIN-protected session whose keys
+// are not unlocked, with its word, to the same tooltip. No `timeLeft` (the
+// session isn't listed yet): an empty title, and MUI shows no tooltip.
 const ProfileHeader = React.memo(({ classes, onProfileClick, onLogoutClick, username, timeLeft, locked }) => {
     useLanguage();
     const profileHref = profilePath(username);
-    // The heading's fade (its ::after) lies over the heading's right end and
-    // runs on past the log-out button. A click on it lands on the heading
-    // itself, not on the link inside it — and it opened the profile when the
+    // The fade lies over the row's right end and runs on past the log-out
+    // button. It opened the profile when it was part of the heading and the
     // heading carried the click, so it still does: here, or in a new tab
     // when the click asks for one (utils/link).
     const onFadeClick = (event) => {
-        if (event.target !== event.currentTarget) return; // the link's own click
         if (wantsNewTab(event)) { openInNewTab(profileHref); return; }
         onProfileClick(event);
     };
+    const sessionTip = timeLeft ? (
+        <span className={classes.sessionTip}>
+            <TimerOutlined />
+            <span>{timeLeft}</span>
+            {locked && <LockRounded />}
+            {locked && <span>{tr("components.menu_content.session_locked", "Locked")}</span>}
+        </span>
+    ) : "";
     return (
-        <div>
-            <div className={classes.menuProfileTextContainer}>
-                {/* The link fills the heading's box (display: block); the
-                    heading keeps the click for its fade (onFadeClick). */}
-                <Typography style={PROFILE_TEXT_STYLE} component="h2" variant="h6" className={classes.menuProfileText} onClick={onFadeClick}>
+        <div className={classes.menuProfileTextContainer}>
+            {/* The link fills the heading's box (display: block). */}
+            <Typography style={PROFILE_TEXT_STYLE} component="h2" variant="h6" className={classes.menuProfileText}>
+                <Tooltip title={sessionTip} placement="bottom-start" classes={{ tooltipPlacementBottom: classes.sessionTipBelow }}>
                     <a style={PROFILE_TEXT_STYLE} {...link(profileHref, onProfileClick)}>@{username}</a>
-                </Typography>
-                <Tooltip title={t("components.menu_content.logging_out")}><IconButton className={classes.exitButton} onClick={onLogoutClick}><ExitToApp /></IconButton></Tooltip>
-            </div>
-            {timeLeft && (
-                <Typography component="div" className={classes.sessionTimeLeft}>
-                    <TimerOutlined />
-                    <span>{timeLeft}</span>
-                    {locked && (
-                        <Tooltip title={tr("components.menu_content.session_locked", "Locked")}>
-                            <LockRounded />
-                        </Tooltip>
-                    )}
-                </Typography>
-            )}
+                </Tooltip>
+            </Typography>
+            {/* Before log-out in the row, so the button paints over it. */}
+            <span className={classes.menuProfileFade} onClick={onFadeClick} aria-hidden="true" />
+            <Tooltip title={t("components.menu_content.logging_out")}><IconButton className={classes.exitButton} onClick={onLogoutClick}><ExitToApp /></IconButton></Tooltip>
         </div>
     );
 }, cmpKeys(["username", "onProfileClick", "onLogoutClick", "timeLeft", "locked"]));
@@ -745,25 +1036,44 @@ CommunityItem.displayName = "CommunityItem";
 const usePortalClick = (portal, onGoToCommunity) =>
     useCallback(() => onGoToCommunity(portal.id), [portal.id, onGoToCommunity]);
 
+// ----- Unseen badge of the governance tiles. `unseen` is what the badge
+// prints — the posts published in the tile's portal since the account last
+// opened it, as portalBadgeLabel words them ("3", "6+", "9+") — or null for
+// none (MenuContent, applyPortalUnseen). It is a prop of its own, beside
+// `portal`, so a count that moves re-renders that one tile and the tile
+// objects keep the identity enrichment gave them. The badge wraps the
+// button the way the friend tiles' does, which takes the tooltip's native
+// title off the link — so the link says its name itself, count included
+// ("Discussion (3)": no word to translate).
+const portalAriaLabel = (title, unseen) => (unseen ? title + " (" + unseen + ")" : title);
+
 // ----- Governance portal tile: icon-only rounded square, no title or
 // description — the portal name lives in the tooltip. A preset portal
 // always shows its themed icon, never the community's avatar image, so
 // the tile looks the same whether or not the portal exists on-chain yet;
-// either way it links to the portal's canonical id.
-const PortalIconTile = React.memo(({ classes, portal, onGoToCommunity }) => {
+// either way it links to the portal's canonical id. Top left, its unseen
+// badge.
+const PortalIconTile = React.memo(({ classes, portal, unseen, onGoToCommunity }) => {
     useLanguage();
     const handleClick = usePortalClick(portal, onGoToCommunity);
     const Icon = portal.icon || Community;
+    const title = portalTitle(portal);
     return (
-        <Tooltip title={portalTitle(portal)}>
-            <ButtonBase className={classes.discoverTile} {...link("/" + portal.id, handleClick)}>
-                <Avatar className={classes.discoverTileAvatar}>
-                    <Icon />
-                </Avatar>
-            </ButtonBase>
+        <Tooltip title={title}>
+            <Badge className={classes.portalBadge} overlap="rectangular" anchorOrigin={BADGE_TOP_LEFT} badgeContent={unseen}>
+                <ButtonBase
+                    className={classes.discoverTile}
+                    aria-label={portalAriaLabel(title, unseen)}
+                    {...link("/" + portal.id, handleClick)}
+                >
+                    <Avatar className={classes.discoverTileAvatar}>
+                        <Icon />
+                    </Avatar>
+                </ButtonBase>
+            </Badge>
         </Tooltip>
     );
-}, (prev, next) => prev.portal === next.portal && prev.onGoToCommunity === next.onGoToCommunity);
+}, (prev, next) => prev.portal === next.portal && prev.unseen === next.unseen && prev.onGoToCommunity === next.onGoToCommunity);
 PortalIconTile.displayName = "PortalIconTile";
 
 // ----- Proposals tile: the full-width row that leads the Governance grid,
@@ -771,23 +1081,32 @@ PortalIconTile.displayName = "PortalIconTile";
 // square — themed icon always, never the avatar image — same click gate)
 // stretched into a labelled row, because proposals are the one governance
 // portal that asks for an action rather than a topic — so the label and
-// its hint are printed instead of tucked into a tooltip.
-const ProposalsTile = React.memo(({ classes, portal, onGoToCommunity }) => {
+// its hint are printed instead of tucked into a tooltip. Its unseen badge
+// sits on the row's top left corner; the link reads its own text, and is
+// only given a spoken label while there is a count to add to it.
+const ProposalsTile = React.memo(({ classes, portal, unseen, onGoToCommunity }) => {
     useLanguage();
     const handleClick = usePortalClick(portal, onGoToCommunity);
     const Icon = portal.icon || BallotRounded;
+    const title = portalTitle(portal);
     return (
-        <ButtonBase className={classes.discoverTile + " " + classes.discoverWideTile} {...link("/" + portal.id, handleClick)}>
-            <Avatar className={classes.discoverTileAvatar}>
-                <Icon />
-            </Avatar>
-            <span className={classes.discoverWideText}>
-                <span className={classes.discoverWideTitle}>{portalTitle(portal)}</span>
-                {portal.sublabel && <span className={classes.discoverWideSub}>{portal.sublabel()}</span>}
-            </span>
-        </ButtonBase>
+        <Badge className={classes.portalBadge + " " + classes.portalBadgeWide} overlap="rectangular" anchorOrigin={BADGE_TOP_LEFT} badgeContent={unseen}>
+            <ButtonBase
+                className={classes.discoverTile + " " + classes.discoverWideTile}
+                aria-label={unseen ? portalAriaLabel(title, unseen) : undefined}
+                {...link("/" + portal.id, handleClick)}
+            >
+                <Avatar className={classes.discoverTileAvatar}>
+                    <Icon />
+                </Avatar>
+                <span className={classes.discoverWideText}>
+                    <span className={classes.discoverWideTitle}>{title}</span>
+                    {portal.sublabel && <span className={classes.discoverWideSub}>{portal.sublabel()}</span>}
+                </span>
+            </ButtonBase>
+        </Badge>
     );
-}, (prev, next) => prev.portal === next.portal && prev.onGoToCommunity === next.onGoToCommunity);
+}, (prev, next) => prev.portal === next.portal && prev.unseen === next.unseen && prev.onGoToCommunity === next.onGoToCommunity);
 ProposalsTile.displayName = "ProposalsTile";
 
 // ----- "See all portals": the last row of the Trending Portals list, opening
@@ -835,6 +1154,7 @@ const FriendTile = React.memo(({ classes, friend, onGoToFeedPost }) => {
             <Badge
                 className={classes.friendBadge}
                 overlap="rectangular"
+                anchorOrigin={BADGE_TOP_LEFT}
                 badgeContent={friend.unseen > 0 ? (<span><span>{friend.unseen}</span><sup style={{marginTop: -6}}>+</sup></span>) : null}
             >
                 <ButtonBase
@@ -890,14 +1210,15 @@ const FeedTile = React.memo(({ classes, onGoToFeed, span }) => {
 }, cmpKeys(["onGoToFeed", "span"]));
 FeedTile.displayName = "FeedTile";
 
-// ----- Help & info rows: the toolbar's former "Ask Help" and "Info" buttons,
-// now the two rows of the section closing the main view. Each keeps what its
-// button had — icon, label, and the tooltip saying where it leads — in the
-// wide-tile anatomy (the proposals row's icon square and label, without a
-// hint line). The strings are the buttons' own (words.ask_help,
-// components.index.*), so the rows read as the buttons did in every locale.
+// ----- Help & info rows: the toolbar's former "Ask Help", "Governance" and
+// "Info" buttons, now the three rows of the section closing the main view,
+// in that order. Each keeps what its button had — icon, label, and the
+// tooltip saying where it leads — in the wide-tile anatomy (the proposals
+// row's icon square and label, without a hint line). The strings are the
+// buttons' own (words.ask_help, words.governance, components.index.*), so
+// the rows read as the buttons did in every locale.
 // The tooltips open to the RIGHT of the row: below (the default) one row's
-// tooltip lands on the other row's label, the two being stacked.
+// tooltip lands on the next row's label, the rows being stacked.
 
 // Ask Help: the community's Telegram group. A real link (href → ButtonBase
 // renders an <a>) rather than a window.open handler, so it keeps link
@@ -924,6 +1245,33 @@ const AskHelpTile = React.memo(({ classes }) => {
     );
 }, cmpKeys([]));
 AskHelpTile.displayName = "AskHelpTile";
+
+// Governance: the governance dialog — witnesses, proposals and the rest —
+// by its overlay (`onClick` — handleOpenGovernance). Not to be confused with
+// the Governance PORTALS grid above this section, whose tiles are portals;
+// this row is the toolbar's Governance button, and carries the tour anchor
+// that button had: Index's first-visit tour points its Governance step at
+// "nav-governance".
+const GovernanceTile = React.memo(({ classes, onClick }) => {
+    useLanguage();
+    return (
+        <Tooltip title={t("components.index.elect_the_blockchain_guardians")} placement="right">
+            <ButtonBase
+                className={classes.discoverTile + " " + classes.discoverWideTile}
+                onClick={onClick}
+                data-tour="nav-governance"
+            >
+                <Avatar className={classes.discoverTileAvatar}>
+                    <VoteIcon />
+                </Avatar>
+                <span className={classes.discoverWideText}>
+                    <span className={classes.discoverWideTitle}>{t("words.governance")}</span>
+                </span>
+            </ButtonBase>
+        </Tooltip>
+    );
+}, cmpKeys(["onClick"]));
+GovernanceTile.displayName = "GovernanceTile";
 
 // Info: the app-info dialog, by its overlay (`onClick` — handleOpenInfo).
 // It carries the tour anchor its toolbar button had: Index's first-visit
@@ -953,7 +1301,8 @@ InfoTile.displayName = "InfoTile";
 // tags (led by the home chip), random trending portals (closed by the "See
 // all portals" row, `onSeeAllPortals`), then the Governance
 // grid (full-width proposals row, then the 2 × 4 portal icons), and Help &
-// info closing the view (Ask Help link, Info row — `onOpenInfo`). Every
+// info closing the view (Ask Help link, Governance row —
+// `onOpenGovernance`, Info row — `onOpenInfo`). Every
 // section carries its own <Fade> — one shared duration, index-staggered
 // transitionDelay — so they appear TOP → BOTTOM once at startup. Sections
 // with no data (e.g. Governance while logged out) simply never render. The
@@ -966,10 +1315,13 @@ InfoTile.displayName = "InfoTile";
 // post in it (`onGoToFeedPost`). The feed tile spans the columns the friend
 // tiles leave free, so the row is always full. Help & info needs no data and
 // no session, so it renders in every state — always as the last section.
+// `portalUnseen` maps a governance portal's id to its unseen-posts badge
+// label (absent: none) — each Governance tile gets its own as `unseen`.
 const MainView = React.memo(({
-                                 classes, proposalsPortal, governancePortals, friends, feedEnabled,
+                                 classes, proposalsPortal, governancePortals, portalUnseen, friends, feedEnabled,
                                  trendingTags, trendingPortals,
-                                 onGoToCommunity, onGoToFeed, onGoToFeedPost, onTagClick, onSeeAllPortals, onOpenInfo
+                                 onGoToCommunity, onGoToFeed, onGoToFeedPost, onTagClick, onSeeAllPortals,
+                                 onOpenGovernance, onOpenInfo
                              }) => {
         useLanguage();
         const feedSpan = Math.max(1, FRIENDS_ROW_COLUMNS - friends.length);
@@ -1017,22 +1369,23 @@ const MainView = React.memo(({
                             <ListSubheader className={classes.metaListHeader}>{t("components.menu_content.governance_portals")}</ListSubheader>
                             <div className={classes.discoverGrid}>
                                 {proposalsPortal && (
-                                    <ProposalsTile classes={classes} portal={proposalsPortal} onGoToCommunity={onGoToCommunity} />
+                                    <ProposalsTile classes={classes} portal={proposalsPortal} unseen={portalUnseen[proposalsPortal.id] || null} onGoToCommunity={onGoToCommunity} />
                                 )}
                                 {governancePortals.map(p => (
-                                    <PortalIconTile key={"gov-" + p.key} classes={classes} portal={p} onGoToCommunity={onGoToCommunity} />
+                                    <PortalIconTile key={"gov-" + p.key} classes={classes} portal={p} unseen={portalUnseen[p.id] || null} onGoToCommunity={onGoToCommunity} />
                                 ))}
                             </div>
                         </div>
                     </Fade>
                 )}
-                {/* Help & info: no gate — neither row needs data or a
+                {/* Help & info: no gate — none of its rows needs data or a
                     session. The last of the five staggered sections. */}
                 <Fade in timeout={SECTION_FADE_MS} style={SECTION_FADE_STYLES[4]}>
                     <div>
                         <ListSubheader className={classes.metaListHeader}>{tr("components.menu_content.help_and_info", "Help & Info")}</ListSubheader>
                         <div className={classes.discoverGrid}>
                             <AskHelpTile classes={classes} />
+                            <GovernanceTile classes={classes} onClick={onOpenGovernance} />
                             <InfoTile classes={classes} onClick={onOpenInfo} />
                         </div>
                     </div>
@@ -1045,9 +1398,11 @@ const MainView = React.memo(({
         prev.onGoToFeedPost === next.onGoToFeedPost &&
         prev.onTagClick === next.onTagClick &&
         prev.onSeeAllPortals === next.onSeeAllPortals &&
+        prev.onOpenGovernance === next.onOpenGovernance &&
         prev.onOpenInfo === next.onOpenInfo &&
         prev.feedEnabled === next.feedEnabled &&
         prev.proposalsPortal === next.proposalsPortal &&
+        prev.portalUnseen === next.portalUnseen &&
         shallowArrayEqual(prev.governancePortals, next.governancePortals) &&
         shallowArrayEqual(prev.friends, next.friends) &&
         shallowArrayEqual(prev.trendingTags, next.trendingTags) &&
@@ -1216,37 +1571,53 @@ const NotificationsLayer = React.memo(({
 ]));
 NotificationsLayer.displayName = "NotificationsLayer";
 
-// ----- The logged-in header block. Isolated so swipe/tab updates skip it.
+// ----- The logged-in header block: the collapsing header (see "Collapsing
+// header — geometry"). It is the first child of the scrolling view, stuck to
+// its top; `headerRef` hands its box to MenuContent's scroll listener, which
+// is all that drives the fold — this component never re-renders for it.
+// Isolated so list updates skip it. The banner is no longer part of it: it
+// follows in the flow (MenuContent) and scrolls with the sections.
+// The picture, the buttons and the name row used to be wrapped in a <Fade>
+// each. Those never faded anything — the wrapped components don't take the
+// `style` a Fade animates through — but each did leave an inline opacity
+// transition on the part's root, which would now ease the buttons'
+// scroll-linked fade behind the scroll. The parts are rendered bare.
+// `underWordmark`: this is the drawer's copy, with the logo and wordmark
+// lying over the top of the box (see menuHeaderUnderWordmark).
 const LoggedInHeader = React.memo(({
-                                       classes, profileImage, onProfileClick, notifAnchorRef, appsButtonRef,
+                                       classes, headerRef, underWordmark, profileImage, onProfileClick, notifAnchorRef, appsButtonRef,
                                        onWalletOpen, onNotificationOpen, onAppsOpen, notifCount,
                                        accountCount, onAccountsOpen, accountsButtonRef, sessionTimeLeft, sessionLocked,
-                                       username, onLogoutClick, closedMenuAds, onLinkedInClick, onCloseMenuAds, bannerUrl
+                                       username, onLogoutClick
                                    }) => (
-    <div style={TOP_CONTAINER_STYLE}>
-        <div className={classes.menuUserProfile}>
-            <Fade in timeout={200}><ProfileImage classes={classes} onClick={onProfileClick} href={profilePath(username)} imageUrl={profileImage} loading={false} /></Fade>
-            <Fade in timeout={400}><ActionButtons
-                ref={notifAnchorRef}
-                classes={classes}
-                onWalletClick={onWalletOpen}
-                onNotificationClick={onNotificationOpen}
-                onAppsClick={onAppsOpen}
-                appsButtonRef={appsButtonRef}
-                notificationCount={notifCount}
-                accountCount={accountCount}
-                onAccountsClick={onAccountsOpen}
-                accountsButtonRef={accountsButtonRef}
-            /></Fade>
+    <div ref={headerRef} className={underWordmark ? classes.menuHeader + " " + classes.menuHeaderUnderWordmark : classes.menuHeader}>
+        <div className={classes.menuHeaderBackdrop} />
+        <div className={classes.menuHeaderBody}>
+            <div className={classes.menuUserProfile}>
+                <ProfileImage classes={classes} onClick={onProfileClick} href={profilePath(username)} imageUrl={profileImage} loading={false} />
+                <ActionButtons
+                    ref={notifAnchorRef}
+                    classes={classes}
+                    onWalletClick={onWalletOpen}
+                    onNotificationClick={onNotificationOpen}
+                    onAppsClick={onAppsOpen}
+                    appsButtonRef={appsButtonRef}
+                    notificationCount={notifCount}
+                    accountCount={accountCount}
+                    onAccountsClick={onAccountsOpen}
+                    accountsButtonRef={accountsButtonRef}
+                />
+            </div>
+            <ProfileHeader classes={classes} onProfileClick={onProfileClick} onLogoutClick={onLogoutClick} username={username} timeLeft={sessionTimeLeft} locked={sessionLocked} />
         </div>
-        <Fade in timeout={500}><ProfileHeader classes={classes} onProfileClick={onProfileClick} onLogoutClick={onLogoutClick} username={username} timeLeft={sessionTimeLeft} locked={sessionLocked} /></Fade>
-        <Fade in timeout={600}><CTASection classes={classes} closed={closedMenuAds} onLinkedInClick={onLinkedInClick} onClose={onCloseMenuAds} bannerUrl={bannerUrl} /></Fade>
     </div>
+    // headerRef is a stable ref object — skipped by the comparator, like the
+    // button refs and `classes`.
 ), cmpKeys([
-    "profileImage", "onProfileClick",
+    "underWordmark", "profileImage", "onProfileClick",
     "onWalletOpen", "onNotificationOpen", "onAppsOpen", "notifCount",
     "accountCount", "onAccountsOpen", "sessionTimeLeft", "sessionLocked",
-    "username", "onLogoutClick", "closedMenuAds", "onLinkedInClick", "onCloseMenuAds", "bannerUrl"
+    "username", "onLogoutClick"
 ]));
 LoggedInHeader.displayName = "LoggedInHeader";
 
@@ -1273,7 +1644,9 @@ LoggedOutHeader.displayName = "LoggedOutHeader";
 // Main Component
 // ============================================================================
 
-const MenuContent = ({ classes, closed_menu_ads, pixaAPI }) => {
+// `wordmark`: the drawer's logo + wordmark element (Index's DrawerSlot), for
+// this copy to place above itself; the rail's copy gets none.
+const MenuContent = ({ classes, closed_menu_ads, pixaAPI, wordmark }) => {
     useLanguage();
     // ---- UI State (only state that actually drives visible UI lives here) ----
     const [loading, setLoading] = useState(true);
@@ -1283,6 +1656,8 @@ const MenuContent = ({ classes, closed_menu_ads, pixaAPI }) => {
     const [communities, setCommunities] = useState([]);
     const [tags, setTags] = useState([]);
     const [friends, setFriends] = useState([]);
+    // Unseen-posts badge label per governance portal, by portal id (see applyPortalUnseen).
+    const [portalUnseen, setPortalUnseen] = useState(NO_PORTAL_UNSEEN);
     const [notifOpen, setNotifOpen] = useState(false);
     const [notifCount, setNotifCount] = useState(0);
     const [appsOpen, setAppsOpen] = useState(false);
@@ -1316,6 +1691,13 @@ const MenuContent = ({ classes, closed_menu_ads, pixaAPI }) => {
     const friendsScanToken = useRef(0);        // retires a superseded scan
     const rescanHeadRef = useRef(0);           // newest feed head a seen-mark already triggered a rescan for
     const avatarCacheRef = useRef(new Map());  // author → profile image ("" when none), across scans
+    // Governance unseen badges (see fetchPortalUnseen / applyPortalUnseen below):
+    const portalScanRef = useRef(null);        // { account, at, posts: { [portalId]: { created, tail, full } } }
+    const portalScanToken = useRef(0);         // retires a superseded scan
+    // Collapsing header: the scrolling view and the header box stuck in it.
+    const scrollRef = useRef(null);
+    const headerRef = useRef(null);
+    const wordmarkRef = useRef(null);          // the drawer's logo + wordmark zone
 
     useEffect(() => { accountDataRef.current = accountData; }, [accountData]);
 
@@ -1927,9 +2309,19 @@ const MenuContent = ({ classes, closed_menu_ads, pixaAPI }) => {
     const handleGoToCommunity = useCallback((communityName) => { HISTORY.push("/" + communityName); }, []);
     // "See all portals": the portal directory, by its overlay ("+portals").
     // The META event is Index's way to open any overlay by its meta, so this
-    // drawer row and the toolbar's Portals button land on the same address.
+    // row lands on the address the ⋮ menu's Portals entry opens. On desktop
+    // it is the directory's way in: the toolbar no longer has a Portals
+    // button.
     const handleSeeAllPortals = useCallback(() => {
         dispatcher.dispatch({ type: "META", data: { kind: "portals" } });
+    }, []);
+    // The Help & info section's Governance row: the governance dialog, by
+    // its overlay ("+governance"). The META event again, so the row lands on
+    // the very address the toolbar's Governance button opened (no tab named:
+    // the dialog's first). Ignores its arguments on purpose (handed straight
+    // to onClick).
+    const handleOpenGovernance = useCallback(() => {
+        dispatcher.dispatch({ type: "META", data: { kind: "governance" } });
     }, []);
     // The Help & info section's Info row: the app-info dialog, by its overlay
     // ("+info"). The META event again, so the row lands on the very address
@@ -1954,11 +2346,135 @@ const MenuContent = ({ classes, closed_menu_ads, pixaAPI }) => {
     const sessionLocked = !!(activeSession && activeSession.locked);
 
     // Memoize the outer container style so its identity is stable across renders
-    // when isMobile is unchanged.
+    // when isMobile is unchanged. Handed the drawer's wordmark, the column
+    // holds it and takes the drawer's whole height; without it, on a phone,
+    // it leaves the 90px a wordmark rendered above it would take.
+    const hasWordmark = !!wordmark;
     const containerStyle = useMemo(
-        () => ({ ...CONTAINER_STYLE_BASE, height: `calc(100% - ${!isMobile ? 0 : 90}px)` }),
-        [isMobile]
+        () => ({ ...CONTAINER_STYLE_BASE, height: hasWordmark ? "100%" : `calc(100% - ${!isMobile ? 0 : 90}px)` }),
+        [isMobile, hasWordmark]
     );
+
+    // ---- Collapsing header: the scroll link ----
+    // The header is in the tree only while logged in and loaded; whenever it
+    // mounts, the view's scroll position is turned into the fold's
+    // progress values (see "Collapsing header — geometry"), on mount and on
+    // every scroll after. A layout effect, so a header that mounts over an
+    // already-scrolled view is folded in its first paint. The listener writes
+    // custom properties and one attribute on the header box — no state, no
+    // render — and reads nothing but scrollTop; scroll events are already
+    // paced to the frame, so the writes go out as they come.
+    const headerShown = !loading && isLoggedIn;
+    useLayoutEffect(() => {
+        const scroller = scrollRef.current;
+        const header = headerRef.current;
+        if (!headerShown || !scroller || !header) return undefined;
+        const backdrop = backdropColorOf(scroller);
+        if (backdrop) header.style.setProperty("--menu-bg", backdrop);
+        // The drawer's logo and wordmark, when this copy places them: they
+        // leave over the HEADER_WORDMARK px of scroll that follow the fold.
+        // Their zone is not inside the header box, so it is told too.
+        const zone = wordmarkRef.current;
+        let last = -1;
+        let lastZone = -1;
+        let iconsOff = false;
+        const sync = () => {
+            const top = scroller.scrollTop;
+            const p = top <= 0 ? 0 : top >= HEADER_RANGE ? 1 : top / HEADER_RANGE;
+            const pw = !zone || top <= HEADER_RANGE ? 0 : Math.min(1, (top - HEADER_RANGE) / HEADER_WORDMARK);
+            if (pw !== lastZone) {
+                lastZone = pw;
+                header.style.setProperty("--pw", pw.toFixed(4));
+                if (zone) zone.style.setProperty("--pw", pw.toFixed(4));
+            }
+            if (p === last) return;
+            last = p;
+            const fade = Math.min(1, p / HEADER_ICONS_END);
+            header.style.setProperty("--p", p.toFixed(4));
+            header.style.setProperty("--ps", Math.min(1, p / HEADER_SHRINK_END).toFixed(4));
+            header.style.setProperty("--pf", fade.toFixed(4));
+            if ((fade >= 1) !== iconsOff) {
+                iconsOff = fade >= 1;
+                if (iconsOff) header.setAttribute("data-icons", "off");
+                else header.removeAttribute("data-icons");
+            }
+        };
+        sync();
+        scroller.addEventListener("scroll", sync, { passive: true });
+        return () => {
+            scroller.removeEventListener("scroll", sync);
+            if (zone) zone.style.removeProperty("--pw");   // back to a plain block (logged out)
+        };
+    }, [headerShown, hasWordmark]);
+
+    // ---- Governance portals: unseen posts ----
+    // Two halves, like the Friends row. fetchPortalUnseen (the scan) reads
+    // the ten newest posts of each governance portal — scanGovernancePortals,
+    // shared with the menu's other mounted copy — and keeps the windows in
+    // portalScanRef. applyPortalUnseen folds the CURRENT stamps of
+    // utils/portalSeen over that scan: a post is unseen while it is newer
+    // than the moment the account last had its portal open, and the count
+    // is a floor ("6+") while the window's own oldest post is — unseen posts
+    // may then lie past it. The split is what makes the badges live: the
+    // Community page stamps a portal as its list paints, portalSeen
+    // notifies (the subscription below), and that tile's badge clears from
+    // the cached scan, without a fetch.
+    const applyPortalUnseen = useCallback((username) => {
+        const scan = portalScanRef.current;
+        if (!isMounted.current || !scan || scan.account !== username) return;
+        const seen = readPortalSeen(username);
+        const next = {};
+        for (const id of Object.keys(scan.posts)) {
+            const { created, tail, full } = scan.posts[id];
+            let unseen = 0;
+            for (let i = 0; i < created.length; i++) {
+                if (!isPortalPostSeen(seen, id, created[i])) unseen++;
+            }
+            const label = portalBadgeLabel(unseen, full && tail > 0 && !isPortalPostSeen(seen, id, tail));
+            if (label) next[id] = label;
+        }
+        setPortalUnseen(prev => (samePortalLabels(prev, next) ? prev : next));
+    }, []);
+
+    const fetchPortalUnseen = useCallback(async (username) => {
+        if (!pixaAPI || !username || !pixaAPI.communities || typeof pixaAPI.communities.getRankedPosts !== "function") return;
+        const token = ++portalScanToken.current;
+        let posts = null;
+        try { posts = await scanGovernancePortals(pixaAPI, username); } catch (e) { posts = null; }
+        if (!posts || !isMounted.current || token !== portalScanToken.current) return;
+        portalScanRef.current = { account: username, at: Date.now(), posts };
+        applyPortalUnseen(username);
+    }, [pixaAPI, applyPortalUnseen]);
+
+    // Keyed on the account the header shows, so every way a session starts,
+    // switches or ends is covered without a line in the session handlers:
+    // they set or clear accountData, and this follows. The scan waits for
+    // idle time — the badges are the last thing the drawer needs, and every
+    // post a scan reads goes through the sanitizer. It is redone when the
+    // reader comes back to a tab whose scan has aged (posts published
+    // meanwhile); a scan that never landed is retried the same way.
+    useEffect(() => {
+        const held = portalScanRef.current;
+        if (!accountName || (held && held.account !== accountName)) {
+            portalScanRef.current = null;
+            setPortalUnseen(NO_PORTAL_UNSEEN);
+        }
+        if (!accountName) return undefined;
+        const handle = idle(() => { fetchPortalUnseen(accountName); }, { timeout: PORTAL_SCAN_IDLE_TIMEOUT_MS });
+        const offVisibility = onPageVisibility((visible) => {
+            const scan = portalScanRef.current;
+            if (visible && (!scan || Date.now() - scan.at > PORTAL_RESCAN_MS)) fetchPortalUnseen(accountName);
+        });
+        const offSeen = subscribePortalSeen((account) => {
+            if (account === accountName) applyPortalUnseen(account);
+        });
+        return () => {
+            cancelIdle(handle);
+            offVisibility();
+            offSeen();
+            portalScanToken.current++;   // a scan still out belongs to the outgoing account
+        };
+    }, [accountName, fetchPortalUnseen, applyPortalUnseen]);
 
     // ---- Discover data (derived) ----
     // Governance portals: logged-in users only — MainView drops the
@@ -2029,6 +2545,17 @@ const MenuContent = ({ classes, closed_menu_ads, pixaAPI }) => {
     return (
         <React.Fragment>
             <div style={containerStyle}>
+                {/* The drawer's logo and wordmark: first in the column, and
+                    over the top of the scrolling view while the header is
+                    in it (menuWordmark / menuWordmarkOver). */}
+                {wordmark ? (
+                    <div
+                        ref={wordmarkRef}
+                        className={headerShown ? classes.menuWordmark + " " + classes.menuWordmarkOver : classes.menuWordmark}
+                    >
+                        {wordmark}
+                    </div>
+                ) : null}
                 {loading ? (
                     <LoadingView classes={classes} />
                 ) : !isLoggedIn ? (
@@ -2041,40 +2568,51 @@ const MenuContent = ({ classes, closed_menu_ads, pixaAPI }) => {
                         onCloseMenuAds={handleCloseMenuAds}
                         bannerUrl={linkedinBanner}
                     />
-                ) : (
-                    <LoggedInHeader
-                        classes={classes}
-                        profileImage={profileImage}
-                        onProfileClick={handleProfileClick}
-                        notifAnchorRef={notifAnchorRef}
-                        onWalletOpen={handleWalletOpen}
-                        onNotificationOpen={handleNotificationOpen}
-                        onAppsOpen={handleAppsOpen}
-                        appsButtonRef={appsButtonRef}
-                        notifCount={notifCount}
-                        accountCount={accounts.length}
-                        onAccountsOpen={handleAccountsOpen}
-                        accountsButtonRef={accountsButtonRef}
-                        sessionTimeLeft={sessionTimeLeft}
-                        sessionLocked={sessionLocked}
-                        username={username}
-                        onLogoutClick={handleLogoutClick}
-                        closedMenuAds={closed_menu_ads}
-                        onLinkedInClick={handleLinkedInClick}
-                        onCloseMenuAds={handleCloseMenuAds}
-                        bannerUrl={linkedinBanner}
-                    />
-                )}
+                ) : null}
 
-                {/* The single scrolling view: flex-fills under the header.
+                {/* The single scrolling view. Logged out (or loading) it
+                    flex-fills under the header above; logged in it is the
+                    whole panel, and the header is its first child — stuck to
+                    its top and folding as it scrolls (LoggedInHeader), with
+                    the banner next in the flow.
                     data-tour marks it for Index's first-visit tour, whose
                     Info step scrolls it down to the last section: the tour's
                     end brings it back to the top (resetMenuScroll). */}
-                <div className={classes.mainScroll} data-tour="menu-scroll">
+                <div
+                    ref={scrollRef}
+                    className={headerShown ? classes.mainScroll + " " + classes.mainScrollHeaded : classes.mainScroll}
+                    data-tour="menu-scroll"
+                >
+                    {headerShown && (
+                        <LoggedInHeader
+                            classes={classes}
+                            headerRef={headerRef}
+                            underWordmark={hasWordmark}
+                            profileImage={profileImage}
+                            onProfileClick={handleProfileClick}
+                            notifAnchorRef={notifAnchorRef}
+                            onWalletOpen={handleWalletOpen}
+                            onNotificationOpen={handleNotificationOpen}
+                            onAppsOpen={handleAppsOpen}
+                            appsButtonRef={appsButtonRef}
+                            notifCount={notifCount}
+                            accountCount={accounts.length}
+                            onAccountsOpen={handleAccountsOpen}
+                            accountsButtonRef={accountsButtonRef}
+                            sessionTimeLeft={sessionTimeLeft}
+                            sessionLocked={sessionLocked}
+                            username={username}
+                            onLogoutClick={handleLogoutClick}
+                        />
+                    )}
+                    {headerShown && (
+                        <Fade in timeout={600}><CTASection classes={classes} closed={closed_menu_ads} onLinkedInClick={handleLinkedInClick} onClose={handleCloseMenuAds} bannerUrl={linkedinBanner} /></Fade>
+                    )}
                     <MainView
                         classes={classes}
                         proposalsPortal={proposalsPortal}
                         governancePortals={governancePortals}
+                        portalUnseen={portalUnseen}
                         friends={friends}
                         feedEnabled={isLoggedIn}
                         trendingTags={discoverTags}
@@ -2084,6 +2622,7 @@ const MenuContent = ({ classes, closed_menu_ads, pixaAPI }) => {
                         onGoToFeedPost={handleFeedFocus}
                         onTagClick={handleTagNavigation}
                         onSeeAllPortals={handleSeeAllPortals}
+                        onOpenGovernance={handleOpenGovernance}
                         onOpenInfo={handleOpenInfo}
                     />
                 </div>
@@ -2134,11 +2673,13 @@ MenuContent.displayName = "MenuContent";
 // MenuContent is "always mounted" per the parent. The parent's frequent
 // re-renders pass the same props identity (`classes` is stable from
 // withStyles, `pixaAPI` is a long-lived singleton, `closed_menu_ads` is a
-// small primitive flag), so a memo with a tight comparator gives us a free
+// small primitive flag, and the drawer's `wordmark` is an element Index
+// memoizes), so a memo with a tight comparator gives us a free
 // short-circuit at the boundary.
 // ----------------------------------------------------------------------------
 const MenuContentMemo = React.memo(MenuContent, (prev, next) =>
     prev.closed_menu_ads === next.closed_menu_ads &&
+    prev.wordmark === next.wordmark &&
     prev.pixaAPI?.initialized === next.pixaAPI?.initialized &&
     prev.classes === next.classes
 );

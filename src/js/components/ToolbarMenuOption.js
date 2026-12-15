@@ -6,10 +6,10 @@ import ListItemIcon from "@material-ui/core/ListItemIcon";
 import ListItemText from "@material-ui/core/ListItemText";
 import Menu from "@material-ui/core/Menu";
 import VoteIcon from "../icons/Vote";
-// The portals' icon, as on the desktop toolbar's Portals button.
+// The portals' own icon.
 import CommunityIcon from "../icons/Community";
-// The toolbar's and the wallet's Trade buttons wear the same chart icon.
-import TradeIcon from "@material-ui/icons/ShowChartRounded";
+// The toolbar's Apps button wears the same grid icon.
+import AppsIcon from "@material-ui/icons/AppsRounded";
 import SettingsIcon from "@material-ui/icons/Settings";
 import BallotIcon from "@material-ui/icons/Ballot";
 import HelpIcon from "@material-ui/icons/Help";
@@ -22,10 +22,10 @@ import { HELP_TELEGRAM_URL } from "../utils/constants";
 const { useMemo, memo } = React;
 
 const styles = theme => ({
-    // Trade, first in the menu: a light grey pill, white on hover or focus —
-    // this entry stands in for the toolbar's Trade button, which compact
+    // Apps, first in the menu: a light grey pill, white on hover or focus —
+    // this entry stands in for the toolbar's Apps button, which compact
     // layouts hide.
-    tradeItem: {
+    appsItem: {
         margin: "4px 8px",
         borderRadius: 12,
         color: "#000000",
@@ -47,11 +47,11 @@ const styles = theme => ({
     // about 0.5 s, then 3 s of rest. Only on while the menu is open, so
     // every opening restarts it: the -2.7 s delay puts the first sweep 0.3 s
     // in, right after the menu's 125 ms entrance.
-    "@keyframes tradeShine": {
+    "@keyframes appsShine": {
         "0%, 82.192%": { transform: "translate(22.667%, -22.667%)" },
         "100%": { transform: "translate(-22.667%, 22.667%)" },
     },
-    tradeShine: {
+    appsShine: {
         overflow: "hidden",
         isolation: "isolate",
         "&::after": {
@@ -65,7 +65,7 @@ const styles = theme => ({
             pointerEvents: "none",
             background: "linear-gradient(225deg, rgba(255, 255, 255, 0) 44%, rgba(255, 255, 255, 0.85) 48.5%, #ffffff 50%, rgba(255, 255, 255, 0.85) 51.5%, rgba(255, 255, 255, 0) 56%)",
             transform: "translate(22.667%, -22.667%)",
-            animationName: "$tradeShine",
+            animationName: "$appsShine",
             animationDuration: "3.65s",
             animationTimingFunction: "linear",
             animationIterationCount: "infinite",
@@ -82,7 +82,7 @@ const styles = theme => ({
 const MenuItems = React.memo(({
                                   classes,
                                   shine,
-                                  onTradeClick,
+                                  onAppsClick,
                                   onPortalsClick,
                                   onWitnessesClick,
                                   onInfoClick,
@@ -92,26 +92,30 @@ const MenuItems = React.memo(({
     useLanguage();
     return (
         <MenuList>
-            {/* Trade: the exchange picker, with the wallet Trade button's own
-                label — "Trade", never "Buy". Shines while the menu is open. */}
-            <MenuItem onClick={onTradeClick} className={shine ? `${classes.tradeItem} ${classes.tradeShine}` : classes.tradeItem}>
+            {/* Apps: the ecosystem's apps, games and exchanges (AppsDialog),
+                with the dialog's own title as its label, like the toolbar's
+                Apps button. Shines while the menu is open. */}
+            <MenuItem onClick={onAppsClick} className={shine ? `${classes.appsItem} ${classes.appsShine}` : classes.appsItem}>
                 <ListItemIcon>
-                    <TradeIcon fontSize="small" />
+                    <AppsIcon fontSize="small" />
                 </ListItemIcon>
-                <ListItemText primary={t("components.pixa_wallet_dialog.trade")} />
+                <ListItemText primary={t("components.apps_dialog.title")} />
             </MenuItem>
             <Divider />
             {/* Ask Help: the community's Telegram group, as a real link
-                (component="a") — the entry the desktop toolbar shows left of
-                Portals and Governance. */}
+                (component="a") — also the first row of the left menu's Help
+                & info section (MenuContent), above Governance and Info. */}
             <MenuItem component="a" href={HELP_TELEGRAM_URL} target="_blank" rel="noopener noreferrer" onClick={onLinkClick}>
                 <ListItemIcon>
                     <TelegramIcon fontSize="small" />
                 </ListItemIcon>
                 <ListItemText primary={t("words.ask_help")} />
             </MenuItem>
-            {/* Portals: the portal directory (+portals) — the same order as
-                the desktop toolbar, between Ask Help and Governance. */}
+            {/* Portals: the portal directory (+portals). The desktop
+                toolbar has no button for it any more — there the left
+                menu's "See all portals" row opens it. Governance, next,
+                left that toolbar too, for the menu's Help & info section;
+                both entries stay here, as Ask Help's and Info's did. */}
             <MenuItem onClick={onPortalsClick}>
                 <ListItemIcon>
                     <CommunityIcon fontSize="small" />
@@ -153,7 +157,7 @@ const PaperCardMenuOption = ({
                                  classes,
                                  xy = [],
                                  onClose,
-                                 onTradeClick,
+                                 onAppsClick,
                                  onPortalsClick,
                                  onWitnessesClick,
                                  onInfoClick,
@@ -209,14 +213,14 @@ const PaperCardMenuOption = ({
             if (typeof handler === "function") handler(event);
         };
         return {
-            trade: pick(onTradeClick),
+            apps: pick(onAppsClick),
             portals: pick(onPortalsClick),
             witnesses: pick(onWitnessesClick),
             info: pick(onInfoClick),
             settings: pick(onSettingsClick),
             link: pick(null),   // Ask Help: the link itself opens the tab
         };
-    }, [onClose, onTradeClick, onPortalsClick, onWitnessesClick, onInfoClick, onSettingsClick]);
+    }, [onClose, onAppsClick, onPortalsClick, onWitnessesClick, onInfoClick, onSettingsClick]);
 
     return (
         <Menu
@@ -235,7 +239,7 @@ const PaperCardMenuOption = ({
             <MenuItems
                 classes={classes}
                 shine={isOpen}
-                onTradeClick={picked.trade}
+                onAppsClick={picked.apps}
                 onPortalsClick={picked.portals}
                 onWitnessesClick={picked.witnesses}
                 onInfoClick={picked.info}
@@ -256,7 +260,7 @@ const arePropsEqual = (prevProps, nextProps) => {
 
     // Compare event handlers (reference equality)
     if (prevProps.onClose !== nextProps.onClose ||
-        prevProps.onTradeClick !== nextProps.onTradeClick ||
+        prevProps.onAppsClick !== nextProps.onAppsClick ||
         prevProps.onPortalsClick !== nextProps.onPortalsClick ||
         prevProps.onWitnessesClick !== nextProps.onWitnessesClick ||
         prevProps.onInfoClick !== nextProps.onInfoClick ||

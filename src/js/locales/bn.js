@@ -3912,6 +3912,13 @@ export default {
             "your_biography_might_come_across_as_toxic": "আপনার জীবনী আপত্তিকর মনে হতে পারে — একটু নরম ভাষা বেশি ভালোভাবে পৌঁছাবে।",
             "your_message_might_come_across_as_toxic": "আপনার বার্তা আপত্তিকর মনে হতে পারে — একটু নরম ভাষা বেশি ভালোভাবে পৌঁছাবে।"
         },
+        "apps_dialog": {
+            "title": "অ্যাপস",
+            "subtitle": "পিক্সা ইকোসিস্টেমের অ্যাপ, গেম ও এক্সচেঞ্জ।",
+            "apps": "অ্যাপস",
+            "games": "গেমস",
+            "exchanges": "এক্সচেঞ্জসমূহ"
+        },
         "pixa_wallet_exchanges_dialog": {
             "title": "এক্সচেঞ্জসমূহ",
             "subtitle": "যেসব প্ল্যাটফর্মে আপনি আপনার টোকেন ট্রেড করতে পারেন।",

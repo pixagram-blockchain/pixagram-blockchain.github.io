@@ -1,6 +1,7 @@
 import { h } from 'preact';
 import { useState, useEffect, useCallback, useRef } from 'preact/hooks';
 import { get_cached_settings, subscribe as subscribe_settings } from '../utils/settings';
+import { gatedInterval } from '../utils/visibility';
 
 // ── shared price store ──────────────────────────────────────────────────────
 //
@@ -17,8 +18,15 @@ import { get_cached_settings, subscribe as subscribe_settings } from '../utils/s
 // component unmounts it releases both.
 
 // Bare fallback when there is no PricesAPI to read: mirrors its seed — PXA at
-// the 12-cent anchor, PXS at the design Big Mac price (DESIGN_BIG_MAC_USD, 6.22).
-const DESIGN_SEED = { pxaUsd: 0.12, pxsUsd: 6.22 };
+// PXA_USD_ANCHOR (2.5 cents), PXS at the design Big Mac price (6.22).
+const DESIGN_SEED = { pxaUsd: 0.025, pxsUsd: 6.22 };
+
+// How often the store asks PricesAPI for fresh prices while anything is
+// mounted. PXA is read from the market (pixa.markets) and PXS follows it, so
+// both move during a session; PricesAPI's own freshness window is 60 s, hence
+// a touch more. Ticks are skipped while the tab is hidden and one fires on
+// return.
+const POLL_MS = 65_000;
 
 const NO_API = {};             // store key for callers that have no api yet
 const stores = new WeakMap();  // api → store (dies with the api)
@@ -117,7 +125,14 @@ function create_store(prices, emitter) {
         resync();
         if (live) emitter.on('prices_updated', on_prices);
         const unsubscribe_settings = subscribe_settings(on_settings);
+        // Keep prices moving for as long as something is on screen. The answer
+        // arrives as 'prices_updated' (only when a number changed), which every
+        // other listener on the emitter — wallet, dashboard — hears as well.
+        const stop_poll = live && has_fn(prices, 'get')
+            ? gatedInterval(() => { as_promise(() => prices.get()).catch(() => {}); }, POLL_MS, { fireOnResume: true })
+            : null;
         return () => {
+            if (typeof stop_poll === 'function') stop_poll();
             if (live) emitter.off('prices_updated', on_prices);
             if (typeof unsubscribe_settings === 'function') unsubscribe_settings();
         };
@@ -181,9 +196,9 @@ function get_store(api) {
  * Live token prices + the user's display currency, in one hook.
  *
  * Token values are anchored in USD by PricesAPI (pixaproxyapi): PXA is the
- * one anchored token — 12 cents until it is listed, the exchange/CoinGecko
- * spot afterwards (PricesAPI.EXCHANGE_ENABLED) — and PXS is always derived
- * from it through the on-chain PXS/PXA ratio: PXS = PXA × ratio. Either way
+ * one anchored token — its traded price read from pixa.markets
+ * (PricesAPI.EXCHANGE) — and PXS is always derived from it through the
+ * on-chain PXS/PXA witness feed: PXS = PXA × ratio. Either way
  * this hook only sees pxaUsd / pxsUsd. The *display* currency is a pure
  * front-end concern: we read the user's selected currency from settings and a
  * USD→currency rate from Frankfurter (cached on api.prices), then expose

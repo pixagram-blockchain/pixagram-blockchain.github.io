@@ -3910,6 +3910,13 @@ export default {
             "your_biography_might_come_across_as_toxic": "Je biografie kan toxisch overkomen — een vriendelijkere formulering komt beter aan.",
             "your_message_might_come_across_as_toxic": "Je bericht kan toxisch overkomen — een vriendelijkere formulering komt beter aan."
         },
+        "apps_dialog": {
+            "title": "Apps",
+            "subtitle": "Apps, games en handelsplaatsen van het Pixa-ecosysteem.",
+            "apps": "Apps",
+            "games": "Games",
+            "exchanges": "Handelsplaatsen"
+        },
         "pixa_wallet_exchanges_dialog": {
             "title": "Handelsplaatsen",
             "subtitle": "Platforms waar je je tokens kunt verhandelen.",

@@ -3913,6 +3913,13 @@ export default {
             "your_biography_might_come_across_as_toxic": "Twoja biografia może zabrzmieć toksycznie — łagodniejsze sformułowanie zostanie lepiej odebrane.",
             "your_message_might_come_across_as_toxic": "Twoja wiadomość może zabrzmieć toksycznie — łagodniejsze sformułowanie zostanie lepiej odebrane."
         },
+        "apps_dialog": {
+            "title": "Aplikacje",
+            "subtitle": "Aplikacje, gry i giełdy ekosystemu Pixa.",
+            "apps": "Aplikacje",
+            "games": "Gry",
+            "exchanges": "Giełdy"
+        },
         "pixa_wallet_exchanges_dialog": {
             "title": "Giełdy",
             "subtitle": "Platformy, na których możesz handlować tokenami.",

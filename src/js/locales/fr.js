@@ -3916,6 +3916,13 @@ export default {
             "your_biography_might_come_across_as_toxic": "Votre biographie pourrait paraître toxique — une formulation plus bienveillante passera mieux.",
             "your_message_might_come_across_as_toxic": "Votre message pourrait paraître toxique — une formulation plus bienveillante passera mieux."
         },
+        "apps_dialog": {
+            "title": "Applications",
+            "subtitle": "Applications, jeux et plateformes d’échange de l’écosystème Pixa.",
+            "apps": "Applications",
+            "games": "Jeux",
+            "exchanges": "Plateformes d’échange"
+        },
         "pixa_wallet_exchanges_dialog": {
             "title": "Plateformes d’échange",
             "subtitle": "Plateformes où vous pouvez négocier vos jetons.",

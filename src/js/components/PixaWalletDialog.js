@@ -1252,8 +1252,8 @@ const resolveOwnWallet = (props, account) => {
 
 /**
  * First-paint prices for the wallet: PricesAPI's synchronous snapshot when the
- * api is already wired (it seeds itself with PXA at the 12-cent anchor and
- * PXS at the design Big Mac price, 6.22), else those same two numbers, so the
+ * api is already wired (it seeds itself with PXA at PXA_USD_ANCHOR, 2.5 cents,
+ * and PXS at the design Big Mac price, 6.22), else those same two numbers, so the
  * two never disagree.
  */
 function wallet_seed_prices(api) {
@@ -1263,7 +1263,7 @@ function wallet_seed_prices(api) {
     const pxaUsd = Number(snap && snap.pxaUsd);
     const pxsUsd = Number(snap && snap.pxsUsd);
     return {
-        pxaUsd: Number.isFinite(pxaUsd) && pxaUsd > 0 ? pxaUsd : 0.12,
+        pxaUsd: Number.isFinite(pxaUsd) && pxaUsd > 0 ? pxaUsd : 0.025,
         pxsUsd: Number.isFinite(pxsUsd) && pxsUsd > 0 ? pxsUsd : 6.22,
     };
 }
@@ -1374,7 +1374,7 @@ class PixaWalletDialog extends React.PureComponent {
             // the sub-dialogs it hands it to.
             _locale: resolveLocale(),
             // Seed from PricesAPI's last-known snapshot (its own seed is PXA at
-            // the 12-cent anchor, PXS at the design Big Mac price 6.22) so the
+            // PXA_USD_ANCHOR, PXS at the design Big Mac price 6.22) so the
             // first paint and the refreshed figures come from the same model.
             _pixaUsdPrice: seedPrices.pxaUsd,
             _pxsUsdPrice: seedPrices.pxsUsd,
@@ -1534,6 +1534,18 @@ class PixaWalletDialog extends React.PureComponent {
         this._fetch_wallet_data();
         this._refresh_fiat_rate();
         this._unsub_settings = subscribe_settings(() => this._refresh_fiat_rate());
+        // Live prices: PXA is read from the market and PXS follows it, so both
+        // move while the wallet is open. Re-run the load, which re-values every
+        // balance from the new snapshot (PricesAPI answers from its cache, so
+        // this cannot re-trigger the event).
+        const price_api = this.state.api || this.props.api;
+        const emitter = price_api && price_api.eventEmitter;
+        if (emitter && typeof emitter.on === 'function') {
+            this._prices_emitter = emitter;
+            // A closed wallet catches up when it opens (it loads then anyway).
+            this._on_prices_updated = () => { if (this.state.open) this._fetch_wallet_data(); };
+            emitter.on('prices_updated', this._on_prices_updated);
+        }
         if (this.state.open) this._maybe_start_tour();
     }
 
@@ -1763,9 +1775,9 @@ class PixaWalletDialog extends React.PureComponent {
                 api.globals.getDynamicGlobalProperties(),
                 api.market.getTicker().catch(() => null),
                 // Pricing logic lives on the API — see PricesAPI in pixaproxyapi.js.
-                // PXA is the USD anchor ($0.12 until listed, then the market);
+                // PXA is the USD anchor (its traded price on pixa.markets);
                 // PXS = PXA × the witness median feed ratio (design ratio
-                // 6.22 ÷ 0.12 → $6.22 while the feed is unset or implausible).
+                // while the feed is unset or implausible).
                 api.prices.get().catch(() => api.prices.getSync()),
             ]);
             if (superseded()) return;
@@ -1844,9 +1856,9 @@ class PixaWalletDialog extends React.PureComponent {
             const isPoweringDown = withdrawRate > 0 && toWithdraw > withdrawn;
 
             // USD pricing comes from api.prices — see PricesAPI for the full model.
-            // Short version: PXA = $0.12 (anchor, market price once listed);
+            // Short version: PXA = its traded price on pixa.markets;
             // PXS = PXA × ratio, the ratio being the witness median feed when
-            // plausible, else the design one (Big Mac $6.22 ÷ $0.12).
+            // plausible, else the design one.
             const pixaUsdPrice = prices.pxaUsd;
             const pxsUsdPrice  = prices.pxsUsd;
 
@@ -2978,6 +2990,10 @@ class PixaWalletDialog extends React.PureComponent {
         this._hist = null;
         window.removeEventListener("resize", this._computeSize);
         if (this._unsub_settings) { this._unsub_settings(); this._unsub_settings = null; }
+        if (this._prices_emitter && typeof this._prices_emitter.off === 'function') {
+            this._prices_emitter.off('prices_updated', this._on_prices_updated);
+        }
+        this._prices_emitter = null;
         if (this._refreshTimer) clearTimeout(this._refreshTimer);
         if (this._refreshTimer2) clearTimeout(this._refreshTimer2);
         if (this._tour_timer) { clearTimeout(this._tour_timer); this._tour_timer = null; }

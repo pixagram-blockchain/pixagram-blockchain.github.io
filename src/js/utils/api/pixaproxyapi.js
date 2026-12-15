@@ -579,6 +579,7 @@ import JSLoader from '../JSLoader';
 // v4.9.0: the reward beneficiary of every new post and comment. Lives with
 // the app's other shared literals (utils/settings.js imports the same file).
 import { REWARD_BENEFICIARY } from '../constants';
+import { getRewardSnapshot, getRewardSnapshotSync, votingBars } from '../voteValue';
 import EventEmitter from 'events';
 import { CryptoUtils } from './crypto-utils.js';
 import { PixaEvents }  from './events.js';
@@ -4539,20 +4540,18 @@ class GlobalsAPI {
  *
  * Where PXA/USD comes from depends on the market switch:
  *
- *   EXCHANGE_ENABLED = false   (today — PXA not yet listed)
- *     PXA/USD = PXA_USD_ANCHOR (0.12). No network. PXS ≈ $5–7 through the feed
- *     (design $6.22, the current US Big Mac, while the feed is unset).
+ *   EXCHANGE_ENABLED = true    (today — PXA trades, read from pixa.markets)
+ *     PXA/USD = what PXA actually traded for (EXCHANGE.url, first usable of
+ *     EXCHANGE.path); falls back to the last live read, then to
+ *     PXA_USD_ANCHOR, when the market cannot be read.
  *
- *   EXCHANGE_ENABLED = true    (once PXA trades — CoinGecko or the exchange)
- *     PXA/USD = ticker spot; falls back to the last live read, then to
- *     PXA_USD_ANCHOR, when the ticker cannot be read.
+ *   EXCHANGE_ENABLED = false   (offline / testing)
+ *     PXA/USD = PXA_USD_ANCHOR. No network.
  *
  * Either way PXS = PXA × ratio, so flipping the switch never changes the
- * derivation direction — only where the PXA figure is read from. The exchange
- * reader is fully in place (endpoint config, JSON path, quote conversion,
- * timeout, RAM cache, stale-on-error); going live is two edits in this class —
- * point EXCHANGE at the ticker and flip EXCHANGE_ENABLED — with no call site
- * touched.
+ * derivation direction — only where the PXA figure is read from. PXS is a
+ * median of value, NOT a peg to the US Big Mac: when PXA moves on the market,
+ * PXS/USD moves with it until the witness feed re-prices the ratio.
  *
  * PXP is PXA-denominated staked influence, so it follows PXA/USD.
  *
@@ -4569,6 +4568,8 @@ class GlobalsAPI {
  *              'off' = switch is false, PXA_USD_ANCHOR in use; 'placeholder' =
  *              switch on but no ticker URL / no read ever succeeded (anchor in
  *              use); 'live' = ticker read; 'stale' = last live read reused
+ *   pxaSource  which EXCHANGE.path entry the live PXA figure came from
+ *              (null unless exchange is 'live' or 'stale')
  *
  * Or sync (returns anchor/design values until first fetch, then last known):
  *   const { pxaUsd, pxsUsd } = api.prices.getSync();
@@ -4583,13 +4584,14 @@ class PricesAPI {
     // ── Anchor ──────────────────────────────────────────────────────────────
 
     /**
-     * USD value of 1 PXA — the single number the whole token economy hangs
-     * off. 12 US cents is the launch price PXA is set to trade at; it is what
+     * Fallback USD value of 1 PXA: 2.5 US cents, the middle of the 1–4 cent
+     * range PXA trades in (Dec 2026). It is only the first-paint seed, what
      * getPXAUSDPrice() returns while the market switch is off, and what the
-     * reader falls back to when a configured ticker cannot be read and no
-     * earlier live read exists. PXS is never anchored: it is PXA × ratio.
+     * reader falls back to when pixa.markets cannot be read and no earlier
+     * live read exists. The live figure always replaces it. PXS is never
+     * anchored: it is PXA × ratio.
      */
-    static PXA_USD_ANCHOR = 0.12;
+    static PXA_USD_ANCHOR = 0.025;
 
     /** @deprecated alias of PXA_USD_ANCHOR, kept for external readers. */
     static EXCHANGE_PXA_USD_PLACEHOLDER = this.PXA_USD_ANCHOR;
@@ -4597,12 +4599,12 @@ class PricesAPI {
     /**
      * Market switch for the PXA leg. Both settings derive PXS = PXA × ratio;
      * the switch only chooses where PXA/USD is read from:
-     *   false → PXA_USD_ANCHOR, no network                        (today)
-     *   true  → EXCHANGE ticker, stale-on-error, anchor as last resort
-     *           (once PXA is listed — set EXCHANGE.url at the same time)
+     *   true  → EXCHANGE (pixa.markets), stale-on-error, anchor as
+     *           last resort                                       (today)
+     *   false → PXA_USD_ANCHOR, no network
      * Per-instance runtime override: api.prices.setExchangeEnabled(bool).
      */
-    static EXCHANGE_ENABLED = false;
+    static EXCHANGE_ENABLED = true;
 
     /**
      * US Big Mac price from the latest edition of The Economist's index
@@ -4613,14 +4615,16 @@ class PricesAPI {
     static DESIGN_BIG_MAC_USD = 6.22;
 
     /**
-     * Design PXS/PXA ratio (PXA per PXS), used ONLY when the witness feed is
-     * unset/bootstrap: a $6.22 Big Mac is 51.8 PXA at 12 cents, so the design
-     * PXS lands at 0.12 × 51.8 = $6.22 — inside the expected $5–7 band.
+     * Design PXS/PXA ratio (PXA per PXS), used ONLY when the witness feed
+     * cannot be read or is unset/bootstrap: a $6.22 Big Mac is 248.8 PXA at
+     * 2.5 cents, so the seed PXS lands at 0.025 × 248.8 = $6.22.
      */
     static DESIGN_RATIO = this.DESIGN_BIG_MAC_USD / this.PXA_USD_ANCHOR;
 
+    // The feed is ~230 PXA per PXS with PXA at 2.7 cents and would pass 1000
+    // below 0.6 cents, so the ceiling leaves room for a much cheaper PXA.
     static MIN_PLAUSIBLE_RATIO = 10;    // PXA per PXS
-    static MAX_PLAUSIBLE_RATIO = 1000;
+    static MAX_PLAUSIBLE_RATIO = 100000;
 
     /**
      * In-memory freshness window for price values. After this many ms,
@@ -4632,31 +4636,37 @@ class PricesAPI {
     // ── Exchange ticker ─────────────────────────────────────────────────────
 
     /**
-     * Where getPXAUSDPrice() reads the PXA spot price once PXA is listed.
-     * `url: null` means "not listed": the reader short-circuits to
-     * PXA_USD_ANCHOR without a network call.
+     * Where getPXAUSDPrice() reads the PXA market price: the price endpoint of
+     * pixa.markets (same API as /api/market, which lists offers and trades but
+     * carries no USD figure). CORS is open (`access-control-allow-origin: *`).
      *
-     * CoinGecko, once PXA has a coin id there, is a one-line fill:
-     *   url:   'https://api.coingecko.com/api/v3/simple/price?ids=<coin-id>&vs_currencies=usd'
-     *   path:  '<coin-id>.usd'
-     *   quote: 'USD'
-     *
-     *   url          ticker endpoint returning JSON, e.g.
-     *                'https://api.example-exchange.com/v1/ticker?symbol=PXAUSDT'
-     *   path         dot-path to the price inside the response — 'last',
-     *                'data.0.close', 'result.PXAUSD.c.0' … (array indices are
-     *                plain numbers in the path)
-     *   quote        currency the pair is quoted in. USD/USDT/USDC are taken as
+     *   url          endpoint returning JSON
+     *   path         dot-path to the price inside the response, or a list of
+     *                dot-paths tried in order — the first finite value > 0
+     *                wins (array indices are plain numbers in a path):
+     *                  'anchor.market.usd'  USD actually paid per PXA over the
+     *                                       last day of trading, all venues,
+     *                                       volume-weighted. THE reference.
+     *                  'usd.PIXA'           the API's headline figure. While it
+     *                                       reports `anchor.from: "witnesses"`
+     *                                       this is Big Mac USD ÷ feed ratio —
+     *                                       i.e. PXS pegged to the US Big Mac,
+     *                                       which is what PXS is not — so it is
+     *                                       only the fallback for a day without
+     *                                       a single trade.
+     *   quote        currency the price is quoted in. USD/USDT/USDC are taken as
      *                1:1 to USD; any other ISO 4217 code is converted through the
      *                Frankfurter cache, fail-closed (no rate → the read fails and
      *                the stale/placeholder policy applies). A crypto quote (BTC,
      *                ETH) is NOT handled — see _readExchangeTicker().
      *   timeoutMs    abort the read after this long
      *   freshnessMs  RAM cache window for a successful read
+     *
+     * `url: null` short-circuits to PXA_USD_ANCHOR without a network call.
      */
     static EXCHANGE = {
-        url: null,
-        path: 'last',
+        url: 'https://pixa.markets/api/prices',
+        path: ['anchor.market.usd', 'usd.PIXA'],
         quote: 'USD',
         timeoutMs: 6_000,
         freshnessMs: 60_000,
@@ -4672,17 +4682,18 @@ class PricesAPI {
     constructor(proxy) {
         this.proxy = proxy;
         this.exchangeEnabled = PricesAPI.EXCHANGE_ENABLED;
-        // Seed with the anchor and the design ratio: PXA at 12 cents, PXS at
+        // Seed with the anchor and the design ratio: PXA at 2.5 cents, PXS at
         // the design Big Mac price (6.22). The first paint is already in the
-        // right shape; the feed read only moves PXS.
+        // right range; the first refresh replaces both with market × feed.
         this._current = {
-            pxaUsd: PricesAPI.PXA_USD_ANCHOR,                              // 0.12
+            pxaUsd: PricesAPI.PXA_USD_ANCHOR,                              // 0.025
             pxsUsd: PricesAPI.PXA_USD_ANCHOR * PricesAPI.DESIGN_RATIO,     // 6.22
             anchor: 'pxa',        // PXA is the USD-anchored side — always
             source: 'design',     // 'design' | 'feed' — where the ratio came from
             ratio: PricesAPI.DESIGN_RATIO,
             feedRatio: null,      // raw PXA-per-PXS from feed, even when rejected
             exchange: 'off',      // 'off' | 'placeholder' | 'live' | 'stale'
+            pxaSource: null,      // EXCHANGE.path entry behind a live pxaUsd
             isReal: false,        // true once we've successfully read chain state at least once
             lastUpdated: 0,
         };
@@ -4692,6 +4703,7 @@ class PricesAPI {
             price: PricesAPI.PXA_USD_ANCHOR,
             ts: 0,
             state: 'placeholder',
+            path: null,
         };
         // FIAT rate cache: `${BASE}>${QUOTE}` -> { rate, ts }. RAM only.
         this._fiatCache = new Map();
@@ -4781,19 +4793,19 @@ class PricesAPI {
         }
 
         if (!this.exchangeEnabled || !cfg.url) {
-            // Market leg off, or mechanism in place but PXA not listed yet:
-            // the 12-cent anchor, no network.
+            // Market leg off, or no endpoint configured: the anchor, no network.
             this._exchange = {
                 price: PricesAPI.PXA_USD_ANCHOR,
                 ts: Date.now(),
                 state: 'placeholder',
+                path: null,
             };
             return this._exchange.price;
         }
 
         try {
-            const price = await this._readExchangeTicker(cfg);
-            this._exchange = { price, ts: Date.now(), state: 'live' };
+            const { price, path } = await this._readExchangeTicker(cfg);
+            this._exchange = { price, ts: Date.now(), state: 'live', path };
             return price;
         } catch (e) {
             console.warn('[PricesAPI] exchange read failed:', e.message);
@@ -4805,6 +4817,7 @@ class PricesAPI {
                 price: PricesAPI.PXA_USD_ANCHOR,
                 ts: Date.now(),
                 state: 'placeholder',
+                path: null,
             };
             return this._exchange.price;
         }
@@ -4822,7 +4835,8 @@ class PricesAPI {
      * pair) before pointing EXCHANGE at such a ticker.
      *
      * @param {typeof PricesAPI.EXCHANGE} cfg
-     * @returns {Promise<number>}
+     * @returns {Promise<{price: number, path: string}>} USD per 1 PXA and the
+     *          cfg.path entry it was read from.
      */
     async _readExchangeTicker(cfg) {
         const controller = typeof AbortController === 'function' ? new AbortController() : null;
@@ -4836,18 +4850,28 @@ class PricesAPI {
             if (!res.ok) throw new Error(`exchange ${res.status}`);
             const body = await res.json();
 
-            // Walk the dot-path ('data.0.last' → body.data[0].last).
-            const raw = String(cfg.path || '')
-                .split('.')
-                .filter(Boolean)
-                .reduce((node, key) => (node == null ? undefined : node[key]), body);
-            const price = Number(raw);
-            if (!Number.isFinite(price) || price <= 0) {
-                throw new Error(`no usable price at "${cfg.path}"`);
+            // Walk each dot-path ('data.0.last' → body.data[0].last) in order
+            // and keep the first usable figure. null / '' / missing are skipped
+            // before Number(), which would read the first two as 0 anyway.
+            const paths = (Array.isArray(cfg.path) ? cfg.path : [cfg.path])
+                .map((p) => String(p || '')).filter(Boolean);
+            let price = NaN;
+            let path = null;
+            for (const candidate of paths) {
+                const raw = candidate
+                    .split('.')
+                    .filter(Boolean)
+                    .reduce((node, key) => (node == null ? undefined : node[key]), body);
+                if (raw == null || raw === '') continue;
+                const n = Number(raw);
+                if (Number.isFinite(n) && n > 0) { price = n; path = candidate; break; }
+            }
+            if (path === null) {
+                throw new Error(`no usable price at "${paths.join('", "')}"`);
             }
 
             const q = String(cfg.quote || 'USD').toUpperCase();
-            if (q === 'USD' || q === 'USDT' || q === 'USDC') return price;   // dollar-quoted
+            if (q === 'USD' || q === 'USDT' || q === 'USDC') return { price, path };   // dollar-quoted
 
             // getFiatRate() degrades to 1 on failure, which would silently read
             // a CHF price as USD — so check the cache it fills instead.
@@ -4856,7 +4880,7 @@ class PricesAPI {
             if (!hit || !(hit.rate > 0)) {
                 throw new Error(`no USD>${q} rate to convert the ${q}-quoted price`);
             }
-            return price / hit.rate;   // hit.rate = units of q per 1 USD
+            return { price: price / hit.rate, path };   // hit.rate = units of q per 1 USD
         } finally {
             if (timer) clearTimeout(timer);
         }
@@ -4890,7 +4914,7 @@ class PricesAPI {
         }
 
         // 2. USD anchor — PXA, always; PXS follows:  PXS_USD = PXA_USD × ratio.
-        //    With the market switch off getPXAUSDPrice() is the 12-cent anchor
+        //    With the market switch off getPXAUSDPrice() is the fixed anchor
         //    and never touches the network; with it on, get() already
         //    rate-limits _refresh() to FRESHNESS_MS, so the ticker is read
         //    fresh here — the exchange-level cache is for direct callers.
@@ -4901,6 +4925,8 @@ class PricesAPI {
         const pxsUsd = pxaUsd * ratio;
         const anchor = 'pxa';
         const exchange = this.exchangeEnabled ? this._exchange.state : 'off';
+        const pxaSource = (exchange === 'live' || exchange === 'stale')
+            ? (this._exchange.path || null) : null;
 
         const next = {
             pxaUsd,
@@ -4910,6 +4936,7 @@ class PricesAPI {
             ratio,
             feedRatio,
             exchange,
+            pxaSource,
             isReal: feed !== null,  // we talked to chain, even if feed is unset
             lastUpdated: Date.now(),
         };
@@ -9126,10 +9153,31 @@ class ResourceCreditsAPI {
         return this.proxy.client.rc.getRCMana(normalizedAccount);
     }
 
+    /**
+     * Voting bar of an account, regenerated to now, with its downvote bar:
+     * { current_mana, max_mana, percentage, regen_seconds, downvote }.
+     *
+     * dpixa's rc.getVPMana() refills a bar in 5 days whatever the chain says.
+     * The refill time is a global property since hardfork 31 (6 days 16
+     * hours), so the bars are computed here with the value the node reports
+     * (see votingBars in utils/voteValue). dpixa's own figure is the fallback
+     * when the account cannot be read.
+     */
     async getVPMana(account) {
         const normalizedAccount = normalizeAccount(account);
+        const client = this.proxy.client;
+        try {
+            const [accounts, snap] = await Promise.all([
+                client.database.getAccounts([normalizedAccount]),
+                getRewardSnapshot(this.proxy).catch(() => null),
+            ]);
+            const acc = Array.isArray(accounts) ? accounts[0] : null;
+            if (acc && acc.voting_manabar) return votingBars(acc, snap);
+        } catch (e) {
+            console.warn('[ResourceCreditsAPI] voting bar from the account failed:', e.message);
+        }
         // rc.getVPMana(username) — documented dpixa method
-        return this.proxy.client.rc.getVPMana(normalizedAccount);
+        return client.rc.getVPMana(normalizedAccount);
     }
 
     /**
@@ -9168,11 +9216,16 @@ class ResourceCreditsAPI {
 
     /**
      * Calculate current voting power mana from a standard account object.
-     * Regenerates mana to current time.
+     * Regenerates mana to current time, with the refill time of the last
+     * chain snapshot read (getRewardSnapshot); 5 days when none was read yet.
      * @param {object} account - Account object from getAccounts()
-     * @returns {object} Manabar { current_mana, max_mana, percentage }
+     * @param {object} [snap] - Chain snapshot; defaults to the cached one
+     * @returns {object} Manabar { current_mana, max_mana, percentage, regen_seconds, downvote }
      */
-    calculateVPMana(account) {
+    calculateVPMana(account, snap) {
+        if (account && account.voting_manabar) {
+            return votingBars(account, snap || getRewardSnapshotSync(this.proxy));
+        }
         // rc.calculateVPMana(account) — documented dpixa method
         return this.proxy.client.rc.calculateVPMana(account);
     }

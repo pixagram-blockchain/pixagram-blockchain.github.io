@@ -3914,6 +3914,13 @@ export default {
             "your_biography_might_come_across_as_toxic": "Váš životopis môže pôsobiť toxicky — láskavejšia formulácia vyznie lepšie.",
             "your_message_might_come_across_as_toxic": "Vaša správa môže pôsobiť toxicky — láskavejšia formulácia vyznie lepšie."
         },
+        "apps_dialog": {
+            "title": "Aplikácie",
+            "subtitle": "Aplikácie, hry a burzy ekosystému Pixa.",
+            "apps": "Aplikácie",
+            "games": "Hry",
+            "exchanges": "Burzy"
+        },
         "pixa_wallet_exchanges_dialog": {
             "title": "Burzy",
             "subtitle": "Platformy, na ktorých môžete obchodovať s tokenmi.",

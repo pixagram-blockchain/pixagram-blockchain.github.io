@@ -3914,6 +3914,13 @@ export default {
             "your_biography_might_come_across_as_toxic": "Biyografin kırıcı olarak algılanabilir — daha nazik bir ifade daha iyi karşılanır.",
             "your_message_might_come_across_as_toxic": "Mesajın kırıcı olarak algılanabilir — daha nazik bir ifade daha iyi karşılanır."
         },
+        "apps_dialog": {
+            "title": "Uygulamalar",
+            "subtitle": "Pixa ekosistemindeki uygulamalar, oyunlar ve borsalar.",
+            "apps": "Uygulamalar",
+            "games": "Oyunlar",
+            "exchanges": "Borsalar"
+        },
         "pixa_wallet_exchanges_dialog": {
             "title": "Borsalar",
             "subtitle": "Tokenlarınla işlem yapabileceğin platformlar.",

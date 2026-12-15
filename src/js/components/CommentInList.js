@@ -32,6 +32,7 @@ import { voteSign } from "../utils/voteValue";
 import { votesWithLocalVote } from "../utils/voteSync";
 import { safeHTML } from "../utils/api/sanitizer";
 import ProfileHoverAnchor from "./ProfileHoverCard";
+import ImageLightbox from "./ImageLightbox";
 
 import { t, tnode } from "../utils/text";
 
@@ -46,6 +47,31 @@ const ST_MB_4__D_BLOCK__FLEX_1 = { marginBottom: 4, display: "block", flex: 1, m
 const ST_C_999 = { color: "#999" };
 const ST_C_DDD__FS_14 = { color: "#ddd", fontSize: 14 };
 const ST_LH_1REM__LS_0__D_BLOCK = { lineHeight: "1rem", letterSpacing: 0, display: "block" };
+
+// ── Image lightbox on comment images ──
+// Same viewer, same rule as the article images in BlogPostDialog: emoji-sized
+// inline images stay put, and an image wrapped in a link navigates.
+const LIGHTBOX_MIN_SOURCE_PX = 48;
+// The viewer is portaled to <body>, because a comment can sit inside a
+// transformed or clipping ancestor (virtualized rows, drawers) that would
+// trap its position: fixed. This layer lifts it above the hosts it opens
+// from — the post / blog backdrops (drawer + 1 = 1201) and MUI dialogs
+// (1300) — and stays below snackbars (1400) and tooltips (1500). It has no
+// box of its own; the viewer inside is fixed to the viewport.
+const LIGHTBOX_LAYER_STYLE = { position: "relative", zIndex: 1350 };
+
+/** Nearest ancestor of `el` that actually scrolls vertically, or null. */
+function scrollParentOf(el) {
+    let node = el && el.parentElement;
+    while (node && node !== document.body && node !== document.documentElement) {
+        if (node.scrollHeight > node.clientHeight) {
+            const overflowY = window.getComputedStyle(node).overflowY;
+            if (overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay") return node;
+        }
+        node = node.parentElement;
+    }
+    return null;
+}
 const ST_C_888 = { color: '#888' };
 const ST_ML_8 = { marginLeft: 8 };
 
@@ -190,6 +216,13 @@ export function withCommentEdits(comments) {
 }
 
 const styles = theme => ({
+    // The comment's text. Images big enough to open in the lightbox (see
+    // _on_body_click) say so with the cursor; a linked image navigates.
+    commentBody: {
+        "& img": { cursor: "zoom-in" },
+        "& a img": { cursor: "pointer" },
+        "& img.emoji, & img[width='16'], & img[width='20']": { cursor: "inherit" },
+    },
     card: {
         width: "100%",
         position: "relative",
@@ -717,6 +750,11 @@ class CommentInList extends React.PureComponent {
         // is still the current one.
         this._repliesTicket = 0;
         this._unmounted = false;
+        // { id, source, src, alt } while ImageLightbox shows one of this
+        // comment's images. Kept off st4te: componentWillReceiveProps
+        // rebuilds that from props, and the viewer is not a prop.
+        this._lightbox = null;
+        this._lightboxSeq = 0;   // remounts ImageLightbox for every opening
     };
 
     componentDidMount() {
@@ -799,6 +837,47 @@ class CommentInList extends React.PureComponent {
                 this._maybe_load_replies(new_props);
             });
         }
+    }
+
+    /* ── Image lightbox ────────────────────────────────────────────────
+     * A comment's images open in the same near-full-screen viewer as the
+     * images of a blog post. The body is sanitized HTML, so its <img> tags
+     * carry no handlers of their own: one delegated click picks them up.
+     */
+    _on_body_click = (e) => {
+        const target = e.target;
+        if (!target || target.tagName !== "IMG") return;
+        if (this._lightbox) return;
+        if (target.closest && target.closest("a")) return;   // linked images navigate
+        const rect = target.getBoundingClientRect();
+        if (rect.width < LIGHTBOX_MIN_SOURCE_PX || rect.height < LIGHTBOX_MIN_SOURCE_PX) return;
+        // The click is spent on the picture: a host that reacts to clicks on
+        // the comment (selecting it, opening its post) must not also fire.
+        e.stopPropagation();
+        this._lightboxSeq += 1;
+        this._lightbox = {
+            id: this._lightboxSeq,
+            source: target,
+            src: target.currentSrc || target.src,
+            alt: target.alt || "",
+        };
+        this.forceUpdate();
+    }
+
+    // The viewer landed back in the comment (or faded out) — unmount it.
+    _on_lightbox_closed = () => {
+        if (!this._lightbox) return;
+        this._lightbox = null;
+        if (!this._unmounted) this.forceUpdate();
+    }
+
+    // Drag-away (touch) and wheel-away keep the comments moving under the
+    // viewer, as the article does in BlogPostDialog. The scroller is looked
+    // up from the image each time: the same comment renders in several hosts.
+    _on_lightbox_scroll = (dy) => {
+        const source = this._lightbox && this._lightbox.source;
+        const scroller = dy && source ? scrollParentOf(source) : null;
+        if (scroller) scroller.scrollTop += dy;
     }
 
     setSt4te = (state, callback) => {
@@ -1377,8 +1456,23 @@ class CommentInList extends React.PureComponent {
                                 variant="body1"
                                 color="textSecondary"
                                 style={ST_LH_1REM__LS_0__D_BLOCK}
+                                className={classes.commentBody}
+                                onClick={this._on_body_click}
                                 dangerouslySetInnerHTML={{__html: safeHTML(this._body_html(this.st4te.api, data.body))}}
                             />
+                            {this._lightbox && React.createPortal(
+                                <div style={LIGHTBOX_LAYER_STYLE}>
+                                    <ImageLightbox
+                                        key={this._lightbox.id}
+                                        source={this._lightbox.source}
+                                        src={this._lightbox.src}
+                                        alt={this._lightbox.alt}
+                                        onClosed={this._on_lightbox_closed}
+                                        onDragScroll={this._on_lightbox_scroll}
+                                    />
+                                </div>,
+                                document.body
+                            )}
 
                             {/* Keyed by comment identity: when a host reuses this
                                 slot for a DIFFERENT comment (index-keyed lists on

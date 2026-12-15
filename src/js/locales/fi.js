@@ -3910,6 +3910,13 @@ export default {
             "your_biography_might_come_across_as_toxic": "Elämäkertasi saattaa vaikuttaa vihamieliseltä — ystävällisempi sanamuoto otetaan paremmin vastaan.",
             "your_message_might_come_across_as_toxic": "Viestisi saattaa vaikuttaa vihamieliseltä — ystävällisempi sanamuoto otetaan paremmin vastaan."
         },
+        "apps_dialog": {
+            "title": "Sovellukset",
+            "subtitle": "Pixa-ekosysteemin sovellukset, pelit ja pörssit.",
+            "apps": "Sovellukset",
+            "games": "Pelit",
+            "exchanges": "Pörssit"
+        },
         "pixa_wallet_exchanges_dialog": {
             "title": "Pörssit",
             "subtitle": "Alustat, joilla voit käydä kauppaa tokeneillasi.",

@@ -15,7 +15,10 @@ import CakeRounded from "@material-ui/icons/CakeRounded";
 
 import { t, tnode, getLocaleCode, useLanguage } from "../utils/text";
 
-const MANA_REGEN_SECONDS = 5 * 24 * 3600; // 5 days full regeneration
+// Refill time of the voting and downvote bars before hardfork 31, and of
+// resource credits at all times. api.rc.getVPMana() reports the time in force
+// for the voting bars as regen_seconds (6 days 16 hours from hardfork 31).
+const MANA_REGEN_SECONDS = 5 * 24 * 3600;
 
 const FULL_DATE_OPTS = {
     weekday: 'long',
@@ -29,12 +32,12 @@ const FULL_DATE_OPTS = {
 /**
  * Recalculate current mana accounting for regeneration since last update.
  */
-const calculateCurrentMana = (manabar, maxMana) => {
+const calculateCurrentMana = (manabar, maxMana, regenSeconds = MANA_REGEN_SECONDS) => {
     if (!manabar || !maxMana || maxMana <= 0) return 0;
     const now = Math.floor(Date.now() / 1000);
     const elapsed = Math.max(0, now - (Number(manabar.last_update_time) || 0));
     const currentMana = Number(manabar.current_mana) || 0;
-    const regenerated = (maxMana * elapsed) / MANA_REGEN_SECONDS;
+    const regenerated = (maxMana * elapsed) / (regenSeconds > 0 ? regenSeconds : MANA_REGEN_SECONDS);
     return Math.min(100, ((Math.min(maxMana, currentMana + regenerated)) / maxMana) * 100);
 };
 
@@ -118,19 +121,26 @@ const PowerGauge = React.memo(({ value, label, progressValue, format }) => {
 const VotingPowerDisplay = React.memo(({ classes, timeAgo, postsCount, account, vpMana, rcMana }) => {
     useLanguage();
 
+    // The voting and downvote bars refill at the chain's rate, which
+    // api.rc.getVPMana() reads from the node (5 days until hardfork 31,
+    // 6 days 16 hours after).
+    const voteRegenSeconds = Number(vpMana?.regen_seconds) > 0 ? Number(vpMana.regen_seconds) : MANA_REGEN_SECONDS;
+
     // --- Voting Power ---
     let vpPercentage = 0;
     if (vpMana && typeof vpMana.percentage === 'number') {
         vpPercentage = vpMana.percentage / 100;
     } else if (account?.voting_manabar && vpMana?.max_mana) {
-        vpPercentage = calculateCurrentMana(account.voting_manabar, Number(vpMana.max_mana));
+        vpPercentage = calculateCurrentMana(account.voting_manabar, Number(vpMana.max_mana), voteRegenSeconds);
     }
 
     // --- Downvote Power ---
     let downvotePercentage = 0;
     const maxVoteMana = vpMana?.max_mana ? Number(vpMana.max_mana) : 0;
-    if (account?.downvote_manabar && maxVoteMana > 0) {
-        downvotePercentage = calculateCurrentMana(account.downvote_manabar, maxVoteMana * 0.25);
+    if (vpMana?.downvote && typeof vpMana.downvote.percentage === 'number') {
+        downvotePercentage = vpMana.downvote.percentage / 100;
+    } else if (account?.downvote_manabar && maxVoteMana > 0) {
+        downvotePercentage = calculateCurrentMana(account.downvote_manabar, maxVoteMana * 0.25, voteRegenSeconds);
     }
 
     // --- Resource Credits ---

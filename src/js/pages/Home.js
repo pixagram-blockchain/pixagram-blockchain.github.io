@@ -849,6 +849,19 @@ const EXIT_FEEDBACK_DELAY_MS = 160;
 // sequence reads as home → rainbow → feed and never as a flash.
 const AUTO_ENTER_MIN_DWELL_MS = 900;
 
+// ── Scroll-to-enter (wheel / trackpad on desktop, swipe up on touch) ──
+// The landing page has nothing to scroll, so a deliberate scroll DOWN means
+// "let me in": it plays the same exit as the automatic redirection, into the
+// same place (BROWSE_PATH). Thresholds keep stray input from triggering it:
+//   • wheel — downward travel summed over one burst; a mouse-wheel notch
+//     (48–100 px) passes at once, trackpad jitter and inertia tails do not;
+//   • touch — the finger must travel up this far, clearly more vertically
+//     than horizontally (sideways belongs to the artwork strip).
+const SCROLL_ENTER_WHEEL_PX = 48;      // summed downward deltaY (Firefox notch = 3 lines = 48 px)
+const SCROLL_ENTER_WHEEL_GAP_MS = 250; // pause that ends a wheel burst
+const SCROLL_ENTER_SWIPE_PX = 56;      // upward finger travel
+const SCROLL_ENTER_SWIPE_RATIO = 1.5;  // |dy| must exceed |dx| × this
+
 const HIDDEN_STYLE = Object.freeze({ visibility: "hidden" });
 
 class Home extends React.PureComponent {
@@ -931,6 +944,13 @@ class Home extends React.PureComponent {
         this._leaving = false;
         this._mountedAt = 0;      // performance.now() at mount (dwell floor)
         this._autoEnterTimer = 0; // pending dwell-delayed auto-enter
+        // Scroll-to-enter gesture tracking (see SCROLL_ENTER_*)
+        this._rootEl = null;         // homeRoot — gestures must start inside it
+        this._wheelDown = 0;         // downward wheel px in the current burst
+        this._wheelDownAt = 0;       // performance.now() of the last wheel event
+        this._swipeId = -1;          // touch identifier being tracked (-1 = none)
+        this._swipeX = 0;
+        this._swipeY = 0;
         this._exitFeedbackTimer = 0; // pending slow-hand-off canvas dim
         // Set once Index starts dissolving this page (the `departing` prop):
         // from then on nothing here draws, measures or reacts any more.
@@ -944,10 +964,18 @@ class Home extends React.PureComponent {
         // the shader's uMouse uniform, so it's registered in _setBgCanvasRef
         // once a healthy GL context exists and dropped again in _stopBg.
         window.addEventListener('resize', this._handleResize, { passive: true });
-        // Wheel anywhere on the page rolls the strip — the landing page has
-        // nothing else to scroll (homeRoot is a fixed 100dvh box). Passive:
+        // Wheel anywhere on the page rolls the strip (upward and sideways
+        // input; a scroll DOWN also enters the feed, see _onEnterWheel) — the
+        // landing page has nothing to scroll (homeRoot is a fixed 100dvh box). Passive:
         // the handler never preventDefaults, so no scroll-blocking warnings.
         window.addEventListener('wheel', this._onStripWheel, { passive: true });
+        // Scroll down → the feed (see SCROLL_ENTER_*). Passive as well: the
+        // page is a fixed box, there is no native scroll to prevent.
+        window.addEventListener('wheel', this._onEnterWheel, { passive: true });
+        window.addEventListener('touchstart', this._onEnterTouchStart, { passive: true });
+        window.addEventListener('touchmove', this._onEnterTouchMove, { passive: true });
+        window.addEventListener('touchend', this._onEnterTouchEnd, { passive: true });
+        window.addEventListener('touchcancel', this._onEnterTouchEnd, { passive: true });
 
         // Elastic strip loop — one transform write per frame for the page's
         // lifetime (rAF self-pauses on hidden tabs). Deliberately separate
@@ -1052,6 +1080,7 @@ class Home extends React.PureComponent {
         window.removeEventListener('mousemove', this._handleMouseMove);
         window.removeEventListener('resize', this._handleResize);
         window.removeEventListener('wheel', this._onStripWheel);
+        this._removeEnterListeners();
 
         // ── WebGL cleanup: free GPU resources (single context now) ──
         this._cleanupGL(this._gl, this._program, this._buffer);
@@ -1348,6 +1377,87 @@ class Home extends React.PureComponent {
         );
     }
 
+    // ── Scroll-to-enter ──
+    // A gesture counts only when it starts on the landing page itself:
+    // dialogs (Learn More, login, sign-up) are portaled outside homeRoot and
+    // keep their own scrolling.
+    _enterGestureAllowed = (target) => {
+        if (!this._mounted || this._leaving || this._departed) return false;
+        if (this.state._learn_more_opened) return false;
+        const root = this._rootEl;
+        return !!root && !!target && typeof root.contains === 'function' && root.contains(target);
+    }
+
+    // Same exit and same destination as the automatic redirection, started
+    // by the visitor instead of by the session check — so, like the Browse
+    // click, it is not held back by the auto-enter's dwell floor or its
+    // Learn-More veto (the dialog being OPEN is checked by the callers).
+    _scrollEnter = () => {
+        if (!this._mounted || this._leaving) return;
+        this._enterApp(BROWSE_PATH);
+    }
+
+    _onEnterWheel = (e) => {
+        if (e.ctrlKey) return; // trackpad pinch-zoom arrives as ctrl+wheel
+        if (!this._enterGestureAllowed(e.target)) return;
+
+        let dy = e.deltaY;
+        if (e.deltaMode === 1) dy *= 16;                      // lines → px
+        else if (e.deltaMode === 2) dy *= window.innerHeight; // pages → px
+
+        const now = performance.now();
+        if (now - this._wheelDownAt > SCROLL_ENTER_WHEEL_GAP_MS) this._wheelDown = 0;
+        this._wheelDownAt = now;
+
+        // Upward or mostly sideways input is the strip's (and resets the sum).
+        if (dy <= 0 || Math.abs(e.deltaX) > Math.abs(dy)) {
+            this._wheelDown = 0;
+            return;
+        }
+        this._wheelDown += dy;
+        if (this._wheelDown >= SCROLL_ENTER_WHEEL_PX) this._scrollEnter();
+    }
+
+    _onEnterTouchStart = (e) => {
+        // One finger only: a second one makes it a pinch, not a scroll.
+        if (e.touches.length !== 1 || !this._enterGestureAllowed(e.target)) {
+            this._swipeId = -1;
+            return;
+        }
+        const touch = e.touches[0];
+        this._swipeId = touch.identifier;
+        this._swipeX = touch.clientX;
+        this._swipeY = touch.clientY;
+    }
+
+    _onEnterTouchMove = (e) => {
+        if (this._swipeId === -1) return;
+        if (e.touches.length !== 1 || this._leaving) { this._swipeId = -1; return; }
+        const touch = e.touches[0];
+        if (touch.identifier !== this._swipeId) return;
+        const dx = touch.clientX - this._swipeX;
+        const up = this._swipeY - touch.clientY; // finger up = scroll down
+        if (up >= SCROLL_ENTER_SWIPE_PX && up > Math.abs(dx) * SCROLL_ENTER_SWIPE_RATIO) {
+            this._swipeId = -1;
+            this._scrollEnter();
+        }
+    }
+
+    _onEnterTouchEnd = () => {
+        this._swipeId = -1;
+    }
+
+    _removeEnterListeners = () => {
+        window.removeEventListener('wheel', this._onEnterWheel);
+        window.removeEventListener('touchstart', this._onEnterTouchStart);
+        window.removeEventListener('touchmove', this._onEnterTouchMove);
+        window.removeEventListener('touchend', this._onEnterTouchEnd);
+        window.removeEventListener('touchcancel', this._onEnterTouchEnd);
+        this._swipeId = -1;
+    }
+
+    _setRootRef = (el) => { this._rootEl = el; }
+
     _checkPerformance = (timestamp) => {
         // Skip if already locked
         if (!this._mounted || this.state._performanceLocked) return;
@@ -1505,6 +1615,7 @@ class Home extends React.PureComponent {
         }
         window.removeEventListener('mousemove', this._handleMouseMove);
         window.removeEventListener('wheel', this._onStripWheel);
+        this._removeEnterListeners();
 
         // Strip: the per-frame JS loop stops, and its current drift is handed
         // to a linear transition — same speed, same direction, but run by
@@ -2138,7 +2249,7 @@ class Home extends React.PureComponent {
         const { classes, departing, signedOut } = this.props;
         const { _artworks, _learn_more_opened, _learn_more_mounted, _svg_logo } = this.state;
         return (
-            <div className={classes.homeRoot}>
+            <div className={classes.homeRoot} ref={this._setRootRef}>
                 {/* Single WebGL background: greyscale stars + blue lightning, screen-blended */}
                 <canvas
                     style={{background: "#000"}}

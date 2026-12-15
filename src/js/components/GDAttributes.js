@@ -635,7 +635,8 @@ class GDAttributes extends React.PureComponent {
         // Network metrics (fetched from proxy API), formatted in the app's language
         const { pxsUsd, pxaUsd, conversionRate, pxsApr, debt } = this.state.networkMetrics;
         const pxsPrice = pxsUsd > 0 ? "$ " + fixed(pxsUsd, 2) : "–";
-        const pixaPrice = pxaUsd > 0 ? "$ " + fixed(pxaUsd, 2) : "–";
+        // PXA trades at a few cents: two decimals would round 0.0254 to "0.03".
+        const pixaPrice = pxaUsd > 0 ? "$ " + fixed(pxaUsd, 4) : "–";
         const conversionText = Number.isFinite(conversionRate) ? `1 : ${conversionRate.toLocaleString(getLocaleCode())}` : "–";
         const pxsAprText = pxsApr !== null && Number.isFinite(pxsApr) ? percent(pxsApr, 1) : "–";
 
@@ -708,20 +709,20 @@ class GDAttributes extends React.PureComponent {
                     </Typography>
                     <div className={classes.boxContainer}>
                         <Tooltip title={
-                            <div className={classes.tooltip}>
-                                {t("components.gdattributes.pixasupra_is_a_token_pegged_to_the")}
-                            </div>
-                        } interactive arrow>
+                                      <div className={classes.tooltip}>
+                                         {t("components.gdattributes.pixasupra_is_a_token_pegged_to_the")}
+                                     </div>
+                                 } interactive arrow>
                             <div className={classes.box}>
                                 <span className={classes.boxPrimary}>{loading ? "..." : pxsPrice}</span>
                                 <span className={classes.boxSecondary}>{t("components.gdattributes.pixasupra_pxs_price")}</span>
                             </div>
                         </Tooltip>
                         <Tooltip title={
-                            <div className={classes.tooltip}>
-                                {t("components.gdattributes.the_price_feed_balances_incentives_between_curre")}
-                            </div>
-                        } interactive arrow>
+                                      <div className={classes.tooltip}>
+                                         {t("components.gdattributes.the_price_feed_balances_incentives_between_curre")}
+                                     </div>
+                                 } interactive arrow>
                             <div className={classes.box}>
                                 <span className={classes.boxPrimary}>
                                     {loading ? "..." : conversionText}
@@ -730,30 +731,30 @@ class GDAttributes extends React.PureComponent {
                             </div>
                         </Tooltip>
                         <Tooltip title={
-                            <div className={classes.tooltip}>
-                                {t("components.gdattributes.based_on_the_price_feed_the_average")}
-                            </div>
-                        } interactive arrow>
+                                      <div className={classes.tooltip}>
+                                         {t("components.gdattributes.based_on_the_price_feed_the_average")}
+                                     </div>
+                                 } interactive arrow>
                             <div className={classes.box}>
                                 <span className={classes.boxPrimary}>{loading ? "..." : pixaPrice}</span>
                                 <span className={classes.boxSecondary}>{t("components.gdattributes.pixa_pxa_price")}</span>
                             </div>
                         </Tooltip>
                         <Tooltip title={
-                            <div className={classes.tooltip}>
-                                {t("components.gdattributes.apr_for_long_term_staking_of_pixasupra")}
-                            </div>
-                        } interactive arrow>
+                                      <div className={classes.tooltip}>
+                                         {t("components.gdattributes.apr_for_long_term_staking_of_pixasupra")}
+                                     </div>
+                                 } interactive arrow>
                             <div className={classes.box}>
                                 <span className={classes.boxPrimary}>{loading ? "..." : pxsAprText}</span>
                                 <span className={classes.boxSecondary}>{t("components.gdattributes.pixasupra_apr")}</span>
                             </div>
                         </Tooltip>
                         <Tooltip title={
-                            <div className={classes.tooltip}>
-                                {t("components.gdattributes.pixasupra_acts_as_debt_of_the_blockchain")}
-                            </div>
-                        } interactive arrow>
+                                      <div className={classes.tooltip}>
+                                         {t("components.gdattributes.pixasupra_acts_as_debt_of_the_blockchain")}
+                                     </div>
+                                 } interactive arrow>
                             <div className={classes.boxLarge}>
                                 <span className={classes.boxPrimary}>
                                     {loading
@@ -771,8 +772,8 @@ class GDAttributes extends React.PureComponent {
                                     valueBuffer={debt.limit}
                                 />
                                 <span className={classes.boxSecondary}>{t("components.gdattributes.pixa_supra_should_never_surpass_of_pixa", {
-                                        limit: debt.limit
-                                    })}</span>
+                                    limit: debt.limit
+                                })}</span>
                             </div>
                         </Tooltip>
                     </div>

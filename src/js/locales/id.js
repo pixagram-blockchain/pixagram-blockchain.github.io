@@ -3914,6 +3914,13 @@ export default {
             "your_biography_might_come_across_as_toxic": "Biografi Anda mungkin terdengar kasar — kata-kata yang lebih ramah akan lebih mudah diterima.",
             "your_message_might_come_across_as_toxic": "Pesan Anda mungkin terdengar kasar — kata-kata yang lebih ramah akan lebih mudah diterima."
         },
+        "apps_dialog": {
+            "title": "Aplikasi",
+            "subtitle": "Aplikasi, game, dan bursa di ekosistem Pixa.",
+            "apps": "Aplikasi",
+            "games": "Game",
+            "exchanges": "Bursa"
+        },
         "pixa_wallet_exchanges_dialog": {
             "title": "Bursa",
             "subtitle": "Platform tempat Anda dapat memperdagangkan token Anda.",

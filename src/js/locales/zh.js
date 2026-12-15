@@ -3914,6 +3914,13 @@ export default {
             "your_biography_might_come_across_as_toxic": "你的简介可能显得具有攻击性 —— 换一种更友善的措辞效果会更好。",
             "your_message_might_come_across_as_toxic": "你的消息可能显得具有攻击性 —— 换一种更友善的措辞效果会更好。"
         },
+        "apps_dialog": {
+            "title": "应用",
+            "subtitle": "Pixa 生态中的应用、游戏和交易所。",
+            "apps": "应用",
+            "games": "游戏",
+            "exchanges": "交易所"
+        },
         "pixa_wallet_exchanges_dialog": {
             "title": "交易所",
             "subtitle": "可以交易代币的平台。",

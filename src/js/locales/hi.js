@@ -3914,6 +3914,13 @@ export default {
             "your_biography_might_come_across_as_toxic": "आपकी जीवनी विषाक्त लग सकती है — नरम शब्दों का असर बेहतर होगा।",
             "your_message_might_come_across_as_toxic": "आपका संदेश विषाक्त लग सकता है — नरम शब्दों का असर बेहतर होगा।"
         },
+        "apps_dialog": {
+            "title": "ऐप्स",
+            "subtitle": "Pixa इकोसिस्टम के ऐप्स, गेम्स और एक्सचेंज।",
+            "apps": "ऐप्स",
+            "games": "गेम्स",
+            "exchanges": "एक्सचेंज"
+        },
         "pixa_wallet_exchanges_dialog": {
             "title": "एक्सचेंज",
             "subtitle": "ऐसे प्लेटफ़ॉर्म जहाँ आप अपने टोकन ट्रेड कर सकते हैं।",

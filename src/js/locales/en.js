@@ -2732,6 +2732,13 @@ export default {
             "pd_first_payment_snack": "First payment of {{amount}} on {{date}}.",
             "trade": "Trade",
         },
+        "apps_dialog": {
+            "title": "Apps",
+            "subtitle": "Apps, games and exchanges of the Pixa ecosystem.",
+            "apps": "Apps",
+            "games": "Games",
+            "exchanges": "Exchanges",
+        },
         "pixa_wallet_exchanges_dialog": {
             "title": "Exchanges",
             "subtitle": "Platforms where you can trade your tokens.",

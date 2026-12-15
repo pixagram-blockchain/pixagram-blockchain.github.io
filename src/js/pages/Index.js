@@ -4,7 +4,6 @@ import React, {
     memo,
     useCallback,
     useEffect,
-    useLayoutEffect,
     useMemo,
     useReducer,
     useRef,
@@ -48,11 +47,8 @@ import ToolbarMenuOption from "../components/ToolbarMenuOption";
 // the results list like the search's own (sections.js): the list's subheader
 // in focus is part of the search's address (§8d).
 import { useSearch, SearchBar, artworkPath, compactFilters, sectionMark } from "../components/search";
-import VoteIcon from "../icons/Vote";
-// The portals' own icon (the drawer's portal rows): the toolbar's Portals button.
-import CommunityIcon from "../icons/Community";
-// The wallet's Trade button wears the same chart icon.
-import TradeIcon from "@material-ui/icons/ShowChartRounded";
+// The toolbar's Apps button and its ⋮-menu entry wear the same grid icon.
+import AppsIcon from "@material-ui/icons/AppsRounded";
 import SettingsIcon from "@material-ui/icons/Settings";
 import Button from "@material-ui/core/Button";
 import ListSubheader from "@material-ui/core/ListSubheader";
@@ -80,7 +76,7 @@ import getIT from "../data/pixaLogoWhite";
 // stays lazy via PAGE_IMPORTERS below.
 import HomeEager from "./Home";
 
-import { t, tk, setLanguage, subscribe as subscribe_language, useLanguage, getRevision } from "../utils/text";
+import { t, tk, setLanguage, subscribe as subscribe_language, useLanguage } from "../utils/text";
 
 const pixaLogoWhite = getIT();
 
@@ -210,7 +206,7 @@ const OVERLAY_HOSTS_BY_POST_KIND = {
 // visitors never download it. Seen/skipped state is one localStorage entry:
 //   { intro: true, feed: true, community: true, profile: true }
 // Completing OR skipping a page's tour marks that page seen; the intro steps
-// (the left menu down to its Info row, then governance and settings in the
+// (the left menu down to its Governance and Info rows, then settings in the
 // toolbar) are prepended once, to whichever tourable page is visited first.
 
 const LazyTour = React.lazy(() => import("../components/Tour"));
@@ -232,7 +228,7 @@ const LazyShareArtworkDialog = React.lazy(loadShareArtworkDialog);
 
 // The portal directory ("+portals", §8e): every portal, searchable, with the
 // Create button. Mounted at the shell rather than in the dialog slot; its
-// chunk is warmed on idle with the exchange picker's (§12).
+// chunk is warmed on idle with the apps dialog's (§12).
 const loadPortalsDialog = () => import("../components/PortalsDialog");
 const LazyPortalsDialog = React.lazy(loadPortalsDialog);
 const loadShareArtworkRender = () => JSLoader(() => import("../utils/shareArtworkRender"));
@@ -303,12 +299,13 @@ function expandCardIfNeeded(anchorSelector, toggleSelector) {
     } catch (e) {}
 }
 
-// The Info row closes the left menu's scrolling view (MenuContent's Help &
-// info section, the last one), so on most screens it sits below the fold.
-// Its step brings it into view as it starts — at once, not with a smooth
-// scroll, so the row is in place by the time the tour looks for it. Only an
-// anchor that has a box is scrolled: on the compact layout the desktop rail
-// stays mounted, hidden, next to the drawer's copy of the menu.
+// The Governance and Info rows close the left menu's scrolling view
+// (MenuContent's Help & info section, the last one), so on most screens they
+// sit below the fold. Each one's step brings its row into view as it starts
+// — at once, not with a smooth scroll, so the row is in place by the time
+// the tour looks for it. Only an anchor that has a box is scrolled: on the
+// compact layout the desktop rail stays mounted, hidden, next to the
+// drawer's copy of the menu.
 function revealMenuAnchor(anchorSelector) {
     try {
         const anchors = document.querySelectorAll(anchorSelector);
@@ -381,20 +378,23 @@ function buildIntroSteps(compact) {
             title: t("components.tour.categories"),
             content: t("components.tour.tag_chips_that_filter_what_you_see"),
         },
-        // Info is a row of the left menu now (its last section, Help & info),
-        // so its step comes with the other menu steps, before the tour moves
-        // up to the toolbar.
+        // Governance and Info are rows of the left menu now (its last
+        // section, Help & info), so their steps come with the other menu
+        // steps, in the rows' own order, before the tour moves up to the
+        // toolbar.
+        {
+            target: '[data-tour="nav-governance"]',
+            placement: "right",
+            title: t("words.governance"),
+            content: t("components.tour.pixagram_runs_on_its_own_blockchain_vote"),
+            onEnter: () => revealMenuAnchor('[data-tour="nav-governance"]'),
+        },
         {
             target: '[data-tour="nav-info"]',
             placement: "right",
             title: t("components.index.info"),
             content: t("components.tour.guides_and_details_about_how_the_platform"),
             onEnter: () => revealMenuAnchor('[data-tour="nav-info"]'),
-        },
-        {
-            target: '[data-tour="nav-governance"]',
-            title: t("words.governance"),
-            content: t("components.tour.pixagram_runs_on_its_own_blockchain_vote"),
         },
         {
             target: '[data-tour="nav-settings"]',
@@ -655,9 +655,18 @@ const DIALOG_REGISTRY = {
         sfxOpen: "state-change_confirm-down",
         sfxClose: "labactive",
     },
-    // The exchange picker behind the toolbar's Trade button — the very
-    // dialog the wallet's Trade button opens (PixaWalletDialog), so both
-    // list the same exchanges.
+    // The apps dialog behind the toolbar's Apps button: the ecosystem's
+    // apps, games and exchanges, the last being the exchange picker's own
+    // list (EXCHANGES), so it and the wallet's Trade dialog agree.
+    apps: {
+        load: () => import("../components/AppsDialog"),
+        props: (api, close) => ({ open: true, onClose: close }),
+        sfxOpen: "state-change_confirm-down",
+        sfxClose: "labactive",
+    },
+    // The exchange picker on its own — the very dialog the wallet's Trade
+    // button opens (PixaWalletDialog). No longer behind the toolbar, which
+    // now opens the apps dialog above.
     exchanges: {
         load: () => import("../components/PixaWalletExchangesDialog"),
         props: (api, close) => ({ open: true, onClose: close }),
@@ -2662,83 +2671,10 @@ const ToolbarMenuButton = React.memo(
         prev.classes === next.classes,
 );
 
-// ── useToolbarLabelsFit ──────────────────────────────────────────────────────
-// The secondary buttons (Portals, Governance) carry their labels from
-// 1280 px (styles.toolbarMenuButtons drops them below) — but only while the
-// labelled group, right-aligned, keeps clear of the Trade button, and how
-// wide it is depends on the language. The group is shorter than it was: Ask
-// Help and Info left it for the left menu's Help & info section
-// (MenuContent). Measured with the real fonts, it needed a 1400 px window in
-// English, 1531 px in French, 1565 px in Russian with both, and with Info
-// alone it still ran into Trade from 1280 px in most languages (French until
-// 1408 px, Russian until 1445 px). What the remaining three need has not
-// been measured again, and doesn't have to be, since the width is measured
-// rather than assumed: whenever the group shows its
-// labels, its width is kept for the language; while it shows icons only, that
-// width tells whether the labels would fit again (a language not measured yet
-// is shown labelled once, to be measured — before paint, from the layout
-// effect). Re-checked on resize, on a language or catalogue change, and once
-// the web fonts are in. Offsets, not client rects: the Trade button scales on
-// hover. Returns true while the labels must go.
-
-const TOOLBAR_LABEL_GAP = 8; // px the labelled group keeps from the Trade button
-
-function useToolbarLabelsFit(groupRef, tradeRef, langKey) {
-    const [iconOnly, setIconOnly] = useState(false);
-    const iconOnlyRef = useRef(false);
-    iconOnlyRef.current = iconOnly;
-    const langRef = useRef(langKey);
-    langRef.current = langKey;
-    const widthsRef = useRef(null); // langKey → the labelled group's width
-    if (widthsRef.current === null) widthsRef.current = new Map();
-
-    const evaluate = useCallback(() => {
-        const group = groupRef.current;
-        const trade = tradeRef.current;
-        if (!group || !trade || !group.offsetWidth) return; // the compact layout hides the group
-        const tradeRight = trade.offsetLeft + trade.offsetWidth;
-        if (!iconOnlyRef.current) {
-            const label = group.querySelector(".text");
-            if (!label || !label.offsetWidth) return; // below 1280 px: CSS has no labels to fit
-            widthsRef.current.set(langRef.current, group.offsetWidth);
-            if (group.offsetLeft < tradeRight + TOOLBAR_LABEL_GAP) setIconOnly(true);
-            return;
-        }
-        const width = widthsRef.current.get(langRef.current);
-        if (width === undefined) { setIconOnly(false); return; }
-        if (group.offsetLeft + group.offsetWidth - width >= tradeRight + TOOLBAR_LABEL_GAP) setIconOnly(false);
-    }, [groupRef, tradeRef]);
-
-    useLayoutEffect(() => { evaluate(); }, [iconOnly, langKey, evaluate]);
-
-    useEffect(() => {
-        let live = true;
-        let frame = 0;
-        const onResize = () => {
-            if (frame) return;
-            frame = requestAnimationFrame(() => { frame = 0; evaluate(); });
-        };
-        // New glyphs, new widths: measure every language again.
-        const onFonts = () => {
-            if (!live) return;
-            widthsRef.current.clear();
-            if (iconOnlyRef.current) setIconOnly(false);
-            else evaluate();
-        };
-        const fonts = typeof document !== "undefined" ? document.fonts : null;
-        window.addEventListener("resize", onResize);
-        if (fonts && fonts.addEventListener) fonts.addEventListener("loadingdone", onFonts);
-        if (fonts && fonts.ready) fonts.ready.then(onFonts, () => {});
-        return () => {
-            live = false;
-            window.removeEventListener("resize", onResize);
-            if (frame) cancelAnimationFrame(frame);
-            if (fonts && fonts.removeEventListener) fonts.removeEventListener("loadingdone", onFonts);
-        };
-    }, [evaluate]);
-
-    return iconOnly;
-}
+// (useToolbarLabelsFit is gone, with the icon-only styles it switched. It
+// decided whether the toolbar's secondary buttons kept their labels beside
+// the Apps button; the last labelled one, Portals, has left the toolbar, and
+// the Settings icon that remains has no label to fit.)
 
 // ── ToolbarComponent ─────────────────────────────────────────────────────────
 
@@ -2751,12 +2687,9 @@ const ToolbarComponent = React.memo(
          onOpenMenuDrawer, onResetSearch, onSearchChange,
          onGoHome, onGoToUsername, onGoToTag, onGoToCommunity, onGoToArtwork,
          onSetTagNavigation,
-         onTrade, onPortals, onWitnesses, onSettings, onToolbarMenu,
+         onApps, onSettings, onToolbarMenu,
      }) => {
-        const lang = useLanguage();
-        const groupRef = useRef(null);
-        const tradeRef = useRef(null);
-        const labelsOff = useToolbarLabelsFit(groupRef, tradeRef, lang + ":" + getRevision());
+        useLanguage();
         return (
             <div className={classes.toolbar}>
                 <ToolbarMenuButton classes={classes} avatar={menuAvatar} onClick={onOpenMenuDrawer} />
@@ -2777,43 +2710,27 @@ const ToolbarComponent = React.memo(
                     onSetTagNavigation={onSetTagNavigation}
                     controls={searchControls}
                 />
-                {/* Trade: opens the exchange picker (the wallet's Trade
-                    dialog). Labelled with the wallet button's own key, so the
-                    two read the same in every locale. Deliberately "Trade",
-                    never "Buy", and no price on it: it stands out as the
+                {/* Apps: opens the apps dialog (AppsDialog) — the
+                    ecosystem's apps, games and exchanges. Labelled with the
+                    dialog's own title, so the two read the same in every
+                    locale. It took the Trade button's place and look: the
                     toolbar's one filled pill, with a white shine crossing it
                     every few seconds. */}
-                <Button ref={tradeRef} className={classes.toolbarTradeButton} onClick={onTrade}>
-                    <TradeIcon className={classes.toolbarTradeIcon} />
-                    <span>{t("components.pixa_wallet_dialog.trade", {TUC: true})}</span>
+                <Button className={classes.toolbarAppsButton} onClick={onApps}>
+                    <AppsIcon className={classes.toolbarAppsIcon} />
+                    <span>{t("components.apps_dialog.title", {TUC: true})}</span>
                 </Button>
-                <div
-                    ref={groupRef}
-                    className={labelsOff ? classes.toolbarMenuButtons + " " + classes.toolbarMenuButtonsIconOnly : classes.toolbarMenuButtons}
-                >
-                    {/* Ask Help and Info are no longer here: they are the two
-                        rows of "Help & info", the last section of the left
-                        menu (MenuContent — AskHelpTile, InfoTile). */}
-                    {/* Portals: the portal directory (+portals, §8e) — every
-                        portal, searchable, with the button to create one. */}
+                <div className={classes.toolbarMenuButtons}>
+                    {/* Settings is all that is left here. Ask Help,
+                        Governance and Info are the three rows of "Help &
+                        info", the last section of the left menu (MenuContent
+                        — AskHelpTile, GovernanceTile, InfoTile). Portals is
+                        gone too: the portal directory (+portals, §8e) opens
+                        from that menu's "See all portals" row, and from the
+                        ⋮ menu on the compact layout. */}
                     <Fade in timeout={500}>
-                        <Tooltip title={t("components.index.browse_search_and_create_portals")}>
-                            <Button className={classes.toolbarSecondaryButton} onClick={onPortals}>
-                                <CommunityIcon /> <span className="text">{t("words.portals")}</span>
-                            </Button>
-                        </Tooltip>
-                    </Fade>
-                    <Fade in timeout={600}>
-                        <Tooltip title={t("components.index.elect_the_blockchain_guardians")}>
-                            <Button className={classes.toolbarSecondaryButton} onClick={onWitnesses} data-tour="nav-governance">
-                                <VoteIcon /> <span className="text">{t("words.governance")}</span>
-                            </Button>
-                        </Tooltip>
-                    </Fade>
-                    <Fade in timeout={700}>
                         <Tooltip title={t("components.index.open_the_settings_panel")}>
                             <IconButton
-                                style={{ marginLeft: 8 }}
                                 className={classes.toolbarSettingsButton}
                                 onClick={onSettings}
                                 data-tour="nav-settings"
@@ -2970,7 +2887,6 @@ const DialogSlot = React.memo(
 // the drawer only updates when its own props (open state, ads flag, api) move.
 // CSS `contain: layout style` is applied via styles.drawerPaper to stop
 // drawer-internal layout changes from invalidating the host page.
-const DRAWER_WORDMARK_WRAPPER_STYLE = Object.freeze({ marginTop: 8 });
 const DRAWER_CLASSES_CACHE = new WeakMap();
 function getDrawerClasses(classes) {
     let entry = DRAWER_CLASSES_CACHE.get(classes);
@@ -2996,11 +2912,15 @@ const DrawerSlot = React.memo(
                 onOpen={onOpen}
                 onClose={onClose}
             >
-                <div style={DRAWER_WORDMARK_WRAPPER_STYLE}>{wordmark}</div>
+                {/* The logo and wordmark are no longer a block of the
+                    drawer's own above the menu: the menu is handed them
+                    (`wordmark`) and places them at its top, where — logged
+                    in — they fold away after its header has, as it scrolls
+                    (MenuContent, "Collapsing header"). */}
                 {/* inDrawer disables the menu's horizontal panel swiping so
                     it can't fight the SwipeableDrawer's own swipe gesture;
                     the desktop MenuLeft instance keeps swiping enabled. */}
-                <MenuContent closed_menu_ads={closedMenuAds} pixaAPI={pixaAPI} inDrawer />
+                <MenuContent closed_menu_ads={closedMenuAds} pixaAPI={pixaAPI} inDrawer wordmark={wordmark} />
             </SwipeableDrawer>
         );
     },
@@ -3173,20 +3093,6 @@ const SnackbarComponent = React.memo(
 const styles = (theme) => {
     // Search-bar styles moved to components/search/styles.js (SearchBar owns them).
     const buttonTransition = `225ms ${EASE}`;
-    // The toolbar's secondary buttons without their labels: icon-sized (36 px,
-    // MUI's 64 px minimum dropped) and 4 px apart, so they clear the Trade
-    // button down to the 960 px where the compact layout takes over. (Sized
-    // for the five buttons the group once held; three are left, Ask Help and
-    // Info having moved to the left menu.)
-    const iconOnlyToolbarButtons = {
-        "& .text": { display: "none" },
-        "& $toolbarSecondaryButton": {
-            minWidth: 36,
-            padding: 6,
-            marginLeft: 4,
-            "& svg": { marginRight: 0 },
-        },
-    };
 
     return {
         // The app shell is pinned to the viewport itself. Its layout
@@ -3332,13 +3238,9 @@ const styles = (theme) => {
             display: "relative",
             right: 24,
             top: 24,
-            // Labelled from 1280 px — while the labels fit (useToolbarLabelsFit).
-            [theme.breakpoints.down("md")]: iconOnlyToolbarButtons,
             [theme.breakpoints.down("sm")]: { display: "none" },
         },
-        // From 1280 px, in a language whose labels would reach the Trade button.
-        toolbarMenuButtonsIconOnly: iconOnlyToolbarButtons,
-        // Trade: a light grey pill, dark bold label, soft halo, white on hover
+        // Apps (formerly Trade): a light grey pill, dark bold label, soft halo, white on hover
         // — the one filled button on the dark toolbar. Placed like the Shop
         // button it replaces (absolute, right after the search bar, never
         // pushing the buttons on the right) and just as tall: 8 px padding
@@ -3354,11 +3256,11 @@ const styles = (theme) => {
         // keeps that rounded clip working in Safari. The toolbar mounts with
         // the app shell, so the -2 s delay puts the first pass 1 s in, once
         // the landing's dissolve and the home→app overlay are over.
-        "@keyframes tradeShine": {
+        "@keyframes appsShine": {
             "0%, 82.192%": { transform: "translate(22.667%, -22.667%)" },
             "100%": { transform: "translate(-22.667%, 22.667%)" },
         },
-        toolbarTradeButton: {
+        toolbarAppsButton: {
             position: "absolute",
             top: 24,
             marginTop: 8,
@@ -3385,7 +3287,7 @@ const styles = (theme) => {
                 pointerEvents: "none",
                 background: "linear-gradient(225deg, rgba(255, 255, 255, 0) 44%, rgba(255, 255, 255, 0.85) 48.5%, #ffffff 50%, rgba(255, 255, 255, 0.85) 51.5%, rgba(255, 255, 255, 0) 56%)",
                 transform: "translate(22.667%, -22.667%)",
-                animationName: "$tradeShine",
+                animationName: "$appsShine",
                 animationDuration: "3.65s",
                 animationTimingFunction: "linear",
                 animationIterationCount: "infinite",
@@ -3407,17 +3309,7 @@ const styles = (theme) => {
             [theme.breakpoints.down("md")]: { padding: "8px 14px" },
             [theme.breakpoints.down("sm")]: { display: "none" },
         },
-        toolbarTradeIcon: { [theme.breakpoints.down("md")]: { display: "none" } },
-        toolbarSecondaryButton: {
-            color: "#666 !important",
-            marginLeft: 8,
-            borderRadius: 16,
-            backgroundColor: "transparent",
-            transition: `color ${buttonTransition}, background-color ${buttonTransition}`,
-            "&:hover": { color: "#aaa !important", backgroundColor: "rgba(255, 255, 255, 0.08) !important" },
-            "& svg": { marginRight: 8, transition: `color ${buttonTransition}`, color: "#b8b8b8 !important" },
-            "&:hover svg": { color: "#fff !important" },
-        },
+        toolbarAppsIcon: { [theme.breakpoints.down("md")]: { display: "none" } },
         toolbarSettingsButton: {
             borderRadius: 16,
             color: "#222",
@@ -3852,8 +3744,8 @@ function Index({ classes, history, settings: rawSettings }) {
         if (forPage === "profile" && reason !== "navigated") {
             clickProfileTab(0);
         }
-        // The intro's Info step scrolled the left menu down to its last
-        // section: back to the top, however the tour ended.
+        // The intro's Governance and Info steps scrolled the left menu down
+        // to its last section: back to the top, however the tour ended.
         if (hadIntro) resetMenuScroll();
     }, []);
 
@@ -4035,36 +3927,39 @@ function Index({ classes, history, settings: rawSettings }) {
         history.push(feedTagPath(tagname) + suffix);
     }, [history, readMeta, flushSearchAddress]);
 
-    // ── Trade ─────────────────────────────────────────────────────────────
-    // The toolbar's Trade button and its compact ⋮-menu entry: the exchange
-    // picker, in the dialog slot. Takes no arguments, so the click event
-    // never lands in openDialog's options.
-    const openTrade = useCallback(() => openDialog("exchanges"), [openDialog]);
+    // ── Apps ──────────────────────────────────────────────────────────────
+    // The toolbar's Apps button and its compact ⋮-menu entry: the apps
+    // dialog (apps, games, exchanges), in the dialog slot. Takes no
+    // arguments, so the click event never lands in openDialog's options.
+    const openApps = useCallback(() => openDialog("apps"), [openDialog]);
 
     // ── ICO link ──────────────────────────────────────────────────────────
     // Reached only through the ICO dispatcher event now: the toolbar's
-    // former Shop button is the Trade button above.
+    // former Shop button became the Trade button, now the Apps button above.
     const openIco = useCallback(() => {
         window.open("https://pixagram.shop", "_blank", "noopener,noreferrer");
     }, []);
 
     // ── Dialog convenience openers ────────────────────────────────────────
     // Governance, Info and Settings open through the address (§8b): these
-    // push the overlay's suffix and useMetaDialogs opens the dialog. Toolbar
-    // buttons pass a click event, which carries no tab/section, so only a
-    // dispatcher payload like { tab: "disruptions" } picks a tab.
+    // push the overlay's suffix and useMetaDialogs opens the dialog. A click
+    // passes its event, which carries no tab/section, so only a dispatcher
+    // payload like { tab: "disruptions" } picks a tab.
+    // Governance: the ⋮ menu's entry and the WITNESSES event call this now.
+    // Its toolbar button moved to the left menu, whose Governance row
+    // (MenuContent's Help & info section) sends the META event instead.
     const openWitnesses = useCallback((data) => openMeta({
         kind: "governance",
         tab: data?.tab,
         section: data?.section,
     }), [openMeta]);
     // Info: only the ⋮ menu's entry calls this now. Its toolbar button moved
-    // to the left menu, whose Info row (MenuContent's Help & info section)
-    // sends the META event instead.
+    // to the left menu too, whose Info row sends the META event instead.
     const openAppinfo = useCallback((data) => openMeta({ kind: "info", tab: data?.tab }), [openMeta]);
     const openSettings = useCallback(() => openMeta({ kind: "settings" }), [openMeta]);
-    // The portal directory: the toolbar's Portals button and the ⋮ menu's
-    // entry. The drawer's "See all portals" row sends the META event instead.
+    // The portal directory: only the ⋮ menu's entry calls this now — the
+    // toolbar's Portals button is gone. The left menu's "See all portals"
+    // row sends the META event instead.
     const openPortals = useCallback(() => openMeta({ kind: "portals" }), [openMeta]);
     const openTextDialog = useCallback((options = {}) => {
         const gradient = options?.gradient || (typeof options !== 'object' ? options : undefined);
@@ -4225,10 +4120,11 @@ function Index({ classes, history, settings: rawSettings }) {
         let cancelled = false;
         const importers = [
             ...Object.values(PAGE_IMPORTERS),
-            // The exchange picker behind the toolbar's Trade button, so a
+            // The apps dialog behind the toolbar's Apps button, so a
             // click opens it without the dim cold-load backdrop first.
-            DIALOG_REGISTRY.exchanges.load,
-            // Same for the portal directory behind the Portals button.
+            DIALOG_REGISTRY.apps.load,
+            // Same for the portal directory, behind the left menu's "See
+            // all portals" row and the ⋮ menu's Portals entry.
             loadPortalsDialog,
             // Not a page, but same reasoning: warm the (now code-split)
             // post-publish overlay so a successful broadcast never waits
@@ -4370,9 +4266,7 @@ function Index({ classes, history, settings: rawSettings }) {
                             onGoToCommunity={goToCommunity}
                             onGoToArtwork={goToArtwork}
                             onSetTagNavigation={setTagNavigation}
-                            onTrade={openTrade}
-                            onPortals={openPortals}
-                            onWitnesses={openWitnesses}
+                            onApps={openApps}
                             onSettings={openSettings}
                             onToolbarMenu={openToolbarMenu}
                         />
@@ -4402,7 +4296,7 @@ function Index({ classes, history, settings: rawSettings }) {
                         onSettingsClick={openSettings}
                         onWitnessesClick={openWitnesses}
                         onPortalsClick={openPortals}
-                        onTradeClick={openTrade}
+                        onAppsClick={openApps}
                     />
 
                     <DrawerSlot

@@ -3914,6 +3914,13 @@ export default {
             "your_biography_might_come_across_as_toxic": "소개가 공격적으로 들릴 수 있습니다 — 더 부드러운 표현이 더 잘 전달됩니다.",
             "your_message_might_come_across_as_toxic": "메시지가 공격적으로 들릴 수 있습니다 — 더 부드러운 표현이 더 잘 전달됩니다."
         },
+        "apps_dialog": {
+            "title": "앱",
+            "subtitle": "Pixa 생태계의 앱, 게임, 거래소입니다.",
+            "apps": "앱",
+            "games": "게임",
+            "exchanges": "거래소"
+        },
         "pixa_wallet_exchanges_dialog": {
             "title": "거래소",
             "subtitle": "토큰을 거래할 수 있는 플랫폼입니다.",

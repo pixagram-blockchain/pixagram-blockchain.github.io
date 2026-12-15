@@ -3914,6 +3914,13 @@ export default {
             "your_biography_might_come_across_as_toxic": "自己紹介が攻撃的に受け取られる可能性があります — もっと穏やかな言い回しのほうが伝わります。",
             "your_message_might_come_across_as_toxic": "メッセージが攻撃的に受け取られる可能性があります — もっと穏やかな言い回しのほうが伝わります。"
         },
+        "apps_dialog": {
+            "title": "アプリ",
+            "subtitle": "Pixa エコシステムのアプリ、ゲーム、取引所。",
+            "apps": "アプリ",
+            "games": "ゲーム",
+            "exchanges": "取引所"
+        },
         "pixa_wallet_exchanges_dialog": {
             "title": "取引所",
             "subtitle": "トークンを取引できるプラットフォームです。",

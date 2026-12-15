@@ -24,6 +24,8 @@ import { EASE, RAINBOW_RIPPLE } from "../theme/motion";
 import ImageMeasurer from "../components/ImageMeasurer";
 
 import PaperCard, { isArtworkBlurred, paperCardLayoutKey } from "../components/PaperCard";
+import DiscoveryCard from "../components/DiscoveryCard";
+import useFeedDiscovery, { isDiscoveryCard, discoveryCardLayoutKey, discoveryEntryOf } from "../hooks/useFeedDiscovery";
 import Tab from "@material-ui/core/Tab";
 import Tabs from "@material-ui/core/Tabs";
 import PaperCardMenuOption from "../components/PaperCardMenuOption";
@@ -199,10 +201,12 @@ const isSamePost = (p, cur) => !!p && !!cur
 // `getPost` adapts the entry shape (Masonry's {item,size} vs plain post
 // objects) — the card id equals the post id (GET_ITEM_ID feeds the
 // measurer), so the detector cache is keyed the same either way.
+// The Masonry's entries also hold the discovery cards threaded between the
+// posts (see withDiscovery in the component): not posts, so never a sibling.
 const findNavigableIndex = (list, from, dir, nsfwEnabled, getPost) => {
     for (let i = from + dir; i >= 0 && i < list.length; i += dir) {
         const p = getPost ? getPost(list[i]) : list[i];
-        if (p && !isArtworkBlurred(p, p.id, nsfwEnabled)) return i;
+        if (p && !isDiscoveryCard(p) && !isArtworkBlurred(p, p.id, nsfwEnabled)) return i;
     }
     return -1;
 };
@@ -225,6 +229,14 @@ const SORT_TAB_ICONS = [<NewBox />, <Fire />, <TrendingUp />, <MonetizationOnRou
 // Initial value for the Masonry key-mapper ref, before ImageMeasurer has
 // handed over its first `itemsWithSizes` (see renderMasonry in the component).
 const EMPTY_ITEMS = [];
+
+// Two lists of Masonry entries holding the very same entries, in the same
+// order (withDiscovery keeps its previous output then).
+const sameEntries = (a, b) => {
+    if (!a || !b || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+};
 
 // ── Page chrome, isolated from the feed render ─────────────────────────
 // The sort tabs used to be inlined in Feed's JSX with a fresh `style` object
@@ -681,7 +693,9 @@ const useFeedData = (api, pathname, gridBridgeRef) => {
     // session was restored committed its stale `null` AFTER the listener had
     // set the real account, and the vote buttons stayed inert. The view
     // cache also replayed a stored loggedInUser — gone too.
-    const { user: loggedInUser } = useActiveAccount(api);
+    // `resolved` — false until the first real answer — is for the discovery
+    // cards, one of which is about the reader (useFeedDiscovery).
+    const { user: loggedInUser, resolved: accountResolved } = useActiveAccount(api);
     const [dataVersion, setDataVersion] = useState(0);
     // Bumped when a different listing — or the first one — is committed:
     // the page resets the masonry for it. A refresh of the listing on screen
@@ -1101,7 +1115,13 @@ const useFeedData = (api, pathname, gridBridgeRef) => {
     }, []);
 
     return {
-        sorting, posts, isLoading, loadingMore, loggedInUser, dataVersion, layoutEpoch,
+        sorting, posts, isLoading, loadingMore, loggedInUser, accountResolved, dataVersion, layoutEpoch,
+        // The listing `posts` was loaded for ("feed|trending|gaming"), '' before
+        // the first one. It only moves together with a setPosts (see
+        // postsKeyRef), so reading the ref while rendering is in step with
+        // the list — unlike the pathname prop, which is the post's address
+        // while the overlay is open.
+        listKey: postsKeyRef.current,
         handleSortingChange, handleVoteChange, loadMorePosts, markPostDeleted, refresh,
         consumePendingScrollRestore, saveScrollPosition,
     };
@@ -1599,7 +1619,7 @@ const Feed = ({ classes, settings, pathname, api }) => {
     // grid is built after it), set right after useFeedGrid below.
     const gridBridgeRef = useRef(null);
     const {
-        sorting, posts, loggedInUser, dataVersion, layoutEpoch,
+        sorting, posts, loggedInUser, accountResolved, listKey, dataVersion, layoutEpoch,
         handleSortingChange, handleVoteChange, loadMorePosts, loadingMore,
         consumePendingScrollRestore, saveScrollPosition, markPostDeleted, refresh,
     } = useFeedData(api, pathname, gridBridgeRef);
@@ -1616,6 +1636,21 @@ const Feed = ({ classes, settings, pathname, api }) => {
         () => (posts || []).filter((p) => !p.deleted && !exitedKeys.has(p.id) && (!settings._nsfw_filter || !p.nsfw)),
         [posts, settings._nsfw_filter, exitedKeys]
     );
+
+    // ── Discovery cards ────────────────────────────────────────────────
+    // One special card for every 15 posts, at a random place between the
+    // 5th and the 15th of them: artists who interacted with the reader or
+    // just posted, trending categories, trending portals. The hook says
+    // where each card goes (counted in visiblePosts) and what is on it;
+    // withDiscovery, further down, threads them between the measured posts.
+    // This page only: FeedPersonal, Community and Profile have none.
+    const discovery = useFeedDiscovery({
+        api,
+        viewer: loggedInUser,
+        viewerResolved: accountResolved,
+        feedKey: listKey,
+        postCount: visiblePosts.length,
+    });
 
     const grid = useFeedGrid({
         windowWidth, windowHeight, isMobile, overscanByPixels, artworkAheadPx,
@@ -1703,12 +1738,13 @@ const Feed = ({ classes, settings, pathname, api }) => {
         enabled: !postNav.artworkOpen && !postNav.createDialogOpen,
     });
 
-    // Lighter re-render for incremental changes (infinite scroll append, vote update).
+    // Lighter re-render for incremental changes (infinite scroll append, vote
+    // update, the discovery cards filling in).
     // @pixagram/virtualized's Masonry doesn't auto-update when cellCount changes.
     useEffect(() => {
         const masonry = grid.masonryRef.current;
         if (masonry) masonry.forceUpdate();
-    }, [posts]);
+    }, [posts, discovery]);
 
     // Mount the (now-lazy) create dialog on first open and keep it mounted —
     // matching NewPost's original always-rendered wiring — while deferring its
@@ -1906,6 +1942,25 @@ const Feed = ({ classes, settings, pathname, api }) => {
         const visible = artworkAheadPx + bottom > st && top < st + viewH + artworkAheadPx;
         cellMeasurerCache.visible_ids[size.id] = visible || (cellMeasurerCache.visible_ids[size.id] || false);
 
+        // A discovery card: same cell, same band — its rows read their
+        // pictures once it is `visible` — and its own component. Its height
+        // is its layout's, so CellMeasurer measures it like any card.
+        if (isDiscoveryCard(item)) {
+            return (
+                <CellMeasurer cache={cellMeasurerCache} index={index} key={key} parent={parent}>
+                    <DiscoveryCard
+                        data={item}
+                        api={api}
+                        locales={locales}
+                        nsfw={settings._nsfw_enabled}
+                        visible={cellMeasurerCache.visible_ids[size.id]}
+                        key={size.id}
+                        style={style}
+                    />
+                </CellMeasurer>
+            );
+        }
+
         return (
             <CellMeasurer cache={cellMeasurerCache} index={index} key={key} parent={parent}>
                 <PaperCard
@@ -1950,7 +2005,9 @@ const Feed = ({ classes, settings, pathname, api }) => {
     // render-prop refreshes synchronously before the Masonry vnode is created,
     // so it is created once and never goes stale. The render-prop is memoized
     // on the grid fields it forwards — all of which only change on a layout
-    // change, so it is stable across scroll ticks and vote patches alike.
+    // change, so it is stable across scroll ticks — and on the discovery
+    // merge (withDiscovery), which follows the posts list like the measurer's
+    // own `items`: a render that changes it re-renders the measurer anyway.
     //
     // No `scrollTop` prop: the Masonry is uncontrolled and tracks its own
     // scroll events (see the note in MasonryExtended).
@@ -1958,12 +2015,59 @@ const Feed = ({ classes, settings, pathname, api }) => {
     const masonryKeyMapper = useCallback((index) => itemsRef.current[index]?.size?.id, []);
     // What each card's height depends on (paperCardLayoutKey): an edit that
     // changes it gets the card re-measured in place and the cards past it
-    // re-flowed. Read through the same ref as the key-mapper.
-    const masonryLayoutKey = useCallback((index) => paperCardLayoutKey(itemsRef.current[index]), []);
+    // re-flowed. Read through the same ref as the key-mapper. A discovery
+    // card's is its row count (discoveryCardLayoutKey): it measures the same
+    // as a placeholder and filled in.
+    const masonryLayoutKey = useCallback((index) => {
+        const entry = itemsRef.current[index];
+        if (!entry) return undefined;
+        return isDiscoveryCard(entry.item) ? discoveryCardLayoutKey(entry.item) : paperCardLayoutKey(entry);
+    }, []);
+
+    // ── Masonry entries: measured posts + discovery cards ──────────────
+    // ImageMeasurer only knows the posts; this threads the discovery cards
+    // in, each right after the post its slot names (`slots[k]`, counted from
+    // 1 in visiblePosts — not in the measured list, whose rows arrive as
+    // their images resolve: a card anchored there would slide every time a
+    // slower image above it landed). A post the measurer has not sized yet
+    // stays out, as it always has on this page, and takes its place before
+    // the card when it is; MasonryExtended re-flows from there. A card never
+    // leads the feed: it waits for a sized post before it.
+    // The output keeps its identity while nothing changed, so the Masonry is
+    // not handed a fresh itemsWithSizes for nothing; with no card to place
+    // the measurer's own list passes through untouched. (Same idea as the
+    // blog-card merge of FeedPersonal and Profile.)
+    const mergeCacheRef = useRef({ sized: null, visible: null, discovery: null, out: null });
+    const withDiscovery = useCallback((sized) => {
+        if (!discovery) return sized;
+        const cache = mergeCacheRef.current;
+        if (cache.sized === sized && cache.visible === visiblePosts && cache.discovery === discovery) return cache.out;
+        const byId = new Map();
+        for (const entry of (sized || [])) {
+            const id = entry && entry.size ? entry.size.id : undefined;
+            if (id != null) byId.set(id, entry);
+        }
+        const { slots, cards } = discovery;
+        const next = [];
+        let k = 0;
+        for (let i = 0; i < visiblePosts.length; i++) {
+            const entry = byId.get(visiblePosts[i].id);
+            if (entry) next.push(entry);
+            // The card that follows post number i + 1, if any.
+            while (k < slots.length && slots[k] <= i + 1) {
+                if (slots[k] === i + 1 && cards[k] && next.length > 0) next.push(discoveryEntryOf(cards[k]));
+                k++;
+            }
+        }
+        const out = sameEntries(cache.out, next) ? cache.out : next;
+        mergeCacheRef.current = { sized, visible: visiblePosts, discovery, out };
+        return out;
+    }, [visiblePosts, discovery]);
     // (overscanByPixels is the useWindowDimensions value already in scope —
     // the grid hook passes it through unchanged.)
     const { scrollingResetTimeInterval, cellPositioner, setMasonryElement, onRelayout } = grid;
-    const renderMasonry = useCallback((itemsWithSizes) => {
+    const renderMasonry = useCallback((measured) => {
+        const itemsWithSizes = withDiscovery(measured);
         itemsRef.current = itemsWithSizes || EMPTY_ITEMS;
         return (
             <MasonryExtended
@@ -1984,7 +2088,7 @@ const Feed = ({ classes, settings, pathname, api }) => {
                 width={pageWidth}
             />
         );
-    }, [scrollingResetTimeInterval, postListHeight, masonryKeyMapper, masonryLayoutKey,
+    }, [withDiscovery, scrollingResetTimeInterval, postListHeight, masonryKeyMapper, masonryLayoutKey,
         exitingKeys, onRelayout, cellMeasurerCache, cellPositioner, cellRenderer,
         overscanByPixels, setMasonryElement, pageWidth]);
 

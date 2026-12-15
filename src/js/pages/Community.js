@@ -20,6 +20,8 @@ import { idle, cancelIdle } from "../utils/idle";
 import { parseRules } from "../utils/community-rules";
 import { enrichPostForBlogCard, extractJsonMeta } from "../utils/blogCard";
 import { forgetPortalTitle } from "../utils/portal";
+import { markPortalSeen } from "../utils/portalSeen";
+import { pageVisible, onPageVisibility } from "../utils/visibility";
 import {
     EASE as EASE_STANDARD, TRANSITION_FAST, TRANSITION_MEDIUM, TRANSITION_ENTRY,
     RAINBOW_RIPPLE, RAINBOW_RIPPLE_SIMPLE,
@@ -1548,6 +1550,42 @@ const useCommunityData = (api, pathname) => {
         try { await api.communities.unsubscribe(communityName); actions.trigger_snackbar(t("components.community.you_just_left_this_community")); }
         catch (e) { console.error('[Community] unsubscribe failed:', e); setIsJoined(true); }
     }, [api, communityName]);
+
+    // ── Seen mark (utils/portalSeen) ───────────────────────────────────
+    // This portal's post list, in front of the reader, is what clears its
+    // unseen badge in the drawer (MenuContent's Governance grid): the badge
+    // counts the posts published since the portal's stamp, and the stamp is
+    // taken here, for the account, once the list has painted.
+    // Not stamped: a list still loading; a list under an open post
+    // (/portal-N/@author/permlink — the reader came for that post; the stamp
+    // follows when they close it onto the list); and a list in a tab that
+    // isn't showing (a link opened in the background), until it is.
+    // The stamp is the moment the list landed — or its newest post's
+    // `created`, for a device clock running behind the chain's — and not the
+    // moment the reader finally looks: what was published in between is not
+    // in this list. A list is the same one while its newest post is, hence
+    // the key. That also keeps the effect off `posts`, whose identity moves
+    // with every vote and avatar patch: a newer post landing (a publish, a
+    // pull to refresh) stamps again, those don't.
+    const listHead = useMemo(() => {
+        let head = 0;
+        if (Array.isArray(posts)) for (const p of posts) { if (p && p.date > head) head = p.date; }
+        return head;
+    }, [posts]);
+    const listStampRef = useRef({ key: '', at: 0 });
+    useEffect(() => {
+        if (!communityName || !loggedInUser || loading || isPostUrl(pathname)) return undefined;
+        const key = communityName + '|' + listHead;
+        if (listStampRef.current.key !== key) listStampRef.current = { key, at: Math.max(Date.now(), listHead) };
+        const at = listStampRef.current.at;
+        if (pageVisible()) { markPortalSeen(loggedInUser, communityName, at); return undefined; }
+        const off = onPageVisibility((visible) => {
+            if (!visible) return;
+            off();
+            markPortalSeen(loggedInUser, communityName, at);
+        });
+        return off;
+    }, [communityName, loggedInUser, loading, listHead, pathname]);
 
     const reload = useCallback(() => loadCommunity(communityName, sorting), [communityName, sorting, loadCommunity]);
 

@@ -3913,6 +3913,13 @@ export default {
             "your_biography_might_come_across_as_toxic": "Biografia ta ar putea suna toxic — o formulare mai blândă va fi mai bine primită.",
             "your_message_might_come_across_as_toxic": "Mesajul tău ar putea suna toxic — o formulare mai blândă va fi mai bine primită."
         },
+        "apps_dialog": {
+            "title": "Aplicații",
+            "subtitle": "Aplicații, jocuri și burse din ecosistemul Pixa.",
+            "apps": "Aplicații",
+            "games": "Jocuri",
+            "exchanges": "Burse"
+        },
         "pixa_wallet_exchanges_dialog": {
             "title": "Burse",
             "subtitle": "Platforme unde poți tranzacționa tokenurile tale.",

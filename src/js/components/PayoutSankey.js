@@ -93,11 +93,11 @@ function truncate(str, maxW, fontSize) {
 }
 
 // Last-resort prices, identical to the synchronous seed in hooks/usePrices
-// (PricesAPI: PXA at its 12-cent anchor, PXS at DESIGN_BIG_MAC_USD). Only
+// (PricesAPI: PXA at PXA_USD_ANCHOR, PXS at DESIGN_BIG_MAC_USD). Only
 // reached when usePrices hands out 0, and then the card and this tooltip
 // still agree with each other.
 const DESIGN_PXS_USD = 6.22;
-const DESIGN_PXA_USD = 0.12;
+const DESIGN_PXA_USD = 0.025;
 
 /**
  * Who gets the creators' share, in percent of that share.

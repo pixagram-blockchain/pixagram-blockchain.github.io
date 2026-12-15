@@ -3911,6 +3911,13 @@ export default {
             "your_biography_might_come_across_as_toxic": "Vaše bio může působit toxicky — laskavější formulace vyzní lépe.",
             "your_message_might_come_across_as_toxic": "Vaše zpráva může působit toxicky — laskavější formulace vyzní lépe."
         },
+        "apps_dialog": {
+            "title": "Aplikace",
+            "subtitle": "Aplikace, hry a burzy ekosystému Pixa.",
+            "apps": "Aplikace",
+            "games": "Hry",
+            "exchanges": "Burzy"
+        },
         "pixa_wallet_exchanges_dialog": {
             "title": "Burzy",
             "subtitle": "Platformy, na kterých můžete obchodovat s tokeny.",
