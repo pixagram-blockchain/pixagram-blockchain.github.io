@@ -39,6 +39,7 @@ import PhoneIcon from '@material-ui/icons/Phone';
 import CheckCircleOutlineIcon from '@material-ui/icons/CheckCircleOutline';
 import VpnKeyIcon from '@material-ui/icons/VpnKey';
 import SendIcon from '@material-ui/icons/Send';
+import AppleIcon from '@material-ui/icons/Apple';
 import ExpandMoreIcon from '@material-ui/icons/ExpandMoreRounded';
 import Tooltip from "@material-ui/core/Tooltip";
 import Link from "@material-ui/core/Link";
@@ -327,6 +328,8 @@ const COMPACT_STEPPER_MAX_WIDTH = 599; // MUI's "xs"
 const ST_STEPPER_COMPACT = { padding: "14px 4px 10px" };
 const viewportWidth = () => window.innerWidth || document.documentElement.clientWidth ||
     (document.body || document.getElementsByTagName('body')[0]).clientWidth;
+const ST_SOCIAL_STATUS = { fontSize: 13, marginTop: 4, marginBottom: 8, color: "#bdbdbd", fontStyle: "italic", textAlign: "left" };
+const ST_SOCIAL_ERROR = { fontSize: 14, marginTop: 4, marginBottom: 8, color: "#bdbdbd", fontStyle: "italic", textAlign: "left" };
 const ST_POS_ABSOLUTE__W_0__H_0 = { position: 'absolute', width: 0, height: 0, overflow: 'hidden', opacity: 0, pointerEvents: 'none' };
 
 // Agreement modal (step 0): one tab per legal document. Key paths only —
@@ -379,6 +382,115 @@ const loadTurnstile = () => {
         document.head.appendChild(s);
     });
     return _turnstileLoading;
+};
+
+// =============================================================================
+// Bot check with a Google / Apple account — an alternative to the SMS
+// =============================================================================
+// Used for ONE thing: checking that a person, not a bot, is signing up — one
+// Pixa account per Google account and one per Apple account, exactly as there
+// is one per phone number. It is NOT a login: nobody signs in to Pixa with
+// Google or Apple, and nothing is asked of the account but its identifier
+// (Google: scope "openid" — no e-mail, no profile; Apple: no scope at all).
+//
+// No Google or Apple script is loaded, and the buttons are this dialog's own.
+// A click opens the provider's standard OpenID Connect authorization page in
+// a pop-up; the provider sends the pop-up back to SOCIAL_CALLBACK_PATH on
+// this site with an ID token (a signed JWT) in the address fragment; that
+// small page hands the fragment to this dialog and closes; the dialog posts
+// the token to the account worker (/verify-social), which verifies it and
+// answers with the same voucher an SMS code earns.
+//
+// Nothing to configure here: which methods are on, the client ids and the
+// nonce the token must carry all come from the worker
+// (GET /verification-methods). What has to be registered with each provider
+// is the address the pop-up comes back to — <origin> + SOCIAL_CALLBACK_PATH,
+// e.g. https://pixagram.com/signin-callback.html:
+//   Google  OAuth client "Web application" → Authorized redirect URIs
+//   Apple   Services ID → Return URLs
+// (docs/INTEGRATION-GUIDE.md §10 of pixa-account-service).
+const SOCIAL_CALLBACK_PATH = "/signin-callback.html";
+const SOCIAL_AUTH_ENDPOINTS = {
+    google: "https://accounts.google.com/o/oauth2/v2/auth",
+    apple: "https://appleid.apple.com/auth/authorize",
+};
+// Display order of the buttons.
+const SOCIAL_PROVIDERS = ["google", "apple"];
+// What the callback page sends — by window.opener.postMessage, and on a
+// BroadcastChannel of this name: { type, payload: "id_token=…&state=…" }.
+const SOCIAL_MESSAGE_TYPE = "pixa-signin";
+const SOCIAL_POPUP_NAME = "pixa-signin";
+const SOCIAL_POLL_MS = 200;
+// How long an answer is waited for once a pop-up was opened.
+const SOCIAL_POPUP_TIMEOUT_MS = 10 * 60 * 1000;
+// A pop-up that reads as closed hands the buttons back after this long.
+const SOCIAL_CLOSED_GRACE_MS = 1500;
+// A nonce this close (seconds) to the end of its life is not used any more.
+const SOCIAL_NONCE_MARGIN_S = 120;
+
+// The mark on each button. Apple's comes with the icon set the app already
+// ships (@material-ui/icons). That set has no Google mark, and Google's
+// branding rules ask for its official "G" on such a button: add the asset
+// from Google's sign-in branding page to ../icons and name it here.
+const SOCIAL_BUTTON_ICONS = {
+    google: null,
+    apple: AppleIcon,
+};
+
+// Per-provider strings (key paths — t() runs at render).
+const SOCIAL_TEXT = {
+    google: {
+        button: "components.create_account_dialog.continue_with_google",
+        used: "components.create_account_dialog.this_google_account_has_already_been_used",
+        verified: "components.create_account_dialog.verified_with_your_google_account_you_can",
+    },
+    apple: {
+        button: "components.create_account_dialog.continue_with_apple",
+        used: "components.create_account_dialog.this_apple_account_has_already_been_used",
+        verified: "components.create_account_dialog.verified_with_your_apple_account_you_can",
+    },
+};
+
+// 128 random bits, hex — the `state` that ties an answer to the attempt
+// that asked for it.
+const randomToken = () => {
+    const bytes = new Uint8Array(16);
+    (window.crypto || window.msCrypto).getRandomValues(bytes);
+    let out = "";
+    for (let i = 0; i < bytes.length; i++) out += (bytes[i] < 16 ? "0" : "") + bytes[i].toString(16);
+    return out;
+};
+
+// The provider's authorization address for one attempt.
+//   Google: implicit flow, ID token only. scope=openid is the least there
+//           is: the token then names the account and nothing else.
+//           prompt=select_account always shows the account chooser — which
+//           account gets used up is the person's choice, not the browser's.
+//   Apple:  never returns an ID token alone, so "code id_token" — the code
+//           is ignored (never exchanged: this site holds no client secret).
+//           No scope: Apple then asks the person to share nothing.
+const socialAuthUrl = (provider, clientId, nonce, state) => {
+    const params = [
+        ["client_id", clientId],
+        ["redirect_uri", window.location.origin + SOCIAL_CALLBACK_PATH],
+        ["state", state],
+        ["nonce", nonce],
+    ];
+    if (provider === "google") {
+        params.push(["response_type", "id_token"], ["scope", "openid"], ["prompt", "select_account"]);
+    } else {
+        params.push(["response_type", "code id_token"], ["response_mode", "fragment"]);
+    }
+    return SOCIAL_AUTH_ENDPOINTS[provider] + "?" +
+        params.map((p) => p[0] + "=" + encodeURIComponent(p[1])).join("&");
+};
+
+// A pop-up centred on this window (phones open a tab whatever is asked).
+const socialPopupFeatures = () => {
+    const w = 500, h = 650;
+    const left = Math.max(0, Math.round((window.screenX || 0) + ((window.outerWidth || w) - w) / 2));
+    const top = Math.max(0, Math.round((window.screenY || 0) + ((window.outerHeight || h) - h) / 2));
+    return "popup=yes,width=" + w + ",height=" + h + ",left=" + left + ",top=" + top;
 };
 
 // SMS languages supported by the worker (mirrors its SUPPORTED_SMS_LANGS).
@@ -2044,6 +2156,33 @@ const styles = theme => ({
         justifyContent: "center",
         color: "#7b7b7b",
     },
+    // ── Bot check with a Google / Apple account (under the phone form) ──
+    // "or", between two hairlines.
+    orDivider: {
+        display: "flex",
+        alignItems: "center",
+        gap: 12,
+        margin: "20px 0 16px",
+        color: "#7b7b7b",
+        fontSize: 13,
+        userSelect: "none",
+        "&::before, &::after": {
+            content: '""',
+            flex: 1,
+            height: 1,
+            background: "rgba(255, 255, 255, 0.12)",
+        },
+    },
+    socialButton: {
+        marginBottom: 12,
+    },
+    socialNote: {
+        fontSize: 12,
+        color: "#7b7b7b",
+        textAlign: "left",
+        marginTop: 4,
+        marginBottom: 8,
+    },
     // ── Quit confirmation: a fully white modal over the dark dialog ──
     quitDialog: {
         "& .MuiDialog-paper": {
@@ -2401,7 +2540,12 @@ const StepGenerate = memo(function StepGenerate({
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Memoized Step 2: Verify
-//   - Normal flow: phone number + SMS confirmation code
+//   - Normal flow: prove you are not a bot, by ONE of
+//       · phone number + SMS confirmation code
+//       · a Google account      · an Apple account
+//     (the last two: the dialog's own buttons under the phone form, shown
+//     for whatever the worker says is enabled — see "Bot check with a
+//     Google / Apple account" in the configuration block)
 //   - Recovery flow: re-derive keys from the entered seed and match on-chain
 // ─────────────────────────────────────────────────────────────────────────────
 const PICKER_INPUT_PROPS = { autoComplete: "off", autoCorrect: "off", spellCheck: false };
@@ -2602,6 +2746,16 @@ const StepVerify = memo(function StepVerify({
                                                 phoneChecking,
                                                 nextSendAllowedAt,
                                                 onCountrySelect,
+                                                // Google / Apple bot check
+                                                methods,               // GET /verification-methods (null: not known → phone only)
+                                                hasVoucher,
+                                                verifiedBy,            // 'phone' | 'google' | 'apple' | null
+                                                socialStatus,          // 'idle' | 'waiting' | 'pending' | 'fail'
+                                                socialProvider,
+                                                socialError,
+                                                onSocialSignIn,
+                                                onResetVerification,
+                                                onTurnstileReady,
                                             }) {
     useLanguage();
     // ── Country picker (opened by clicking the flag / dial code) ─────────
@@ -2734,6 +2888,14 @@ const StepVerify = memo(function StepVerify({
         try { token = await acquireTurnstileToken(); } finally { setChallenging(false); }
         onSendCode(token);
     }, [acquireTurnstileToken, onSendCode]);
+    // The Google / Apple check is run by the dialog class (its pop-up has to
+    // open inside the click) and /verify-social sits behind the same bot
+    // gate as /send-code: the class borrows this step's widget for a token.
+    useEffect(() => {
+        if (!onTurnstileReady) return undefined;
+        onTurnstileReady(acquireTurnstileToken);
+        return () => onTurnstileReady(null);
+    }, [onTurnstileReady, acquireTurnstileToken]);
     // ── Recovery branch: show what the user entered and try to derive/match.
     if (recoveryMode) {
         const enoughSeed = [12, 15, 18, 21, 24].indexOf(seed.length) !== -1;
@@ -2772,8 +2934,19 @@ const StepVerify = memo(function StepVerify({
         );
     }
 
-    // ── Normal flow: phone verification.
+    // ── Normal flow: phone verification, or a Google / Apple account.
     const noCapacity = Boolean(capacity) && capacity.accounts_available === 0;
+    // What the worker accepts right now. Unknown (the read failed, or an
+    // older worker): the phone form alone, as before.
+    const phoneEnabled = !methods || !methods.phone || methods.phone.enabled !== false;
+    const socialProviders = methods
+        ? SOCIAL_PROVIDERS.filter((p) => methods[p] && methods[p].enabled && methods[p].client_id)
+        : [];
+    // Verified with a Google / Apple account: the step is done, the form goes.
+    const verifiedSocial = Boolean(hasVoucher) && Boolean(verifiedBy) && verifiedBy !== "phone";
+    const phoneVerified = Boolean(hasVoucher) && !verifiedSocial && codeStatus === "ok";
+    const showSocial = socialProviders.length > 0 && !verifiedSocial && !phoneVerified;
+    const socialLocked = socialStatus === "pending" || sendingCode || challenging || codeStatus === "pending" || noCapacity;
     // Pre-flight verdict for the typed number: block the send button when the
     // worker says this phone cannot receive an SMS (consumed / lifetime cap /
     // 7-day window). "verified" is not a block — it means skip the SMS.
@@ -2784,7 +2957,9 @@ const StepVerify = memo(function StepVerify({
     // explain it the same way as an unsupported dial code.
     const typedUnsupported = String(phoneFormatted || "").startsWith("+") && destSupport(phoneFormatted) === "unsupported";
     const countryUnsupported = destSupport(dialCode) === "unsupported" || typedUnsupported;
-    const sendDisabled = sendingCode || challenging || phoneRaw.length < 4 || resendInSec > 0 || noCapacity || blockedByCheck || sendLockedByWindow || countryUnsupported || Boolean(phoneError);
+    // (Not while a Google / Apple check is with the worker either: both
+    // ask the one Turnstile widget for their token.)
+    const sendDisabled = sendingCode || challenging || phoneRaw.length < 4 || resendInSec > 0 || noCapacity || blockedByCheck || sendLockedByWindow || countryUnsupported || Boolean(phoneError) || socialStatus === "pending";
     // More digits than any of the country's masks: shown in full, never cut.
     // Usually a foreign number entered without its "+" — the country switches
     // by itself once the number is complete, otherwise this note says what to
@@ -2886,49 +3061,79 @@ const StepVerify = memo(function StepVerify({
 
     return (
         <DialogContent key={"view-2"}>
-            <FormControl variant="outlined" fullWidth style={ST_MB_16__MT_8}>
-                <InputLabel htmlFor="phone-input" shrink>{t("components.create_account_dialog.phone_number")}</InputLabel>
-                <OutlinedInput
-                    id="phone-input"
-                    type="tel"
-                    value={phoneFormatted}
-                    onChange={onPhoneChange}
-                    onPaste={onPhonePaste}
-                    startAdornment={dialAdornment}
-                    placeholder={phoneMask || ""}
-                    labelWidth={100}
-                    notched
-                    inputProps={{ autoComplete: "tel-national", inputMode: "tel" }}
-                />
-            </FormControl>
-            {/* About the number itself ("This phone number has already been
-                used to create an account.", unsupported country, too long…):
-                right under the field it is about, not under the button. */}
-            <Collapse in={Boolean(fieldNote)}>
-                <Typography style={{ fontSize: 13, marginTop: -8, marginBottom: 12, color: fieldNoteColor, fontStyle: "italic", textAlign: "left" }}>
-                    {fieldNote}
+            {/* Verified with a Google / Apple account: nothing left to do
+                on this step. "Use another method" lets go of it. */}
+            {verifiedSocial && (
+                <div className={classes.statusPanel}>
+                    <CheckCircleOutlineIcon className={classes.statusIconSuccess} />
+                    <Typography style={ST_C_FFF__FS_16__TA_CENTER}>
+                        {t((SOCIAL_TEXT[verifiedBy] || SOCIAL_TEXT.google).verified)}
+                    </Typography>
+                    <Button variant="text" color="primary" onClick={onResetVerification}>
+                        {t("components.create_account_dialog.use_another_method", {TUC: true})}
+                    </Button>
+                </div>
+            )}
+            {/* Hidden, not unmounted, behind that panel: the Turnstile widget
+                is rendered in here and would not survive its host. */}
+            <div style={verifiedSocial ? ST_DISPLAY_NONE : undefined}>
+            {phoneEnabled && (
+                <>
+                    <FormControl variant="outlined" fullWidth style={ST_MB_16__MT_8}>
+                        <InputLabel htmlFor="phone-input" shrink>{t("components.create_account_dialog.phone_number")}</InputLabel>
+                        <OutlinedInput
+                            id="phone-input"
+                            type="tel"
+                            value={phoneFormatted}
+                            onChange={onPhoneChange}
+                            onPaste={onPhonePaste}
+                            startAdornment={dialAdornment}
+                            placeholder={phoneMask || ""}
+                            labelWidth={100}
+                            notched
+                            inputProps={{ autoComplete: "tel-national", inputMode: "tel" }}
+                        />
+                    </FormControl>
+                    {/* About the number itself ("This phone number has already been
+                        used to create an account.", unsupported country, too long…):
+                        right under the field it is about, not under the button. */}
+                    <Collapse in={Boolean(fieldNote)}>
+                        <Typography style={{ fontSize: 13, marginTop: -8, marginBottom: 12, color: fieldNoteColor, fontStyle: "italic", textAlign: "left" }}>
+                            {fieldNote}
+                        </Typography>
+                    </Collapse>
+                </>
+            )}
+            {/* The worker has SMS switched off (its kill switch) and offers
+                nothing else: say so rather than show an empty step. */}
+            {!phoneEnabled && socialProviders.length === 0 && (
+                <Typography style={ST_FS_14__MB_12__C_BDBDBD}>
+                    {t("components.create_account_dialog.sms_verification_is_temporarily_paused")}
                 </Typography>
-            </Collapse>
-            {/* Turnstile mount point — empty unless Cloudflare needs a click. */}
+            )}
+            {/* Turnstile mount point — empty unless Cloudflare needs a click.
+                Shared by the SMS send and the Google / Apple check. */}
             <div ref={turnstileHost} style={turnstileState === "off" ? ST_DISPLAY_NONE : ST_MB_8} />
-            <Button
-                fullWidth
-                variant="contained"
-                color="default"
-                onClick={handleSendClick}
-                disabled={sendDisabled}
-                startIcon={(sendingCode || challenging) ? <CircularProgress size={16} color="inherit" /> : <SendIcon />}
-                style={ST_MB_16}
-            >
-                {challenging ? t("components.create_account_dialog.checking_browser") :
-                    sendingCode ? t("components.create_account_dialog.sending") :
-                        resendInSec > 0 ? t("components.create_account_dialog.resend_in_s", {
-                                resendInSec: resendInSec
-                            }) :
-                            codeSent ? t("components.create_account_dialog.resend_confirmation_code") : t("components.create_account_dialog.send_confirmation_code")}
-            </Button>
+            {phoneEnabled && (
+                <Button
+                    fullWidth
+                    variant="contained"
+                    color="default"
+                    onClick={handleSendClick}
+                    disabled={sendDisabled}
+                    startIcon={(sendingCode || challenging) ? <CircularProgress size={16} color="inherit" /> : <SendIcon />}
+                    style={ST_MB_16}
+                >
+                    {challenging ? t("components.create_account_dialog.checking_browser") :
+                        sendingCode ? t("components.create_account_dialog.sending") :
+                            resendInSec > 0 ? t("components.create_account_dialog.resend_in_s", {
+                                    resendInSec: resendInSec
+                                }) :
+                                codeSent ? t("components.create_account_dialog.resend_confirmation_code") : t("components.create_account_dialog.send_confirmation_code")}
+                </Button>
+            )}
             {capacity && (
-                <Typography style={ST_FS_12__MT_NEG8__MB_8}>
+                <Typography style={phoneEnabled ? ST_FS_12__MT_NEG8__MB_8 : ST_SOCIAL_STATUS}>
                     {noCapacity
                         ? t(
                             "components.create_account_dialog.daily_capacity_reached_new_account_slots_open",
@@ -2941,40 +3146,91 @@ const StepVerify = memo(function StepVerify({
                         })}
                 </Typography>
             )}
-            <Collapse in={Boolean(sendError)}>
-                <Typography style={ST_FS_14__MB_12__C_BDBDBD}>
-                    {sendError}
-                </Typography>
-            </Collapse>
-            <Collapse in={codeSent}>
-                <label className={classes.codeLabel} htmlFor="confirmation-code-input">
-                    {t("components.create_account_dialog.confirmation_code")}
-                </label>
-                <div className={classes.codeRow}>
-                    <CodeBoxes
-                        classes={classes}
-                        id="confirmation-code-input"
-                        label={t("components.create_account_dialog.confirmation_code")}
-                        value={codeChars}
-                        status={codeStatus}
-                        autoFocus={codeSent && codeStatus !== "ok"}
-                        onChange={onCodeChange}
-                    />
-                    <div className={classes.codeStatus}>
-                        {codeStatusIndicator}
-                    </div>
+            {phoneEnabled && (
+                <>
+                    <Collapse in={Boolean(sendError)}>
+                        <Typography style={ST_FS_14__MB_12__C_BDBDBD}>
+                            {sendError}
+                        </Typography>
+                    </Collapse>
+                    <Collapse in={codeSent}>
+                        <label className={classes.codeLabel} htmlFor="confirmation-code-input">
+                            {t("components.create_account_dialog.confirmation_code")}
+                        </label>
+                        <div className={classes.codeRow}>
+                            <CodeBoxes
+                                classes={classes}
+                                id="confirmation-code-input"
+                                label={t("components.create_account_dialog.confirmation_code")}
+                                value={codeChars}
+                                status={codeStatus}
+                                autoFocus={codeSent && codeStatus !== "ok"}
+                                onChange={onCodeChange}
+                            />
+                            <div className={classes.codeStatus}>
+                                {codeStatusIndicator}
+                            </div>
+                        </div>
+                        <Collapse in={codeStatus === "fail"}>
+                            <Typography style={ST_FS_14__MT_12__C_BDBDBD}>
+                                {codeError || t("components.create_account_dialog.that_code_doesnt_match_double_check_the_sms")}
+                            </Typography>
+                        </Collapse>
+                        <Collapse in={codeStatus === "ok"}>
+                            <Typography style={ST_FS_14__MT_12__C_FFFFFF}>
+                                {t("components.create_account_dialog.verified_you_can_continue")}
+                            </Typography>
+                        </Collapse>
+                    </Collapse>
+                </>
+            )}
+            {/* The other way to show you are not a bot: a Google or an Apple
+                account. The dialog's own buttons — a click opens the
+                provider's page in a pop-up (the class's _handleSocialSignIn);
+                offered until the step is verified, whichever way. */}
+            {showSocial && (
+                <div>
+                    {phoneEnabled && (
+                        <div className={classes.orDivider} role="separator">
+                            <span>{t("components.create_account_dialog.or")}</span>
+                        </div>
+                    )}
+                    {socialProviders.map((provider) => {
+                        const Icon = SOCIAL_BUTTON_ICONS[provider];
+                        const busy = socialProvider === provider && (socialStatus === "waiting" || socialStatus === "pending");
+                        return (
+                            <Button
+                                key={provider}
+                                fullWidth
+                                variant="contained"
+                                color="default"
+                                className={classes.socialButton}
+                                onClick={() => onSocialSignIn(provider)}
+                                disabled={socialLocked}
+                                startIcon={busy ? <CircularProgress size={16} color="inherit" /> : Icon ? <Icon /> : null}
+                            >
+                                {t(SOCIAL_TEXT[provider].button, {TUC: true})}
+                            </Button>
+                        );
+                    })}
+                    <Collapse in={socialStatus === "waiting" || socialStatus === "pending"}>
+                        <Typography style={ST_SOCIAL_STATUS}>
+                            {socialStatus === "pending"
+                                ? t("components.create_account_dialog.verifying_your_sign_in")
+                                : t("components.create_account_dialog.waiting_for_the_sign_in_window")}
+                        </Typography>
+                    </Collapse>
+                    <Collapse in={socialStatus === "fail" && Boolean(socialError)}>
+                        <Typography style={ST_SOCIAL_ERROR}>
+                            {socialError}
+                        </Typography>
+                    </Collapse>
+                    <Typography className={classes.socialNote}>
+                        {t("components.create_account_dialog.used_only_to_check_that_you_are_not")}
+                    </Typography>
                 </div>
-                <Collapse in={codeStatus === "fail"}>
-                    <Typography style={ST_FS_14__MT_12__C_BDBDBD}>
-                        {codeError || t("components.create_account_dialog.that_code_doesnt_match_double_check_the_sms")}
-                    </Typography>
-                </Collapse>
-                <Collapse in={codeStatus === "ok"}>
-                    <Typography style={ST_FS_14__MT_12__C_FFFFFF}>
-                        {t("components.create_account_dialog.verified_you_can_continue")}
-                    </Typography>
-                </Collapse>
-            </Collapse>
+            )}
+            </div>
             {/* Country picker — opened by clicking the flag / dial code. */}
             <Dialog
                 className={classes.countryPickerDialog}
@@ -3284,6 +3540,14 @@ class CreateAccountDialog extends React.PureComponent {
         this._advancedOpenTimer = null;
         this._resendTimer = null;
         this._phoneCheckTimer = null;
+        // The Google / Apple check in progress: its pop-up, its `state`, the
+        // listeners waiting for the answer (_handleSocialSignIn).
+        this._socialRun = null;
+        // A /verification-methods read in flight (never two at once).
+        this._methodsRequest = null;
+        // StepVerify's Turnstile widget, lent for /verify-social
+        // (_setTurnstileAcquirer): () => Promise<token | null>.
+        this._acquireTurnstile = null;
         const _country = detectBrowserCountry();
         const _initialDialDigits = dialCodeFor(_country) || "";
         const _initialDialCode = _initialDialDigits ? "+" + _initialDialDigits : "+";
@@ -3365,6 +3629,15 @@ class CreateAccountDialog extends React.PureComponent {
             _phoneCheck: null,             // POST /check-phone snapshot for the typed number
             _phoneChecking: false,         // a /check-phone request is in flight
             _nextSendAllowedAt: null,      // ISO — when this phone may receive its next SMS
+            // Step 1: the Google / Apple bot check (see the configuration block)
+            _methods: null,                // GET /verification-methods: { phone, google, apple } — null until read (then: phone only)
+            _socialNonce: "",              // the nonce the provider has to put in the ID token
+            _socialNonceAt: 0,             // when it was received (ms)
+            _socialNonceTtl: 0,            // how long the worker accepts it (s)
+            _socialStatus: "idle",         // 'idle'|'waiting' (pop-up open)|'pending' (worker checking)|'fail'
+            _socialProvider: null,         // 'google'|'apple' — the one last started
+            _socialError: "",              // shown under the two buttons
+            _verifiedBy: null,             // 'phone'|'google'|'apple' — what earned the voucher in hand
             // Step 1 (recovery branch): seed verification status
             _recoveryStatus: "idle",       // 'idle'|'pending'|'ok'|'fail'
             // Step 2: final confirm/status panel. 'idle' there is a new
@@ -3377,6 +3650,7 @@ class CreateAccountDialog extends React.PureComponent {
     componentDidMount() {
         window.addEventListener("resize", this._computeSize);
         this._fetchCapacity();
+        this._fetchMethods();
         // The shell asks this dialog before the address takes it down (the
         // back arrow, a link — Index.js §8c): see _closeGuard.
         if (typeof this.props.registerCloseGuard === "function") {
@@ -3409,6 +3683,7 @@ class CreateAccountDialog extends React.PureComponent {
         if (this._advancedOpenTimer)  { clearTimeout(this._advancedOpenTimer);  this._advancedOpenTimer = null; }
         if (this._resendTimer)        { clearInterval(this._resendTimer);       this._resendTimer = null; }
         if (this._phoneCheckTimer)    { clearTimeout(this._phoneCheckTimer);    this._phoneCheckTimer = null; }
+        this._endSocialRun(null, true);
     }
 
     // Writes visualViewport height/offset into CSS custom properties consumed
@@ -3432,8 +3707,9 @@ class CreateAccountDialog extends React.PureComponent {
     };
 
     componentWillReceiveProps(new_props) {
-        // Refresh the capacity snapshot whenever the dialog (re)opens.
-        if (new_props.open && !this.state.open) this._fetchCapacity();
+        // Refresh the capacity snapshot — and the verification methods with
+        // their nonce — whenever the dialog (re)opens.
+        if (new_props.open && !this.state.open) { this._fetchCapacity(); this._fetchMethods(); }
         this.setState(new_props, () => {
             this.forceUpdate();
         });
@@ -3800,11 +4076,21 @@ class CreateAccountDialog extends React.PureComponent {
     };
 
     _second_step_done = () => {
-        const { _recoveryMode, _codeStatus, _recoveryStatus, _voucher } = this.state;
+        const { _recoveryMode, _codeStatus, _recoveryStatus, _voucher, _verifiedBy } = this.state;
         if (_recoveryMode) return _recoveryStatus === "ok";
         // The voucher IS the ticket /create-account redeems — "verified" only
-        // counts when we actually hold it.
-        return _codeStatus === "ok" && Boolean(_voucher);
+        // counts when we actually hold it. Earned with a Google / Apple
+        // account, holding it is all there is; earned by SMS, the code shown
+        // has to be the verified one too (the number may have been edited).
+        if (!_voucher) return false;
+        if (_verifiedBy && _verifiedBy !== "phone") return true;
+        return _codeStatus === "ok";
+    };
+
+    /** A voucher in hand that an SMS code earned (not a Google / Apple account). */
+    _holdsPhoneVoucher = () => {
+        const { _voucher, _verifiedBy } = this.state;
+        return Boolean(_voucher) && (!_verifiedBy || _verifiedBy === "phone");
     };
 
     _third_step_done = () => {
@@ -3954,6 +4240,7 @@ class CreateAccountDialog extends React.PureComponent {
             this.forceUpdate(() => {
                 try { this.swipeableViewScrollTop(); } catch (_) {}
             });
+            if (this.state._tab_value === 1) this._refreshMethodsIfStale();
         });
     };
 
@@ -4281,9 +4568,9 @@ class CreateAccountDialog extends React.PureComponent {
                     _phoneCheck: json,
                     _nextSendAllowedAt: json.next_send_allowed_at || null,
                 };
-                // Verified phone + voucher already in hand (back-and-forth
+                // Verified phone + its voucher already in hand (back-and-forth
                 // navigation): mark the step green without any SMS.
-                if (json.phone_status === "verified" && this.state._voucher) {
+                if (json.phone_status === "verified" && this._holdsPhoneVoucher()) {
                     updates._codeStatus = "ok";
                     updates._codeSent = true;
                 }
@@ -4328,7 +4615,7 @@ class CreateAccountDialog extends React.PureComponent {
             const json = await res.json().catch(() => ({}));
 
             if (res.ok && json.success && json.already_confirmed) {
-                if (this.state._voucher) {
+                if (this._holdsPhoneVoucher()) {
                     // We hold the live voucher — nothing to redo.
                     this.setState({
                         _sendingCode: false, _codeSent: true, _codeStatus: "ok", _sendError: "",
@@ -4458,15 +4745,20 @@ class CreateAccountDialog extends React.PureComponent {
                     _codeStatus:       "ok",
                     _voucher:          json.voucher,
                     _voucherExpiresAt: json.voucher_expires_at || null,
+                    _verifiedBy:       "phone",
                     _codeError:        "",
+                    _socialStatus:     "idle",
+                    _socialError:      "",
                 }, () => this.forceUpdate());
+                // A Google / Apple pop-up still open has nothing left to answer.
+                this._endSocialRun(null, true);
                 return;
             }
 
             // 409: phone already verified. Holding the voucher makes that a
             // pass (back-and-forth navigation); without it, this session is
             // stuck until the original voucher expires.
-            if (res.status === 409 && this.state._voucher) {
+            if (res.status === 409 && this._holdsPhoneVoucher()) {
                 this.setState({ _codeStatus: "ok", _codeError: "" }, () => this.forceUpdate());
                 return;
             }
@@ -4496,6 +4788,353 @@ class CreateAccountDialog extends React.PureComponent {
         } catch (err) {
             this.setState({ _codeStatus: "fail", _codeError: t("components.create_account_dialog.network_error_could_not_reach_the_account") }, () => this.forceUpdate());
         }
+    };
+
+    // ── Bot check with a Google / Apple account ─────────────────────────────
+    //
+    // See the configuration block at the top of the file for the whole
+    // picture. In short: _fetchMethods learns what the worker accepts;
+    // _handleSocialSignIn opens the provider's page in a pop-up and waits for
+    // the ID token it sends back; _verifySocial trades that token with the
+    // worker for the voucher.
+
+    /**
+     * GET /verification-methods — which proofs the worker accepts right now
+     * (SMS, Google, Apple), the client ids to send people to Google / Apple
+     * with, and the nonce their ID token must carry. Like /capacity, a failed
+     * read is not an error to show: the phone form stays, alone, which is
+     * what this step was before. Resolves true when the snapshot is in state.
+     */
+    _fetchMethods = () => {
+        if (this._methodsRequest) return this._methodsRequest;
+        // Never rejects: resolves false on any failure.
+        const request = (async () => {
+            try {
+                const res = await fetch(`${ACCOUNT_SERVICE_API}/verification-methods`, { cache: "no-store" });
+                const json = await res.json();
+                if (this._unmounted || !res.ok || !json || !json.success || !json.methods) return false;
+                await new Promise((resolve) => this.setState({
+                    _methods:        json.methods,
+                    _socialNonce:    typeof json.nonce === "string" ? json.nonce : "",
+                    _socialNonceAt:  Date.now(),
+                    _socialNonceTtl: Number(json.nonce_expires_in) || 0,
+                }, () => { this.forceUpdate(); resolve(); }));
+                return true;
+            } catch (_) {
+                return false;
+            }
+        })();
+        this._methodsRequest = request;
+        request.then(() => { if (this._methodsRequest === request) this._methodsRequest = null; });
+        return request;
+    };
+
+    /** Can the nonce in hand still be used for a sign-in started now? */
+    _socialNonceFresh = () => {
+        const { _socialNonce, _socialNonceAt, _socialNonceTtl } = this.state;
+        if (!_socialNonce || !_socialNonceTtl) return false;
+        return (Date.now() - _socialNonceAt) / 1000 < _socialNonceTtl - SOCIAL_NONCE_MARGIN_S;
+    };
+
+    /**
+     * On reaching the VERIFY step: read the methods if they never arrived,
+     * or again once the nonce is past half its life — so that a click on a
+     * Google / Apple button almost always finds a usable nonce and can open
+     * the provider's page at once (see _handleSocialSignIn for the rest).
+     */
+    _refreshMethodsIfStale = () => {
+        const { _methods, _socialNonceAt, _socialNonceTtl, _recoveryMode } = this.state;
+        if (_recoveryMode) return;
+        const halfLifeMs = (_socialNonceTtl || 0) * 500;
+        if (!_methods || (halfLifeMs > 0 && Date.now() - _socialNonceAt > halfLifeMs)) this._fetchMethods();
+    };
+
+    /** StepVerify hands over (or takes back) its Turnstile token getter. */
+    _setTurnstileAcquirer = (fn) => {
+        this._acquireTurnstile = typeof fn === "function" ? fn : null;
+    };
+
+    _socialFail = (provider, message) => {
+        this.setState({
+            _socialStatus: "fail", _socialProvider: provider, _socialError: message || "",
+        }, () => this.forceUpdate());
+    };
+
+    /**
+     * CONTINUE WITH GOOGLE / APPLE. Everything up to window.open() runs
+     * inside the click, synchronously — a pop-up opened any later is blocked.
+     *
+     * The pop-up goes to the provider's authorization page with the client
+     * id and the nonce the worker gave, and a random `state`. When the nonce
+     * in hand is too old (the step stayed open for most of an hour), the
+     * pop-up is opened blank — still inside the click — and sent on its way
+     * once a new nonce has arrived.
+     */
+    _handleSocialSignIn = (provider) => {
+        const { _methods, _socialStatus, _creating_account, _recoveryMode } = this.state;
+        if (_socialStatus === "pending" || _creating_account || _recoveryMode) return;
+        const cfg = _methods && _methods[provider];
+        if (!cfg || !cfg.enabled || !cfg.client_id || !SOCIAL_AUTH_ENDPOINTS[provider]) {
+            this._socialFail(provider, t("components.create_account_dialog.this_sign_in_method_is_not_available"));
+            return;
+        }
+        // A previous attempt stops being listened to; its pop-up (same
+        // window name) is taken over by this one rather than closed.
+        this._endSocialRun(null, false);
+
+        const state = "pixa-" + randomToken();
+        const fresh = this._socialNonceFresh();
+        let popup = null;
+        try {
+            popup = window.open(
+                fresh ? socialAuthUrl(provider, cfg.client_id, this.state._socialNonce, state) : "about:blank",
+                SOCIAL_POPUP_NAME,
+                socialPopupFeatures()
+            );
+        } catch (_) {
+            popup = null;
+        }
+        if (!popup) {
+            this._socialFail(provider, t("components.create_account_dialog.your_browser_blocked_the_sign_in_window"));
+            return;
+        }
+        try { popup.focus(); } catch (_) { /* not allowed everywhere */ }
+
+        const run = { provider, state, popup, startedAt: Date.now(), closedAt: 0, released: false, ended: false, cleanup: null };
+        this._socialRun = run;
+        this.setState({ _socialStatus: "waiting", _socialProvider: provider, _socialError: "" }, () => this.forceUpdate());
+        this._listenForSocialAnswer(run);
+
+        if (!fresh) {
+            this._fetchMethods().then(() => {
+                if (run.ended || this._unmounted) return;
+                const now = this.state._methods && this.state._methods[provider];
+                if (!now || !now.enabled || !now.client_id || !this._socialNonceFresh()) {
+                    this._endSocialRun(run, true);
+                    this._socialFail(provider, t("components.create_account_dialog.this_sign_in_method_is_not_available"));
+                    return;
+                }
+                try {
+                    popup.location.replace(socialAuthUrl(provider, now.client_id, this.state._socialNonce, state));
+                } catch (_) {
+                    this._endSocialRun(run, true);
+                    this._socialFail(provider, t("components.create_account_dialog.the_sign_in_could_not_be_verified"));
+                }
+            });
+        }
+    };
+
+    /**
+     * Wait for what the provider sent the pop-up back with. Three ways in,
+     * the first to carry this attempt's `state` wins:
+     *
+     *  1. a message from the callback page to its opener (the usual one);
+     *  2. the same message on a BroadcastChannel — it still arrives where
+     *     the browser has cut the link between the pop-up and this window
+     *     (a provider page served with a strict opener policy);
+     *  3. the pop-up's own address, read from here once it is back on this
+     *     site — for a browser still running an older service worker, which
+     *     answers the callback address with the app instead of the page.
+     *
+     * Messages are only taken from this site's own origin.
+     */
+    _listenForSocialAnswer = (run) => {
+        const origin = window.location.origin;
+        const take = (payload) => {
+            if (run.ended || typeof payload !== "string") return;
+            let params = null;
+            try { params = new URLSearchParams(payload.replace(/^[#?]/, "")); } catch (_) { return; }
+            if (params.get("state") !== run.state) return; // some other attempt's answer
+            this._endSocialRun(run, true);
+            this._handleSocialAnswer(run.provider, params);
+        };
+        const onMessage = (e) => {
+            if (!e || e.origin !== origin) return;
+            const data = e.data;
+            if (data && data.type === SOCIAL_MESSAGE_TYPE) take(data.payload);
+        };
+        window.addEventListener("message", onMessage);
+
+        let channel = null;
+        try {
+            channel = new BroadcastChannel(SOCIAL_MESSAGE_TYPE);
+            channel.onmessage = (e) => {
+                const data = e && e.data;
+                if (data && data.type === SOCIAL_MESSAGE_TYPE) take(data.payload);
+            };
+        } catch (_) {
+            channel = null; // no BroadcastChannel here: the two other ways remain
+        }
+
+        const timer = setInterval(() => {
+            if (run.ended) return;
+            try {
+                const loc = run.popup.location;
+                if (loc.origin === origin) {
+                    const answer = String(loc.hash || "").length > 1 ? String(loc.hash) : String(loc.search || "");
+                    if (answer.indexOf(run.state) !== -1) { take(answer); return; }
+                }
+            } catch (_) { /* on the provider's pages: not ours to read */ }
+
+            let closed = true;
+            try { closed = Boolean(run.popup.closed); } catch (_) { closed = true; }
+            if (closed && !run.closedAt) run.closedAt = Date.now();
+            // Closed with no answer: the person gave up — the buttons come
+            // back after a moment. The listening goes on until the timeout:
+            // where the link to the pop-up was cut (way 2 above), it reads
+            // as closed from here while the person is still signing in.
+            if (run.closedAt && !run.released && Date.now() - run.closedAt > SOCIAL_CLOSED_GRACE_MS) {
+                run.released = true;
+                if (this._socialRun === run && this.state._socialStatus === "waiting") {
+                    this.setState({ _socialStatus: "idle" }, () => this.forceUpdate());
+                }
+            }
+            if (Date.now() - run.startedAt > SOCIAL_POPUP_TIMEOUT_MS) {
+                const current = this._socialRun === run;
+                this._endSocialRun(run, true);
+                if (current && this.state._socialStatus === "waiting") {
+                    this.setState({ _socialStatus: "idle" }, () => this.forceUpdate());
+                }
+            }
+        }, SOCIAL_POLL_MS);
+
+        run.cleanup = () => {
+            window.removeEventListener("message", onMessage);
+            if (channel) { try { channel.close(); } catch (_) { /* already closed */ } }
+            clearInterval(timer);
+        };
+    };
+
+    /** Stop waiting for an attempt's answer (`run`, or the current one). */
+    _endSocialRun = (run, closePopup) => {
+        const r = run || this._socialRun;
+        if (!r) return;
+        if (!r.ended) {
+            r.ended = true;
+            if (r.cleanup) r.cleanup();
+            if (closePopup) { try { r.popup.close(); } catch (_) { /* gone already */ } }
+        }
+        if (this._socialRun === r) this._socialRun = null;
+    };
+
+    /** The provider's answer, as the query string it wrote: an ID token, or an error. */
+    _handleSocialAnswer = (provider, params) => {
+        if (this._unmounted) return;
+        // Verified some other way in the meantime (the SMS code): nothing to add.
+        if (this.state._voucher && this.state._verifiedBy) return;
+        const error = params.get("error");
+        if (error) {
+            // "No" is an answer, not a failure (Apple: user_cancelled_authorize,
+            // Google: access_denied): just give the buttons back.
+            if (error === "user_cancelled_authorize" || error === "access_denied") {
+                this.setState({ _socialStatus: "idle", _socialError: "" }, () => this.forceUpdate());
+            } else {
+                console.warn("[CreateAccountDialog] " + provider + " sign-in refused:", error);
+                this._socialFail(provider, t("components.create_account_dialog.the_sign_in_could_not_be_verified"));
+            }
+            return;
+        }
+        const idToken = params.get("id_token");
+        if (!idToken) {
+            this._socialFail(provider, t("components.create_account_dialog.the_sign_in_could_not_be_verified"));
+            return;
+        }
+        // (Apple also sends a `code`: left unused — it is only good with a
+        // client secret, which this bot check neither has nor needs.)
+        this._verifySocial(provider, idToken);
+    };
+
+    /**
+     * POST /verify-social — the worker verifies the ID token (signature,
+     * issuer, audience, age, nonce) and, when this Google / Apple account has
+     * not created an account yet, issues the voucher /create-account redeems.
+     * The token goes nowhere else and is not kept.
+     */
+    _verifySocial = async (provider, idToken) => {
+        this.setState({ _socialStatus: "pending", _socialProvider: provider, _socialError: "" }, () => this.forceUpdate());
+        let turnstileToken = null;
+        try {
+            if (typeof this._acquireTurnstile === "function") turnstileToken = await this._acquireTurnstile();
+        } catch (_) {
+            turnstileToken = null; // the worker says whether that is acceptable
+        }
+        if (this._unmounted) return;
+
+        const payload = { provider, id_token: idToken };
+        if (typeof turnstileToken === "string" && turnstileToken) payload.turnstile_token = turnstileToken;
+
+        try {
+            const res = await fetch(`${ACCOUNT_SERVICE_API}/verify-social`, {
+                method:  "POST",
+                headers: { "Content-Type": "application/json" },
+                body:    JSON.stringify(payload),
+            });
+            const json = await res.json().catch(() => ({}));
+            if (this._unmounted) return;
+
+            if (res.ok && json.success && json.voucher) {
+                this.setState({
+                    _socialStatus:     "idle",
+                    _socialError:      "",
+                    _voucher:          json.voucher,
+                    _voucherExpiresAt: json.voucher_expires_at || null,
+                    _verifiedBy:       provider,
+                }, () => this.forceUpdate());
+                return;
+            }
+
+            const text = SOCIAL_TEXT[provider] || SOCIAL_TEXT.google;
+            let msg = t("components.create_account_dialog.the_sign_in_could_not_be_verified");
+            let rereadMethods = false;
+            if (json.code === "IDENTITY_CONSUMED") {
+                // One account per Google / Apple account: this one has its own.
+                msg = t(text.used);
+            } else if (json.code === "CREATION_IN_PROGRESS") {
+                msg = t("components.create_account_dialog.an_account_creation_with_this_verification_is");
+            } else if (json.code === "TOKEN_EXPIRED" || json.code === "NONCE_EXPIRED") {
+                msg = t("components.create_account_dialog.the_sign_in_took_too_long_please_try");
+                rereadMethods = true; // a new nonce for the next try
+            } else if (json.code === "PROVIDER_NOT_ENABLED" || json.code === "PROVIDER_UNAVAILABLE") {
+                msg = t("components.create_account_dialog.this_sign_in_method_is_not_available");
+                rereadMethods = json.code === "PROVIDER_NOT_ENABLED"; // switched off since: the button goes
+            } else if (json.code === "IP_LIMIT") {
+                msg = t("components.create_account_dialog.too_many_verification_requests_from_your");
+            } else if (json.code === "VELOCITY_LIMIT" || json.code === "RATE_LIMITED") {
+                const when = json.next_allowed_at
+                    ? new Date(json.next_allowed_at).toLocaleString(getLocaleCode())
+                    : null;
+                msg = (typeof json.retry_after === "number" && json.retry_after <= 300)
+                    ? t("components.create_account_dialog.too_many_verification_requests_right_now")
+                    : when
+                        ? t("components.create_account_dialog.too_many_verification_requests_right_now_2", { date: when })
+                        : t("components.create_account_dialog.too_many_verification_requests_right_now_3");
+            } else if (json.code === "TURNSTILE_REQUIRED" || json.code === "TURNSTILE_FAILED") {
+                msg = TURNSTILE_SITE_KEY
+                    ? t("components.create_account_dialog.the_browser_check_did_not_pass_please_try")
+                    : t("components.create_account_dialog.this_version_of_the_app_cannot_pass_the");
+            } else if (json.code === "TURNSTILE_UNAVAILABLE") {
+                msg = t("components.create_account_dialog.the_browser_check_service_is_momentarily");
+            }
+            this._socialFail(provider, msg);
+            if (rereadMethods) this._fetchMethods();
+        } catch (err) {
+            if (this._unmounted) return;
+            this._socialFail(provider, t("components.create_account_dialog.network_error_could_not_reach_the_account"));
+        }
+    };
+
+    /**
+     * "Use another method", under "Verified with your Google / Apple
+     * account": lets go of that verification and shows the choices again.
+     * Nothing is lost on the worker's side — the account is only used up
+     * when a Pixa account is created with it; its unused voucher expires.
+     */
+    _handleResetVerification = () => {
+        if (this.state._creating_account || this.state._confirmStatus === "working") return;
+        this.setState({
+            _voucher: null, _voucherExpiresAt: null, _verifiedBy: null,
+            _socialStatus: "idle", _socialError: "",
+        }, () => { this.forceUpdate(); this._refreshMethodsIfStale(); });
     };
 
     // ── Recovery: derive keys from entered seed, compare to chain ───────────
@@ -4751,7 +5390,11 @@ class CreateAccountDialog extends React.PureComponent {
     // first. Without a downloaded copy whose save the person confirmed, no
     // request goes out.
     _createAccountOnChain = async () => {
-        const { _username, _publicKeys, _voucher } = this.state;
+        const { _username, _publicKeys, _voucher, _verifiedBy } = this.state;
+        // How the voucher was earned decides how its fate is worded: "your
+        // phone verification…" for an SMS code, "your verification…" for a
+        // Google / Apple account. Read now — a dead voucher clears it below.
+        const byPhone = !_verifiedBy || _verifiedBy === "phone";
 
         if (this._creatingAccount) return;
         if (!this._backup_done()) {
@@ -4767,7 +5410,9 @@ class CreateAccountDialog extends React.PureComponent {
         }
 
         if (!_voucher) {
-            const errorMsg = t("components.create_account_dialog.phone_verification_voucher_missing_go_back");
+            const errorMsg = byPhone
+                ? t("components.create_account_dialog.phone_verification_voucher_missing_go_back")
+                : t("components.create_account_dialog.your_verification_expired_go_back_and_verify");
             this.setState({ _confirmStatus: "error", _errorMessage: errorMsg }, () => this.forceUpdate());
             if (actions?.trigger_snackbar) actions.trigger_snackbar(errorMsg, "error");
             return;
@@ -4830,23 +5475,34 @@ class CreateAccountDialog extends React.PureComponent {
                     error: result.error || t("components.create_account_dialog.unknown_error")
                 });
                 if (status === 410 || (status === 403 && result.field === "voucher")) {
-                    errorMsg = t("components.create_account_dialog.your_phone_verification_expired_go_back_and");
+                    errorMsg = byPhone
+                        ? t("components.create_account_dialog.your_phone_verification_expired_go_back_and")
+                        : t("components.create_account_dialog.your_verification_expired_go_back_and_verify");
                     this.setState({
-                        _voucher: null, _voucherExpiresAt: null,
+                        _voucher: null, _voucherExpiresAt: null, _verifiedBy: null,
                         _codeStatus: "idle", _codeSent: false, _confirmationCode: "",
+                        _socialStatus: "idle", _socialError: "",
                     }, () => this.forceUpdate());
                 } else if (status === 409 && result.field === "voucher") {
                     errorMsg = result.used_at
-                        ? t("components.create_account_dialog.this_phone_verification_was_already_used_to")
+                        ? t(byPhone
+                            ? "components.create_account_dialog.this_phone_verification_was_already_used_to"
+                            : "components.create_account_dialog.this_verification_was_already_used_to")
                         : t("components.create_account_dialog.an_account_creation_with_this_verification_is");
                 } else if (status === 409) {
-                    errorMsg = t("components.create_account_dialog.was_just_taken_on_chain_go_back_and_pick", { username: _username.toLowerCase() });
+                    errorMsg = t(byPhone
+                        ? "components.create_account_dialog.was_just_taken_on_chain_go_back_and_pick"
+                        : "components.create_account_dialog.was_just_taken_on_chain_go_back_and_pick_2", { username: _username.toLowerCase() });
                 } else if (status === 429) {
                     const when = result.next_refill_at ? new Date(result.next_refill_at).toLocaleString(getLocaleCode()) : t("components.create_account_dialog.the_next_utc_midnight");
-                    errorMsg = t("components.create_account_dialog.account_creation_capacity_is_exhausted_for", { date: when });
+                    errorMsg = t(byPhone
+                        ? "components.create_account_dialog.account_creation_capacity_is_exhausted_for"
+                        : "components.create_account_dialog.account_creation_capacity_is_exhausted_for_2", { date: when });
                     this._fetchCapacity();
                 } else if (status === 402 || status === 500 || status === 503) {
-                    errorMsg = t("components.create_account_dialog.error_your_phone_verification_is_still_valid", { error: result.error || t("components.create_account_dialog.the_network_broadcast_failed") });
+                    errorMsg = t(byPhone
+                        ? "components.create_account_dialog.error_your_phone_verification_is_still_valid"
+                        : "components.create_account_dialog.error_your_verification_is_still_valid", { error: result.error || t("components.create_account_dialog.the_network_broadcast_failed") });
                 }
                 this.setState({ _creating_account: false, _confirmStatus: "error", _errorMessage: errorMsg }, () => this.forceUpdate());
                 if (actions?.trigger_snackbar) actions.trigger_snackbar(errorMsg, "error");
@@ -4917,6 +5573,7 @@ class CreateAccountDialog extends React.PureComponent {
         }
 
         this.setState(updates, () => {
+            if (target === 1) this._refreshMethodsIfStale();
             this.forceUpdate(() => {
                 try { this.swipeableViewScrollTop(); } catch (_) {}
                 // Transitioning into the CONFIRM step: a recovery signs in at
@@ -5029,6 +5686,7 @@ class CreateAccountDialog extends React.PureComponent {
     _handleDialogClose = (event, reason) => {
         if (!this._mayClose()) return;
         if (this._advancedOpenTimer) { clearTimeout(this._advancedOpenTimer); this._advancedOpenTimer = null; }
+        this._endSocialRun(null, true); // a Google / Apple pop-up left open goes with the dialog
         if (this.props.onClose) this.props.onClose(event, reason);
     };
 
@@ -5257,6 +5915,11 @@ class CreateAccountDialog extends React.PureComponent {
             _phoneChecking,
             _nextSendAllowedAt,
             _voucher,
+            _methods,
+            _verifiedBy,
+            _socialStatus,
+            _socialProvider,
+            _socialError,
             _recoveryStatus,
             _confirmStatus,
             _errorMessage,
@@ -5403,6 +6066,15 @@ class CreateAccountDialog extends React.PureComponent {
                                             phoneChecking={_phoneChecking}
                                             nextSendAllowedAt={_nextSendAllowedAt}
                                             onCountrySelect={this._handleCountrySelect}
+                                            methods={_methods}
+                                            hasVoucher={Boolean(_voucher)}
+                                            verifiedBy={_verifiedBy}
+                                            socialStatus={_socialStatus}
+                                            socialProvider={_socialProvider}
+                                            socialError={_socialError}
+                                            onSocialSignIn={this._handleSocialSignIn}
+                                            onResetVerification={this._handleResetVerification}
+                                            onTurnstileReady={this._setTurnstileAcquirer}
                                         />
                                         <StepConfirm
                                             classes={classes}
@@ -5553,7 +6225,9 @@ class CreateAccountDialog extends React.PureComponent {
                         </Typography>
                         {_voucher ? (
                             <Typography component="p" variant="body1" style={ST_MT_8}>
-                                {t("components.create_account_dialog.your_phone_number_is_verified_for_this_sign")}
+                                {_verifiedBy && _verifiedBy !== "phone"
+                                    ? t("components.create_account_dialog.you_are_verified_for_this_sign_up_only")
+                                    : t("components.create_account_dialog.your_phone_number_is_verified_for_this_sign")}
                             </Typography>
                         ) : _codeSent ? (
                             <Typography component="p" variant="body1" style={ST_MT_8}>
