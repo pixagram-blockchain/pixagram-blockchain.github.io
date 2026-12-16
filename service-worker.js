@@ -15,6 +15,10 @@ var F_VID = function (n) { return "/src/videos/" + n + ".mp4"; };
 
 var ENTRY_BUNDLE = "/client/chunk_norris.min.js";
 
+// The page the Google / Apple pop-up of the sign-up returns to (see the fetch
+// handler). Same value as SOCIAL_CALLBACK_PATH in CreateAccountDialog.js.
+var SIGNIN_CALLBACK_PATH = "/signin-callback.html";
+
 var INSTALL_FILES_USEFUL = [
     "/src/images/favicon.ico",
     "/src/images/manifest/icons/icon-192.png",
@@ -193,6 +197,14 @@ self.addEventListener("fetch", function (event) {
     if (parsed.origin !== self.location.origin) return;
 
     var path = parsed.pathname;
+
+    // ── Sign-in pop-up return page: its own small file, never the app ──
+    // Google / Apple send the sign-up's bot-check pop-up back to this address
+    // (CreateAccountDialog.js, SOCIAL_CALLBACK_PATH). It is a navigation, so
+    // the SPA fallback below would answer it with index.html — the whole app
+    // booting inside the pop-up instead of the page that hands the answer to
+    // the dialog and closes. Left to the network, untouched and uncached.
+    if (path === SIGNIN_CALLBACK_PATH) return;
 
     // ── Range requests (video seeking etc.) – always network ──
     if (request.headers.get("range")) {
