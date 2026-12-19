@@ -10,6 +10,11 @@
 //   node scripts/cf-assets.mjs                     after `npm run build`
 //   node scripts/cf-assets.mjs --keep-sw-version   leave service-worker.js as it is
 //
+// All or nothing: the two folders are assembled under temporary names and
+// only moved into place when everything is there. If anything is missing the
+// script stops with an error and leaves NO dist/ behind, so a deploy that
+// follows cannot publish half a site.
+//
 // GitHub Pages published the whole repository, sources included. Here the
 // list is explicit: only what a browser asks for at run time is copied, so
 // nothing else can be published by accident.
@@ -29,7 +34,7 @@
 //                       changes exactly when something a visitor loads has
 //                       changed, and not on a deploy that changed nothing.
 
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -37,6 +42,9 @@ import { fileURLToPath } from "node:url";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = join(ROOT, "dist");
 const DIST_BIG = join(ROOT, "dist-big");
+// Where the two folders are put together before they take those names.
+const WORK = join(ROOT, "dist.tmp");
+const WORK_BIG = join(ROOT, "dist-big.tmp");
 const MAX_ASSET_BYTES = 25 * 1024 * 1024;
 const KEEP_SW_VERSION = process.argv.includes("--keep-sw-version");
 
@@ -73,7 +81,19 @@ const HASHED_NAME = /^client\/[0-9a-f]{16,64}(?:\.[a-z0-9]{1,8}){1,2}$/;
 const NOT_VERSIONED = new Set(["robots.txt", "_headers", "service-worker.js", "signin-callback.html"]);
 
 const posix = (p) => p.split(sep).join("/");
-const fail = (message) => { console.error(message); process.exit(1); };
+
+const removeAll = (...dirs) => { for (const dir of dirs) rmSync(dir, { recursive: true, force: true }); };
+
+let finished = false;
+// Whatever stops the script (a failed check, an exception, Ctrl+C), nothing
+// half-made stays on disk.
+process.on("exit", () => { if (!finished) removeAll(WORK, WORK_BIG, DIST, DIST_BIG); });
+process.on("SIGINT", () => process.exit(130));
+
+const fail = (message) => {
+    console.error(`\ncf-assets: ${message}\n\nNothing was assembled: dist/ and dist-big/ do not exist. Do not deploy.`);
+    process.exit(1);
+};
 
 function* walk(dir) {
     for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
@@ -83,10 +103,21 @@ function* walk(dir) {
     }
 }
 
-rmSync(DIST, { recursive: true, force: true });
-rmSync(DIST_BIG, { recursive: true, force: true });
-mkdirSync(DIST, { recursive: true });
-mkdirSync(DIST_BIG, { recursive: true }); // always there, even when empty
+// An older dist/ goes first, so a failure below can never leave a stale one
+// that looks deployable.
+removeAll(WORK, WORK_BIG, DIST, DIST_BIG);
+
+// Checked before anything is copied.
+{
+    const absent = PUBLISHED.map((entry) => (Array.isArray(entry) ? entry[0] : entry)).filter((from) => !existsSync(join(ROOT, from)));
+    if (absent.length) fail(`missing from ${ROOT}: ${absent.join(", ")}`);
+    if (!existsSync(join(ROOT, "client", "chunk_norris.min.js"))) {
+        fail("client/chunk_norris.min.js is missing, so there is no built app to publish. Run the webpack build first (npm run build).");
+    }
+}
+
+mkdirSync(WORK, { recursive: true });
+mkdirSync(WORK_BIG, { recursive: true }); // always there, even when empty
 
 let files = 0;
 let bytes = 0;
@@ -103,7 +134,7 @@ function publish(file, as) {
 
     const oversized = content.length > MAX_ASSET_BYTES;
     if (oversized && !HASHED_NAME.test(rel)) unservable.push(rel);
-    const target = join(oversized ? DIST_BIG : DIST, rel);
+    const target = join(oversized ? WORK_BIG : WORK, rel);
     mkdirSync(dirname(target), { recursive: true });
     copyFileSync(file, target);
     if (oversized) big.push({ rel, size: content.length });
@@ -118,20 +149,20 @@ for (const entry of PUBLISHED) {
     else publish(source, as);
 }
 
-if (missing.length) fail(`missing from the repository: ${missing.join(", ")}`);
+if (missing.length) fail(`missing from ${ROOT}: ${missing.join(", ")}`);
 if (unservable.length) fail(`over 25 MiB without a content-hashed name under client/, cannot be published: ${unservable.join(", ")}`);
-if (!existsSync(join(DIST, "client", "chunk_norris.min.js"))) {
-    fail("client/chunk_norris.min.js is missing: run the webpack build first (npm run build).");
+if (!existsSync(join(WORK, "client", "chunk_norris.min.js")) || !existsSync(join(WORK, "index.html"))) {
+    fail("the assembled folder has no index.html or no client/chunk_norris.min.js.");
 }
 
 // Header rules for the static files (see the file itself).
 const headers = join(ROOT, "worker", "public", "_headers");
-if (existsSync(headers)) copyFileSync(headers, join(DIST, "_headers"));
+if (existsSync(headers)) copyFileSync(headers, join(WORK, "_headers"));
 
 // ── The service worker's version ─────────────────────────────────────────
 let version = "(kept)";
 if (!KEEP_SW_VERSION) {
-    const swPath = join(DIST, "service-worker.js");
+    const swPath = join(WORK, "service-worker.js");
     const sw = readFileSync(swPath, "utf8");
     const line = /^var V = "[^"\n]*";$/gm;
     const found = sw.match(line) || [];
@@ -146,10 +177,16 @@ if (!KEEP_SW_VERSION) {
     writeFileSync(swPath, sw.replace(line, `var V = "${version}";`));
 }
 
+// Complete: the two folders take their names.
+renameSync(WORK, DIST);
+renameSync(WORK_BIG, DIST_BIG);
+finished = true;
+
 const mb = (n) => (n / 1024 / 1024).toFixed(1) + " MiB";
 console.log(`dist/: ${files} files, ${mb(bytes)}`);
 for (const b of big) console.log(`dist-big/: ${b.rel} (${mb(b.size)}, over the 25 MiB asset limit: served from R2)`);
 console.log(`service worker version: ${version}`);
+console.log("dist/ is complete.");
 
 const rootIndex = join(ROOT, "index.html");
 if (existsSync(rootIndex) && !readFileSync(rootIndex).equals(readFileSync(join(ROOT, "template.html")))) {

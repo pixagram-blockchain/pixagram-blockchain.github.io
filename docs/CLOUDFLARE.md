@@ -74,7 +74,7 @@ Rules it follows:
 
 ```sh
 npm run build                       # or keep the client/ that is already there
-node scripts/cf-assets.mjs          # assembles dist/ and dist-big/
+node scripts/cf-assets.mjs          # must end with "dist/ is complete."
 cd worker
 npm install
 npm test
@@ -82,6 +82,11 @@ npx wrangler login
 node ../scripts/cf-big-assets.mjs   # uploads dist-big/ to R2
 npx wrangler deploy
 ```
+
+`cf-assets.mjs` is all or nothing. If something is missing it stops with an
+error and leaves no `dist/` behind, and `wrangler deploy` then refuses to run.
+Never deploy after an error from it: a `dist/` without `client/` publishes a
+site whose app cannot start.
 
 `wrangler deploy` creates the D1 database (`pixagram-seo`) on the first run and
 writes its id into `wrangler.jsonc`: commit that change, so the GitHub
@@ -126,18 +131,19 @@ access to the Cloudflare token. A push that only changes `*.md`, `docs/` or
 
 **Before the first run:**
 
-1. **Commit a `package-lock.json` that matches `package.json`.** The one in
-   the repository (commit `b43ba47`) does not, so `npm ci` stops at once. The
-   one delivered with these files does. It was made with `npm install` on
-   19 Dec 2026 and changes only what `package.json` asks for: seven versions
-   (`@pixagram/dpixa` 1.5.4 → 1.6.0, `@pixagram/upscaler` 0.4.1 → 0.5.0,
-   `smart-downscaler` 0.7.0 → 1.0.1, `probe-image-size`, `sanitize-html`,
-   `svgo`, `baseline-browser-mapping`), two additions (`@pixagram/eve`,
-   `@pixagram/vtracer`) and twenty entries nothing needs any more. A clean
-   build from it, in a folder with the same path as yours, gave all 349 files
-   of `client/` byte-identical to the committed build. If `package.json` has
-   changed since that commit, run `npm install` yourself and commit the
-   result instead.
+1. **Commit the delivered `package.json` and `package-lock.json` together.**
+   `npm ci` installs exactly what the lockfile lists, so the lockfile decides
+   what the build is made with. The delivered one holds the versions your
+   committed `client/` was built with: a clean build from it, in a folder with
+   the same path as yours, gave all 349 files byte-identical to the committed
+   build. Do not replace it with a freshly generated one without building and
+   checking the app: a fresh `npm install` on 19 Dec 2026 changed 249 packages
+   and broke the build.
+   **webpack is held at `~5.106.2` in `package.json`.** `html-webpack-plugin`
+   4.5.2 requires `webpack/lib/LoaderTargetPlugin`, a file webpack removed in
+   5.112.0; with a newer webpack the config fails to load
+   (`Cannot find module 'webpack/lib/LoaderTargetPlugin'`). To lift the pin,
+   upgrade `html-webpack-plugin` to version 5 first.
 2. Add two repository secrets: `CLOUDFLARE_ACCOUNT_ID` and
    `CLOUDFLARE_API_TOKEN` (a token that can edit Workers scripts and routes,
    D1 and R2).
@@ -179,19 +185,40 @@ The root `.gitignore` gains `/dist` and `/dist-big`.
 
 ## Cut-over
 
+Do the steps in this order. Steps 4 and 5 are the only ones that change what
+visitors get.
+
 1. Add `pixagram.com` to Cloudflare. **Check that every DNS record was
-   imported**: `api`, the mail records (MX, SPF, DKIM), anything else. Leave
-   `api` on "DNS only" so the API path does not change.
-2. Change the nameservers at the registrar to the two Cloudflare gives you and
+   imported**: `api`, the mail records (MX, SPF, DMARC, the three
+   `protonmail*._domainkey` CNAMEs), anything else. Leave `api` and the GitHub
+   records on "DNS only".
+2. **Remove DNSSEC at the registrar before changing nameservers.** The domain
+   was signed by GoDaddy's nameservers, and the registry holds two DS records
+   for it (key tags 22148 and 57874). Cloudflare's nameservers do not have
+   those keys. If the DS records are still at the registry when the
+   nameservers change, every resolver that validates DNSSEC (Google,
+   Cloudflare, Quad9, most providers) answers SERVFAIL for the whole domain:
+   site, `api` and mail. Delete both DS records in the domain's DNSSEC
+   settings at GoDaddy, and wait a day (the DS records are cached for 24
+   hours) before step 3.
+3. Change the nameservers at the registrar to the two Cloudflare gives you and
    wait for the zone to be active. The site is still served by GitHub Pages.
-3. In Cloudflare DNS, delete the four apex `A` records (185.199.108–111.153)
-   and the `www` CNAME. A custom domain cannot be created on a hostname that
-   has a CNAME.
-4. In `worker/wrangler.jsonc`, uncomment `routes`, then `npx wrangler deploy`.
-   Cloudflare creates the DNS records and the certificates. Expect about a
-   minute between steps 3 and 4 where the site does not answer: do it at a
-   quiet hour.
-5. Zone settings: turn on "Always Use HTTPS". Leave Rocket Loader and Email
+   DNSSEC can be turned on again later, in Cloudflare (DNS → Settings), which
+   gives you a new DS record to enter at GoDaddy.
+4. Only when the Worker is deployed and checked on its workers.dev address:
+   in Cloudflare DNS, delete the apex records that point to GitHub (four `A`,
+   185.199.108–111.153, and four `AAAA`, 2606:50c0:8000–8003::153) and the
+   `www` CNAME. A custom domain cannot be created on a hostname that has a
+   CNAME, and the old apex records would compete with the ones Cloudflare
+   creates.
+5. In `worker/wrangler.jsonc`, uncomment `routes`, then `npx wrangler deploy`.
+   These are **custom domains** (`"custom_domain": true`): Cloudflare creates
+   the DNS records and the certificates itself. Do not add a Workers *route*
+   (`pixagram.com/*`) by hand instead: a route only runs on a hostname that
+   still has a proxied DNS record, so with the records of step 4 gone the name
+   would stop resolving. Expect about a minute between steps 4 and 5 where the
+   site does not answer: do it at a quiet hour.
+6. Zone settings: turn on "Always Use HTTPS". Leave Rocket Loader and Email
    Address Obfuscation off (they rewrite HTML). Under Security → Bots, check
    what is blocked if you want link previews and AI search crawlers to read
    the pages.
