@@ -37,16 +37,41 @@ if (!big.length) {
 const wrangler = (args, options = {}) =>
     execFileSync("npx", ["wrangler", ...args], { cwd: WORKER, stdio: "inherit", ...options });
 
+// On a machine nobody sits at (GitHub Actions sets CI=true) wrangler cannot
+// open a browser to log in: it needs the token. Without this check the first
+// wrangler call fails, is taken for "the bucket does not exist", and the
+// real reason only shows up one error later.
+if (process.env.CI && !process.env.CLOUDFLARE_API_TOKEN) {
+    console.error(
+        "cf-big-assets: CLOUDFLARE_API_TOKEN is empty in this job.\n\n" +
+        "The workflow reads it from the repository secret of the same name. Add CLOUDFLARE_API_TOKEN and\n" +
+        "CLOUDFLARE_ACCOUNT_ID on GitHub: the repository's Settings → Secrets and variables → Actions →\n" +
+        "Secrets tab → Repository secrets. Not the Variables tab, and not the Worker's own secrets in the\n" +
+        "Cloudflare dashboard. An organization secret must be shared with this repository.\n" +
+        "Then re-run the failed job.");
+    process.exit(1);
+}
+
 // The bucket is created on the first run. `info` fails when it does not exist.
 let exists = true;
+let infoOutput = "";
 try {
     wrangler(["r2", "bucket", "info", BUCKET], { stdio: "pipe" });
-} catch {
+} catch (error) {
     exists = false;
+    infoOutput = String(error.stdout || "") + String(error.stderr || "");
 }
 if (!exists) {
-    console.log(`creating R2 bucket ${BUCKET}`);
-    wrangler(["r2", "bucket", "create", BUCKET]);
+    console.log(`R2 bucket ${BUCKET} not found, creating it`);
+    try {
+        wrangler(["r2", "bucket", "create", BUCKET]);
+    } catch {
+        // Show why the first call failed too: when the cause is the token or
+        // its permissions, that is where wrangler said so.
+        if (infoOutput.trim()) console.error(`\nwrangler's answer to "r2 bucket info ${BUCKET}":\n${infoOutput.trim()}`);
+        console.error(`\ncf-big-assets: could not find or create the R2 bucket ${BUCKET}. The token needs "Workers R2 Storage: Edit".`);
+        process.exit(1);
+    }
 }
 
 for (const file of big) {
