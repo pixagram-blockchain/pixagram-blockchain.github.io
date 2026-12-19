@@ -1,0 +1,15 @@
+# Response headers for the static files (Workers static assets).
+# Every file is served with "Cache-Control: public, max-age=0, must-revalidate"
+# and an ETag unless a rule here says otherwise. That default is right for
+# the chunks: webpack reuses chunk_<id>.min.js names from one build to the
+# next, so they must be revalidated.
+
+# Content-hashed by webpack: a changed file has another name.
+/client/*.wasm
+  Cache-Control: public, max-age=31536000, immutable
+/client/*.onnx
+  Cache-Control: public, max-age=31536000, immutable
+
+# Never the app, never indexed.
+/signin-callback.html
+  X-Robots-Tag: noindex, nofollow

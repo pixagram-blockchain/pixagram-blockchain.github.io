@@ -1,6 +1,4 @@
-
 import React from 'react';
-import SaudiArabia from "../notoemoji/react/EmojiU1F1F81F1E6";
 import Bangladesh from "../notoemoji/react/EmojiU1F1E71F1E9";
 import India from "../notoemoji/react/EmojiU1F1Ee1F1F3";
 import CzechRepublic from "../notoemoji/react/EmojiU1F1E81F1Ff";
@@ -25,13 +23,12 @@ import Mexico from "../notoemoji/react/EmojiU1F1F21F1Fd";
 import Finland from "../notoemoji/react/EmojiU1F1Eb1F1Ee";
 import Belgium from "../notoemoji/react/EmojiU1F1E71F1Ea";
 import France from "../notoemoji/react/EmojiU1F1Eb1F1F7";
-import Israel from "../notoemoji/react/EmojiU1F1Ee1F1F1";
 import Hungary from "../notoemoji/react/EmojiU1F1Ed1F1Fa";
 import Indonesia from "../notoemoji/react/EmojiU1F1Ee1F1E9";
 import Italy from "../notoemoji/react/EmojiU1F1Ee1F1F9";
 import Japan from "../notoemoji/react/EmojiU1F1Ef1F1F5";
 import Korean from "../notoemoji/react/EmojiU1F1F01F1F7";
-import Netherland from "../notoemoji/react/EmojiU1F1F31F1F1";
+import Netherlands from "../notoemoji/react/EmojiU1F1F31F1F1";
 import Norway from "../notoemoji/react/EmojiU1F1F31F1F4";
 import Poland from "../notoemoji/react/EmojiU1F1F51F1F1";
 import Brazil from "../notoemoji/react/EmojiU1F1E71F1F7";
@@ -41,14 +38,13 @@ import Russian from "../notoemoji/react/EmojiU1F1F71F1Fa";
 import Slovakia from "../notoemoji/react/EmojiU1F1F81F1F0";
 import Sweden from "../notoemoji/react/EmojiU1F1F81F1Ea";
 import SriLanka from "../notoemoji/react/EmojiU1F1F11F1F0";
-import Thailand from "../notoemoji/react/EmojiU1F1F91F1Ed";
 import Turkey from "../notoemoji/react/EmojiU1F1F91F1F7";
 import China from "../notoemoji/react/EmojiU1F1E81F1F3";
 import HongKong from "../notoemoji/react/EmojiU1F1Ed1F1F0";
 import Taiwan from "../notoemoji/react/EmojiU1F1F91F1Fc";
+import Ukraine from "../notoemoji/react/EmojiU1F1Fa1F1E6";
 
 const LOCALES = [
-    {code: "ar-SA", name: "Arabic (Saudi Arabia)", svg: <SaudiArabia />},
     {code: "bn-BD", name: "Bangla (Bangladesh)", svg: <Bangladesh />},
     {code: "bn-IN", name: "Bangla (India)", svg: <India />},
     {code: "cs-CZ", name:  "Czech (Czech Republic)", svg: <CzechRepublic />},
@@ -76,7 +72,6 @@ const LOCALES = [
     {code: "fr-CA", name: "Canadian French", svg: <Canada />},
     {code: "fr-CH", name: "\"Swiss\" French", svg: <Switzerland />},
     {code: "fr-FR", name: "Standard French (especially in France)", svg: <France />},
-    {code: "he-IL", name: "Hebrew (Israel)", svg: <Israel />},
     {code: "hi-IN", name: "Hindi (India)", svg: <India />},
     {code: "hu-HU", name: "Hungarian (Hungary)", svg: <Hungary />},
     {code: "id-ID", name: "Indonesian (Indonesia)", svg: <Indonesia />},
@@ -85,7 +80,7 @@ const LOCALES = [
     {code: "ja-JP", name: "Japanese (Japan)", svg: <Japan />},
     {code: "ko-KR", name: "Korean (Republic of Korea)", svg: <Korean />},
     {code: "nl-BE", name: "Belgian Dutch", svg: <Belgium />},
-    {code: "nl-NL", name: "Standard Dutch (as spoken in The Netherlands)", svg: <Netherland />},
+    {code: "nl-NL", name: "Standard Dutch (as spoken in The Netherlands)", svg: <Netherlands />},
     {code: "no-NO", name: "Norwegian (Norway)", svg: <Norway />},
     {code: "pl-PL", name: "Polish (Poland)", svg: <Poland />},
     {code: "pt-BR", name: "Brazilian Portuguese", svg: <Brazil />},
@@ -96,11 +91,11 @@ const LOCALES = [
     {code: "sv-SE", name: "Swedish (Sweden)", svg: <Sweden />},
     {code: "ta-IN", name: "Indian Tamil", svg: <India />},
     {code: "ta-LK", name: "Sri Lankan Tamil", svg: <SriLanka />},
-    {code: "th-TH", name: "Thai (Thailand)", svg: <Thailand />},
     {code: "tr-TR", name: "Turkish (Turkey)", svg: <Turkey />},
+    {code: "uk-UA", name: "Ukrainian (Ukraine)", svg: <Ukraine />},
     {code: "zh-CN", name: "Mainland China, simplified characters", svg: <China />},
     {code: "zh-HK", name: "Hong Kong, traditional characters", svg: <HongKong />},
     {code: "zh-TW", name: "Taiwan, traditional characters", svg: <Taiwan />},
 ];
 
-module.exports = LOCALES;
+export default LOCALES;

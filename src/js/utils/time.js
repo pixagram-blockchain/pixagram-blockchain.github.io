@@ -1,4 +1,4 @@
-function get_date_format(selected_locales_code) {
+export function get_date_format(selected_locales_code) {
     const formats = {
         "af-ZA": "yyyy/MM/dd",
         "am-ET": "d/M/yyyy",
@@ -213,8 +213,4 @@ function get_date_format(selected_locales_code) {
     };
 
     return formats[selected_locales_code] || "dd/MM/yyyy";
-}
-
-module.exports = {
-    get_date_format: get_date_format
 }

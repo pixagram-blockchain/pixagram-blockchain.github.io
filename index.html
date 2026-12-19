@@ -1,347 +1,497 @@
 <!DOCTYPE html>
-<html lang="en" translate="no" style="overflow: hidden">
+<html lang="en" translate="no" style="overflow: hidden; background-color: #000;">
 <head>
+    <base href="/">
     <meta name="google" content="notranslate" />
     <meta charset="utf-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta http-equiv="Cross-Origin-Opener-Policy" content="same-origin" />
+    <meta http-equiv="Cross-Origin-Embedder-Policy" content="require-corp" />
     <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+    <!-- The UI is dark end to end: the browser's own form controls, autofill
+         tints, scrollbars and field pop-ups follow it from the first paint
+         instead of drawing light boxes inside dark fields. -->
+    <meta name="color-scheme" content="dark">
+    <!-- PWA launches (shortcuts, file/share/protocol handlers) carry ?pwa=…;
+         record the address before the router can rewrite it. Read by /pwa.js. -->
+    <script>window.__pxgLaunchHref = location.href;</script>
 
-    <!-- Title + Description meta data -->
-    <title id="meta-title">PIXA.PICS - Pixel-Art Editor & NFTs Laboratory</title>
-    <meta name="description" content="Make pixel art from real life images and draw on the image you can edit for free, filters, layers, library, are within the editor.">
-    <meta name="keywords" content="Pixel, Art, Anonymous, NFT, Crypto, Red, Free, Secure, Progressive, Web, App, Offline, Free, Open-Source, ">
+    <!-- ══════════════════════════════════════════════════════════════════
+         STARTUP HINTS
+         Entry preload: starts the main-bundle fetch at the first bytes of
+         HTML parse instead of when the parser reaches the end of <body>
+         (end-of-body scripts are discovered by the preload scanner, but at
+         a lower priority — this pins it to Highest).
+         Preconnects: the first blockchain call (api.pixagram.com, CORS ⇒
+         crossorigin variant) and the first feed images (image proxy) pay
+         DNS+TCP+TLS while the bundle downloads/evaluates, instead of at
+         first use. All feed media now flows through the image proxy: it
+         takes ?url=<turbo-gateway URL> and fetches the bytes edge-side, so
+         the browser never opens a socket to turbo-gateway — a client DNS
+         warm for it would be dead weight (idle sockets are not free).
+         ══════════════════════════════════════════════════════════════════ -->
+    <link rel="preload" href="/client/chunk_norris.min.js" as="script" fetchpriority="high">
+    <link rel="preconnect" href="https://api.pixagram.com" crossorigin>
+    <link rel="dns-prefetch" href="https://api.pixagram.com">
+    <link rel="preconnect" href="https://pixa-image-service.p1x4.workers.dev">
+    <link rel="dns-prefetch" href="https://pixa-image-service.p1x4.workers.dev">
+
+    <!-- Font CSS: still injected as stylesheets via JS below (so they never
+         render-block), but their fetches now start at HTML parse. -->
+    <link rel="preload" href="/src/fonts/industry/index.css" as="style">
+    <link rel="preload" href="/src/fonts/normative/index.css" as="style">
+    <link rel="preload" href="/src/fonts/redhat/index.css" as="style">
+
+    <!-- OPTIONAL — verify in the /client/ build output first:
+         client.js now names its warm imports via webpackChunkName. IF the
+         webpack output.chunkFilename pattern contains [name], the three big
+         lazy chunks get stable filenames and can be preloaded here, moving
+         their fetch from "main bundle evaluated" to "HTML parsed". Enable
+         only after confirming the exact filenames on disk — a wrong href
+         preloads a 404 on every visit:
+    <link rel="preload" href="/client/chunk_pixaproxyapi.min.js" as="script">
+    <link rel="preload" href="/client/chunk_dpixa.min.js" as="script">
+    <link rel="preload" href="/client/chunk_sanitizer.min.js" as="script">
+    -->
+
+    <title id="meta-title">Pixagram — Post. Vote. Comment. Earn. Repeat.</title>
 
     <style>
-        body.loaded {
-            position: relative;
-            content-visibility: initial;
-            background-color: #111;
-            animation-iteration-count: 1 !important;
-            animation-delay: 250ms !important;
-            animation-fill-mode: both !important;
-            animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1) !important;
-            animation-name: ripupblend !important;
-            animation-duration: 1250ms !important;
+        /* ======================================================================
+           PIXAGRAM PRELOADER — TWO PSEUDOS, INDEPENDENT LIFECYCLES
+           ----------------------------------------------------------------------
+           body::before  owns the logo phases:
+             A — loading[datainitiated="false"] : bounce-in → infinite bounce
+             B — loading[datainitiated="true"]  : zoom-out (forwards)
+             C — loaded                          : suppressed (display: none)
+
+           body::after   owns the rip-up phase:
+             A — loading                         : suppressed (display: none)
+             C — loaded                          : rip-up scan (forwards)
+
+           Black floor on <html>, <body>, #app prevents any white flash
+           regardless of which pseudo is currently rendering.
+           ====================================================================== */
+
+        html {
+            background-color: #000;
+            height: 100%;
+            color-scheme: dark;
+            /* Chromium (Android Chrome, Brave, Samsung) draws a translucent
+               blue box over anything tappable — the square that flashed on the
+               vote dial. The property is inherited, so this one line clears it
+               everywhere; MUI buttons keep their ripple as touch feedback. */
+            -webkit-tap-highlight-color: transparent;
+            /* No font inflation when a phone rotates. */
+            -webkit-text-size-adjust: 100%;
+            text-size-adjust: 100%;
         }
-        @keyframes ripupblend {
-            0% {
-                mix-blend-mode: multiply;
-            }
-            100% {
-                mix-blend-mode: initial;
-            }
+        html, body {
+            overscroll-behavior-y: contain;
+            overscroll-behavior-x: none;
+            touch-action: pan-x pan-y;
         }
-        body.loaded::before {
+        body {
+            background-color: #000;
+            height: 100%;
+            margin: 0;
+            padding: 0;
+        }
+        #app {
+            background-color: #000;
+            /* Sized by the 100% chain (html → body → #app): the initial
+               containing block, i.e. the viewport the browser actually lays
+               the page out in — on phones, the area between its toolbars.
+               This used to be a min-height: 100vh / 100dvh floor. 100vh is the
+               toolbar-HIDDEN height on mobile, and Brave's dvh with its bottom
+               toolbar is that large height too, so the floor made #app taller
+               than the screen and everything anchored to its bottom hung below
+               the fold — the feed's CREATE button sat half under Brave's
+               toolbar. The document never scrolls (html overflow: hidden), so
+               the toolbars never collapse and that extra height was never
+               reachable. The app shell itself is pinned with position: fixed
+               (Index.js), which no viewport unit can get wrong. */
+            height: 100%;
+        }
+
+        img, video, canvas {
+            -webkit-tap-highlight-color: transparent;
+            -webkit-user-select: none;
+            -moz-user-select: none;
+            -ms-user-select: none;
+            user-select: none;
+        }
+
+        /* ======================================================================
+           ::before — LOGO (Phases A & B)
+           ====================================================================== */
+        body::before {
             content: "";
-            content-visibility: visible;
-            contain: paint style size layout !important;
             position: fixed;
+            /* Sized to the LOGO, not the viewport. The pseudo used to be a
+               100vw × 100dvh layer with the logo painted small in its middle,
+               so the infinite bounce (transform + brightness/contrast filter)
+               scaled and re-filtered a full-screen texture on every frame of
+               the entire boot. width/height take over the old background-size
+               expression (contain then paints the square SVG edge to edge),
+               and inset:0 + margin:auto centers the box — on a position:fixed
+               element inset tracks the VISIBLE viewport, which is what the
+               dvh line was for. `transform` stays free for the animations,
+               whose scales read identically on the smaller box. */
+            inset: 0;
+            margin: auto;
+            width: min(75vh, min(75vw, max(25vh, 25vw)));
+            height: min(75vh, min(75vw, max(25vh, 25vw)));
+            z-index: 9999999;
+            pointer-events: none;
+            background-color: transparent;
+            background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNTAwIDI1MDAiIHdpZHRoPSIzMzMzLjMzMyIgaGVpZ2h0PSIzMzMzLjMzMyIgeG1sbnM6dj0iaHR0cHM6Ly92ZWN0YS5pby9uYW5vIj48ZGVmcz48Y2xpcFBhdGggaWQ9IkEiPjxwYXRoIGQ9Ik0wIDBoMjUwMHYyNTAwSDB6Ii8+PC9jbGlwUGF0aD48L2RlZnM+PGcgY2xpcC1wYXRoPSJ1cmwoI0EpIj48ZGVmcz48ZmlsdGVyIGlkPSJCIiB4PSItMjAwJSIgeT0iLTIwMCUiIHdpZHRoPSI0MDAlIiBoZWlnaHQ9IjQwMCUiIGNvbG9yLWludGVycG9sYXRpb24tZmlsdGVycz0ic1JHQiI+PGZlR2F1c3NpYW5CbHVyIGluPSJTb3VyY2VHcmFwaGljIiBzdGREZXZpYXRpb249IjQyLjkzNiIvPjxmZU9mZnNldCByZXN1bHQ9IkEiLz48ZmVGbG9vZCBmbG9vZC1jb2xvcj0iI2ZmZiIgZmxvb2Qtb3BhY2l0eT0iLjc1Ii8+PGZlQ29tcG9zaXRlIGluMj0iQSIgb3BlcmF0b3I9ImluIi8+PGZlQmxlbmQgaW49IlNvdXJjZUdyYXBoaWMiLz48L2ZpbHRlcj48L2RlZnM+PGcgZmlsdGVyPSJ1cmwoI0IpIj48cGF0aCBkPSJNMTE1MCAyMjAwaDg2MGMxMDQuODY0IDAgMTkwLTg1LjEzNiAxOTAtMTkwVjQ5MGMwLTEwNC44NjQtODUuMTM2LTE5MC0xOTAtMTkwSDQ5MGMtMTA0Ljg2NCAwLTE5MCA4NS4xMzYtMTkwIDE5MHYxNTIwYzAgMTA0Ljg2NCA4NS4xMzYgMTkwIDE5MCAxOTBoMjYwdi01MzBoMHYtNDIwLTQyMGMwLTQ0LjE1MyAzNS44NDctODAgODAtODBoODQwYzQ0LjE1MyAwIDgwIDM1Ljg0NyA4MCA4MHY4NDBjMCA0NC4xNTMtMzUuODQ3IDgwLTgwIDgwaC01MjAgMCAwdjQ1MHptMjQwLTExNTBoLTI4MCAwIDAgMGMtMzMuMTE1IDAtNjAgMjYuODg1LTYwIDYwaDB2MjgwYzAgMzMuMTE1IDI2Ljg4NSA2MCA2MCA2MGgyODBjMzMuMTE1IDAgNjAtMjYuODg1IDYwLTYwaDB2LTI4MGMwLTMzLjExNS0yNi44ODUtNjAtNjAtNjB6bTQ5MC44Mi01NjhoLTE5NGMtMjcuNDk2IDAtNDkuODIgMjIuMzI0LTQ5LjgyIDQ5Ljgydjg4LjM2YzAgMjcuNDk2IDIyLjMyNCA0OS44MiA0OS44MiA0OS44MkgxNzUwcTQwLjUgMi41IDU5IDE4YzE4LjUgMTUuNSAyMS40MzggNDcuNjI1IDIyIDYydjY0LjE4YzAgMjcuNDk2IDIyLjMyNCA0OS44MiA0OS44MiA0OS44Mmg4OC4zNmMyNy40OTYgMCA0OS44Mi0yMi4zMjQgNDkuODItNDkuODJ2LTE5NGgwdi04OC4zNmMwLTI3LjQ5Ni0yMi4zMjQtNDkuODItNDkuODItNDkuODJoMC04OC4zNiAwIDAgMHoiIGZpbGwtcnVsZT0iZXZlbm9kZCIgZmlsbD0iI2ZmZiIvPjwvZz48L2c+PC9zdmc+");
+            background-size: contain;
+            background-position: center center;
+            background-repeat: no-repeat;
+            transform-origin: center center;
+            will-change: transform, filter, opacity;
+        }
+
+        /* Phase A — bouncing idle.
+           Default state (no attribute) and explicit datainitiated="false"
+           both behave identically. */
+        body.loading::before,
+        body.loading[datainitiated="false"]::before {
+            animation:
+                    bounce-in 480ms cubic-bezier(0.4, 0, 0.2, 1) 0ms 1 both,
+                    bounce 1200ms ease-in-out 480ms infinite both;
+        }
+
+        /* Phase B — zoom-out handoff. Forwards fill so it holds end state
+           (scale 5.5, opacity 0) until .loaded swaps in and hides ::before. */
+        body.loading[datainitiated="true"]::before {
+            animation: zoom-out 520ms cubic-bezier(0.4, 0, 0.2, 1) 0ms 1 forwards;
+        }
+
+        /* Phase C — logo is done. Remove it so it can't fight the rip-up. */
+        body.loaded::before {
+            display: none;
+        }
+
+        @keyframes bounce-in {
+            0%   { transform: scale(0.25); opacity: 0; filter: blur(8px); }
+            60%  { transform: scale(1.40); opacity: 1; filter: blur(0);   }
+            100% { transform: scale(1.25); opacity: 1; filter: blur(0);   }
+        }
+
+        @keyframes bounce {
+            0%   { transform: scale(1.25); filter: brightness(1)    contrast(1);    }
+            25%  { transform: scale(1.35); filter: brightness(1.25) contrast(0.90); }
+            50%  { transform: scale(1.15); filter: brightness(1)    contrast(1);    }
+            75%  { transform: scale(1.30); filter: brightness(1.10) contrast(0.95); }
+            100% { transform: scale(1.25); filter: brightness(1)    contrast(1);    }
+        }
+
+        @keyframes zoom-out {
+            0%   { transform: scale(1.25); opacity: 1;   filter: blur(0);   }
+            70%  { transform: scale(3.20); opacity: 0.6; filter: blur(2px); }
+            100% { transform: scale(5.50); opacity: 0;   filter: blur(8px); }
+        }
+
+        /* ======================================================================
+           ::after — RIP-UP SCAN (Phase C)
+           Inert during loading; activates the instant .loaded is set.
+           Geometry preserved from the original: 400% x 150% radial-gradient,
+           only the top arc visible as translateY sweeps it past the top edge.
+           ====================================================================== */
+        body.loading::after {
+            display: none;
+        }
+
+        body.loaded::after {
+            content: "";
+            position: fixed;
+            top: 0;
+            left: 0;
             width: 100%;
             height: 100%;
-            z-index: 9999999;
-            top: 0;
-            left: 0;
-            background-image: radial-gradient(rgba(255, 255, 255, 0.13) 30%, rgba(255, 255, 255, 0.75) 40%, #5e4eff00 45%, rgba(255, 255, 255, 0.75) 60%, #00000000 65%) !important;
-            background-color: transparent !important;
-            background-size: 400% 150% !important;
-            background-position: 50% 50% !important;
-            animation-iteration-count: 1 !important;
-            animation-delay: 250ms !important;
-            animation-fill-mode: both !important;
-            animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1) !important;
-            animation-name: ripup !important;
-            animation-duration: 1250ms !important;
+            z-index: 9999998;
+            pointer-events: none;
+            background-color: transparent;
+            background-image: radial-gradient(
+                    transparent     0%,
+                    transparent     30%,
+                    red             33%,
+                    darkorange      36%,
+                    greenyellow     39%,
+                    aqua            42%,
+                    cornflowerblue  45%,
+                    mediumpurple    48%,
+                    transparent     51%,
+                    transparent     100%
+            );
+            background-size: 400% 150%;
+            background-position: 50% 25%;
+            background-repeat: no-repeat;
+            will-change: transform, opacity;
+            animation: rip-up 1250ms cubic-bezier(0.4, 0, 0.2, 1) 0ms 1 forwards;
         }
-        @keyframes ripup {
-            0% {display: block !important; transform: translateY(175%); opacity: .6 }
-            15% { display: block !important; transform: translateY(75%); opacity: 1  }
-            30% { display: block !important; transform: translateY(25%); opacity: 0  }
-            60% { display: block !important; transform: translateY(-75%); opacity: 0  }
-            100% { display: none !important; transform: translateY(-100%); opacity: 0  }
+
+        @keyframes rip-up {
+            /* Original translateY curve, verbatim. The radial gradient is
+               sized 400% x 150% so only its top arc is ever inside the
+               viewport as the whole ring slides up past the screen. */
+            0%   { transform: translateY(175%);  opacity: 0.5; }
+            15%  { transform: translateY(75%);   opacity: 1;   }
+            45%  { transform: translateY(25%);   opacity: 0.1; }
+            60%  { transform: translateY(-75%);  opacity: 0;   }
+            100% { transform: translateY(-100%); opacity: 0;   }
+        }
+
+        /* ======================================================================
+           App container hints once loaded.
+           ====================================================================== */
+        body.loaded {
+            position: relative;
+            background-color: #000;
         }
         body.loaded > #app {
-            contain: paint style layout;
-            content-visibility: auto;
-            position: relative;
-            will-change: auto;
+            /* content-visibility: auto removed. It forces `contain: layout
+               style paint`, which silently turns #app into the CONTAINING
+               BLOCK for every position:fixed descendant — the FABs stopped
+               anchoring to the visual viewport and anchored to this 100vh
+               box instead, i.e. ~56px too low on Android Chrome. And since
+               #app is never off-screen, the auto-skip never engages, so the
+               property had zero rendering upside here; the masonry
+               containers carry their own containment where it pays off.
+               No viewport-unit floor either (see #app above): the box is the
+               100% chain, never taller than what is on screen. */
             overflow: hidden;
+            position: relative;
+            height: 100%;
         }
-        body.loading[datainitiated=true] > #app {
-            contain: paint style layout;
-            will-change: contents;
-            content-visibility: visible;
-        }
-        body.loading[datainitiated=false] > #app {
-            contain: size paint style layout;
-            will-change: auto;
-            content-visibility: visible;
-        }
-        body.loading[datainitiated=false] {
-            animation-fill-mode: both;
-            animation-name: bounce;
-            animation-duration: 1000ms;
-            animation-delay: 450ms;
-            animation-timing-function: ease-in-out;
-            animation-iteration-count: infinite;
-            overflow: auto;
-        }
-        @keyframes bounce {
-            0% {filter: brightness(1) contrast(1);transform: scale(1.1);}
-            25% {filter: brightness(1.3) contrast(0.85);transform: scale(1.15);}
-            50% {filter: brightness(1) contrast(1);transform: scale(1);}
-            75% { filter: brightness(1.1) contrast(0.95); transform: scale(1.15); }
-            100% { filter: brightness(1) contrast(1); transform: scale(1.1); }
-        }
-        body::before {
-            mix-blend-mode: initial;
-            content-visibility: visible;
-            pointer-events: none;
-            contain: size paint style layout;
-            content: " ";
-            position: fixed;
-            z-index: 9999999;
-            -ms-interpolation-mode: nearest-neighbor;
-            image-rendering: optimizeSpeed;
-            image-rendering: -o-crisp-edges;
-            image-rendering: -webkit-crisp-edges;
-            image-rendering: -moz-crisp-edges;
-            image-rendering: crisp-edges;
-            image-rendering: pixelated;
-            background-color: transparent;
-            background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2000 2000' width='2666.667' height='2666.667' %3e%3cdefs%3e%3cclipPath id='A'%3e%3cpath d='M0 0h2000v2000H0z'/%3e%3c/clipPath%3e%3c/defs%3e%3cg clip-path='url(%23A)'%3e%3cclipPath id='B'%3e%3cpath fill='%23fff' d='M0 0h2000v2000H0z'/%3e%3c/clipPath%3e%3cg clip-path='url(%23B)'%3e%3cpath d='M370 250h1260c66.23 0 120 53.77 120 120v1260c0 66.23-53.77 120-120 120H370c-66.23 0-120-53.77-120-120V370c0-66.23 53.77-120 120-120z'/%3e%3cg fill='%23fff'%3e%3cpath d='M1552.485 405.682c25.667.5 39.667 14.5 40.833 42.166v218.459c0 21.732-11.762 39.375-26.25 39.375h-97.5c-14.488 0-26.25-17.643-26.25-39.375v-62.5q-6.062-40.5-48.437-48.125-27.075 0-62.188 0c-21.732 0-39.375-11.762-39.375-26.25v-97.5c0-14.488 17.643-26.25 39.375-26.25h219.792zM925 1375h397.5c28.976 0 52.5-23.524 52.5-52.5v-645c0-28.976-23.524-52.5-52.5-52.5h-645c-28.976 0-52.5 23.524-52.5 52.5V1317v5.5h0V1750h300v-375z'/%3e%3c/g%3e%3cpath d='M911.25 875h177.5c20.007 0 36.25 16.243 36.25 36.25v177.5c0 20.007-16.243 36.25-36.25 36.25h-177.5c-20.007 0-36.25-16.243-36.25-36.25v-177.5c0-20.007 16.243-36.25 36.25-36.25z'/%3e%3c/g%3e%3c/g%3e%3c/svg%3e");
-            background-size: 50%;
-            background-position: center;
-            background-repeat: no-repeat;
-            box-sizing: border-box;
-            background-clip: padding-box;
-            padding: 0;
-            margin: 0;
-            top: 0;
-            left: 0;
-            bottom: 0;
-            right: 0;
-            height: 100vh;
-            width: 100vw;
-            transform-origin: center;
-            will-change: auto;
-            animation-fill-mode: both;
-            animation-name: bounce-in;
-            animation-duration: 400ms;
-            animation-delay: 0ms;
-            animation-timing-function: ease;
-            animation-iteration-count: 1;
-        }
-        @keyframes bounce-in {
-            0% {
-                will-change: transform;
-                filter: opacity(0);
-                transform: scale(0);
-            }
-            50% {
-                filter: opacity(1.1);
-                transform: scale(1.2);
-            }
-            75% { transform: scale(1); }
-            100% {will-change: auto;
-                transform: scale(1.1); }
-        }
-        body.loading  {
-            mix-blend-mode: multiply;
+
+        body.loading {
             font-size: 0 !important;
-            content-visibility: visible;
-            background-color: #333333;
-            contain: size style layout;
-            padding: 0;
-            margin: 0;
-            top: 0;
-            left: 0;
-            bottom: 0;
-            right: 0;
+            background-color: #000;
             min-height: 100%;
             min-width: 100%;
         }
-        body[datainitiated=true]::before {
-            contain: size paint style layout;
-            will-change: transform, filter;
-            animation-iteration-count: 1;
-            animation-delay: 120ms;
-            animation-fill-mode: both;
-            animation-timing-function: ease-out;
-            animation-name: zoom-out;
-            animation-duration: 360ms;
-        }
-        @keyframes zoom-out {
-            0% {
-                transform: scale(1);
-                filter: opacity(1);
-                content-visibility: visible !important;
-                display: initial;
+
+        /* ======================================================================
+           Reduced motion — skip all choreography.
+           ====================================================================== */
+        @media (prefers-reduced-motion: reduce) {
+            body.loading::before,
+            body.loading[datainitiated="false"]::before,
+            body.loading[datainitiated="true"]::before {
+                animation: none;
+                transform: scale(1.25);
+                opacity: 1;
+                filter: none;
+                background-color: #000;
             }
-            100% {
-                transform: scale(6);
-                filter: opacity(0.2);
-                content-visibility: visible !important;
+            body.loaded::after {
+                animation: none;
                 display: none;
-                will-change: none;
             }
         }
     </style>
-    <!-- CSS -->
 
-    <script async src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "3f18a915cd7d481d94711fdebfa555a2"}'></script>
-    <!-- Open graph metadata -->
-    <meta property="og:type" content="website"/>
-    <meta property="og:url" content="https://pixa.pics"/>
-    <meta property="og:site_name" content="PIXA.PICS" />
-    <meta property="og:title" content="Pixel-Art Editor & NFTs Laboratory"/>
-    <meta property="og:description" content="Make pixel art from real life images and draw on the image you can edit for free, filters, layers, library, are within the editor."/>
+    <meta name="title" content="Pixagram — Post. Vote. Comment. Earn. Repeat.">
+    <meta name="description" content="Any photo to pixel art in three clicks, free. Stored 100% on-chain — no broken links, no algorithm rationing your reach. Your work, permanently yours.">
+    <meta name="keywords" content="pixel art NFT, on-chain pixel art, 100% on-chain storage, photo to pixel art, free pixel art converter, Web3 social network, blockchain social media, decentralized social media, censorship-resistant publishing, no broken links, permanent NFT storage, own your art, pixel art marketplace, PIXA chain, PXP utility token, HIVE fork, STEEM fork, crypto social network, pixel art collectors, retro pixel art, FINMA utility token, Pixagram, Zug, Crypto Valley">
+    <meta name="author" content="Pixagram SA">
+    <meta name="robots" content="index, follow, max-image-preview:large">
+    <link rel="canonical" href="https://pixagram.com/">
 
-    <meta property="og:image" content="https://raw.githubusercontent.com/pixa-pics/pixa-pics.github.io/master/src/images/og/pixapics_logo_og_s.jpeg"/>
-    <meta property="og:image:type" content="image/jpeg" />
-    <meta property="og:image:width" content="384" />
-    <meta property="og:image:height" content="384" />
-    <meta property="og:image:alt" content="Preview of the logo of the pixel art editor as a web app named pixa.pics." />
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://pixagram.com/">
+    <meta property="og:site_name" content="Pixagram">
+    <meta property="og:title" content="Pixagram — Post. Vote. Comment. Earn. Repeat.">
+    <meta property="og:description" content="Any photo to pixel art in three clicks, free. Stored 100% on-chain — no broken links, no algorithm rationing your reach. Your work, permanently yours.">
+    <meta property="og:image" content="https://pixagram.com/og-image.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Pixagram — Post. Vote. Comment. Earn. Repeat.">
+    <meta property="og:locale" content="en_US">
 
-    <meta property="og:image" content="https://raw.githubusercontent.com/pixa-pics/pixa-pics.github.io/master/src/images/og/pixapics_logo_og_m.jpeg"/>
-    <meta property="og:image:type" content="image/jpeg" />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Preview of the pixel art editor as a web app named pixa.pics." />
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:url" content="https://pixagram.com/">
+    <meta name="twitter:title" content="Pixagram — Post. Vote. Comment. Earn. Repeat.">
+    <meta name="twitter:description" content="Any photo to pixel art in three clicks, free. Stored 100% on-chain — no broken links, no algorithm rationing your reach. Your work, permanently yours.">
+    <meta name="twitter:image" content="https://pixagram.com/og-image.jpg">
+    <meta name="twitter:image:alt" content="Pixagram — pixel art you own, 100% on-chain.">
 
+    <meta name="theme-color" content="#000000">
+    <meta name="application-name" content="Pixagram">
+    <meta name="apple-mobile-web-app-title" content="Pixagram">
 
-    <!-- Mobile chrome toolbar color + Favicon -->
-    <link rel="icon" href="/src/images/favicon.ico">
-    <meta name="theme-color" content="#060E23FF" />
+    <script type="application/ld+json">
+        {
+            "@context": "https://schema.org",
+            "@type": "Organization",
+            "@id": "https://pixagram.com/#organization",
+            "name": "Pixagram",
+            "legalName": "Pixa Rex S.A.",
+            "alternateName": ["Pixa Rex", "Pixa Rex SA"],
+            "url": "https://pixagram.com",
+            "logo": "https://pixagram.com/logo.png",
+            "description": "Pixagram is a Web3 social network for pixel artists and collectors. Turn any photo into pixel art in three clicks, free, and own it 100% on-chain — no broken links, no algorithm deciding who sees your work.",
+            "slogan": "Post. Vote. Comment. Earn. Repeat.",
+            "foundingDate": "2026-08-04",
+            "address": {
+                "@type": "PostalAddress",
+                "streetAddress": "Advanced Tower Building, First Floor, Ricardo Arias Street, Banking District",
+                "postalCode": "0801",
+                "addressLocality": "Panama City",
+                "addressCountry": "PA"
+            },
+            "email": "contact@pixarex.net",
+            "identifier": {
+                "@type": "PropertyValue",
+                "propertyID": "Panama Public Registry, Mercantile Folio",
+                "value": "155788210"
+            },
+            "sameAs": [
+                "https://x.com/pixagram_omni",
+                "https://t.me/omnibus_pixagram",
+                "https://github.com/pixagram-blockchain",
+                "https://www.linkedin.com/company/pixagram-blockchain/"
+            ]
+        }
+    </script>
 
-    <!-- Add to homescreen for Chrome on Android. Fallback for manifest.json -->
+    <link rel="icon" href="/src/images/favicon.ico" sizes="32x32">
+    <link rel="icon" href="/src/images/favicon.svg" type="image/svg+xml">
+
     <link rel="manifest" href="/manifest.json">
     <meta name="mobile-web-app-capable" content="yes">
-    <meta name="application-name" content="PIXA PICS">
 
-    <!-- Add to homescreen for Safari on iOS -->
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
-    <meta name="apple-mobile-web-app-title" content="PIXA PICS">
+    <meta name="apple-mobile-web-app-title" content="Pixagram">
 
-    <!-- Homescreen icons -->
-    <link rel="apple-touch-icon" href="/src/images/manifest/logo-white.png">
+    <link rel="apple-touch-icon" href="/src/images/manifest/icons/apple-touch-icon-180.png">
 
-    <!-- Tile icon for Windows 8 (144x144 + tile color) -->
-    <meta name="msapplication-TileImage" content="/src/images/manifest/logo-white.png">
-    <meta name="msapplication-TileColor" content="#ffffff">
+    <meta name="msapplication-TileImage" content="/src/images/manifest/icons/icon-144.png">
+    <meta name="msapplication-TileColor" content="#000000">
+
+    <!-- Window Controls Overlay: when a desktop user hides the title bar of the
+         installed app, draw a draggable black strip in the title-bar area
+         (#pwa-titlebar, added by /pwa.js) and move the app below it. -->
+    <style>
+        #pwa-titlebar { display: none; }
+        @media (display-mode: window-controls-overlay) {
+            #pwa-titlebar {
+                display: flex; align-items: center; gap: 8px;
+                position: fixed; z-index: 2147483647;
+                left: env(titlebar-area-x, 0); top: env(titlebar-area-y, 0);
+                width: env(titlebar-area-width, 100%); height: env(titlebar-area-height, 33px);
+                padding: 0 12px; box-sizing: border-box;
+                background: #000; color: #fff;
+                font: 700 11px/1 system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .12em;
+                -webkit-app-region: drag; app-region: drag; -webkit-user-select: none; user-select: none;
+            }
+            #pwa-titlebar img { width: 16px; height: 16px; }
+            /* Same selectors as the preloader rules above, so these win in
+               both states (body.loaded sets position: relative). height and
+               min-height are reset: with top and bottom set, the 100% chain
+               would push the bottom of the app below the window edge. */
+            body, body.loading, body.loaded {
+                position: fixed;
+                top: env(titlebar-area-height, 33px); right: 0; bottom: 0; left: 0;
+                width: auto; height: auto; min-width: 0; min-height: 0;
+                margin: 0; overflow: hidden;
+                transform: translateZ(0); /* containing block for the fixed app shell, FABs and dialogs */
+            }
+        }
+    </style>
+    <script src="/pwa.js" defer></script>
     <meta name="msapplication-tap-highlight" content="no">
+
+    <script type="text/javascript">
+        const loadFonts = () => {
+            const fonts = [
+                "/src/fonts/industry/index.css",
+                "/src/fonts/normative/index.css",
+                "/src/fonts/redhat/index.css"
+            ];
+            fonts.forEach(href => {
+                const link = document.createElement('link');
+                link.rel = 'stylesheet';
+                link.href = href;
+                document.head.appendChild(link);
+            });
+        };
+
+        // Fonts no longer wait for the SW registration promise — that chained
+        // the font-CSS fetches behind a registration round-trip for no
+        // benefit (the worker's install step caches the font CSS on its own,
+        // independent of when these <link>s are injected, and the preload
+        // hints in <head> have already started the fetches).
+        loadFonts();
+
+        if ('serviceWorker' in navigator) {
+            let swHadController = !!navigator.serviceWorker.controller;
+
+            // Registration waits for window `load`. On a FIRST visit,
+            // register() fetches service-worker.js and runs its install step,
+            // which re-downloads "/" and the entry bundle (fetched before the
+            // worker controlled the page, so absent from cache) plus the
+            // font/favicon precache list — seven requests racing the
+            // boot-critical bundle, API chunks and settings I/O. After `load`
+            // the pipe is idle and the install costs nothing user-visible.
+            // Repeat visits are unaffected: the already-installed worker
+            // controls the page regardless of when this tab re-registers.
+            const registerSW = () => {
+                navigator.serviceWorker.register("/service-worker.js", {scope: "/"})
+                    .catch(function () { /* registration failed — app still works, uncached */ });
+            };
+            if (document.readyState === "complete") registerSW();
+            else window.addEventListener("load", registerSW, { once: true });
+
+            // clients.claim() in the new worker's activate handler hands
+            // control of this tab to a newer version mid-session — and its
+            // activate step also purges the previous version's caches, so a
+            // tab that keeps running the old bundle will fail on the next
+            // lazy chunk it requests. Apply the update immediately instead
+            // of asking via a toast. The very first controllerchange (no
+            // controller -> a controller) is just this page's initial claim,
+            // not a version swap — only react from the second time on.
+            navigator.serviceWorker.addEventListener("controllerchange", () => {
+                if (!swHadController) {
+                    swHadController = true;
+                    return;
+                }
+                applyUpdateNow();
+            });
+        }
+
+        function applyUpdateNow() {
+            // Reload-loop guard, persisted across the reload itself (per
+            // tab, via sessionStorage): a genuine update reloads once; if
+            // controllerchange ever fires repeatedly (e.g. a build step
+            // that makes service-worker.js byte-different on every check),
+            // the 10s window breaks the ping-pong instead of reloading
+            // forever.
+            const KEY = "pxg-sw-reloaded-at";
+            let last = 0;
+            try { last = Number(sessionStorage.getItem(KEY)) || 0; } catch (e) { /* private mode */ }
+            if (Date.now() - last < 10000) return;
+            try { sessionStorage.setItem(KEY, String(Date.now())); } catch (e) { /* best effort */ }
+            location.reload();
+        }
+    </script>
+
+    <script>
+        if (location.hostname === "pixagram.com" || location.hostname === "www.pixagram.com") {
+            const s = document.createElement("script");
+            s.defer = true;
+            s.src = "https://static.cloudflareinsights.com/beacon.min.js";
+            s.setAttribute("data-cf-beacon", '{"token": "2251d9a6622d4c90bf65f06cea966658"}');
+            document.head.appendChild(s);
+        }
+    </script>
 </head>
 <body class="loading">
 <div id="app"></div>
+<script src="client/chunk_norris.min.js"></script>
 </body>
-<footer>
-    <!-- Service worker -->
-    <script type="text/javascript">
-
-        "use strict";
-        /* LOAD JS FILE (in two "moves") */
-        var _FIRED_IT_STATE = "";
-        var _LET_FIRE_IT = function(is_service_worker_activation_successful) {
-
-            return new Promise(function(resolve, reject){
-
-                var _MAIN_JS_FILE_ENDS_WITH = "norris.min.js";
-                var _PRE_FILES = Array.of("/client/chunk_norris.min.js");
-                var _POST_FILES = Array.of( "/src/fonts/normative/index.css", "/src/fonts/industry/index.css", "/client/chunk_norris.min.js");
-
-                if (is_service_worker_activation_successful) { console.log("GREAT, the service worker has been activated with success.") } else {console.log("GOOD, the service worker installation has been ignored successfully.")}
-
-                // Load pre-used (PRE) file or finally used ones (POST)
-                var fire_it = function (what) {
-
-                    var hrefs = new Array();
-                    var clean = !Boolean(is_service_worker_activation_successful);
-
-                    if (Boolean(what === "FIRST" && Boolean(_FIRED_IT_STATE !== "FIRST" && _FIRED_IT_STATE !== "LAST")) || Boolean(what === "LAST" && Boolean(_FIRED_IT_STATE !== "FIRST" && _FIRED_IT_STATE !== "LAST"))) {
-                        hrefs = hrefs.concat(_PRE_FILES); console.log("First files to load have been ignited.")
-                        _FIRED_IT_STATE = "FIRST";
-                    }
-
-                    if (Boolean(what === "LAST" && Boolean(_FIRED_IT_STATE === "FIRST" || _FIRED_IT_STATE !== "LAST"))) {
-                        hrefs = hrefs.concat(_POST_FILES); console.log("Last files to load have been ignited.")
-                        _FIRED_IT_STATE = "LAST";
-                    }
-
-                    var removed = [];
-
-                    if(clean){
-                        var all_hrefs = new Array(0).concat(_PRE_FILES, _POST_FILES);
-                        for (var i = 0; i < all_hrefs.length; i++) {
-                            var ss = all_hrefs[i];
-                            if (ss.endsWith(".js")) {
-                                removed = removed.concat(Array.from(document.querySelectorAll('script[src$="' + ss + '"]')).map(function (node) {return Promise.resolve(node.remove());}));
-                            }
-                        }
-                    }
-                    removed = removed.concat([Promise.resolve()]);
-                    return Promise.allSettled(removed).finally(function (){
-                        for (var i = 0; i < hrefs.length; i++) {
-                            var ss = hrefs[i];
-                            if (ss.endsWith(".js")) {
-                                var e = document.createElement("script"); e.setAttribute("src", ss); e.setAttribute("type", "text/javascript"); e.setAttribute(ss.endsWith(_MAIN_JS_FILE_ENDS_WITH) ? "defer" : "defer", "true");
-                                document.body.appendChild(e);
-                            } else if (ss.endsWith(".css")) {
-                                var e = document.createElement("link"); e.setAttribute("href", ss); e.setAttribute("rel", "stylesheet");
-                                document.body.appendChild(e);
-                            }
-                        }
-
-                        return Promise.resolve();
-                    });
-                };
-
-                // This event fires after doc ready state is interactive and before it is complete, it doesn't wait on resources to be loaded
-                document.addEventListener('readystatechange', function () {
-
-                    if (document.readyState === "complete") {resolve(fire_it("LAST"));}else { resolve(fire_it("FIRST")); }
-                });
-
-                // Prevent this function from being executed none, twice or more using parameters what
-                if (document.readyState === "complete") {resolve(fire_it("LAST"));}else { resolve(fire_it("FIRST")); }
-
-            });
-        };
-
-        /* TRY INSTALL SERVICE WORKER, FINALLY LOAD JS FILE */
-        var _REGISTER_SERVICE_WORKER = function() {
-            _FIRED_IT_STATE = "";
-            return new Promise(function(resolve, reject){
-                if ("serviceWorker" in navigator) {
-                    navigator.serviceWorker.register("/service-worker.js", {
-                        scope: "/"
-                    }).then(function(r) {
-                        r = r || {};
-                        _LET_FIRE_IT(true).catch(function(){
-                            reject();
-                        }).then(function(){resolve();});
-                    })
-                }else { _LET_FIRE_IT(false).then(function(){resolve();}); }
-            });
-        };
-
-        var _RELOAD = function() {
-            setTimeout(function (){
-                try{
-                    location.reload(true);
-                } catch (x){
-                    location.replace(location.href);
-                }
-            }, 100);
-        };
-
-        var _LISTEN_RELOAD = function() {
-            document.addEventListener('load', function () {
-                _REGISTER_SERVICE_WORKER().catch(_RELOAD).then(_LISTEN_RELOAD);
-            });
-        };
-
-        _REGISTER_SERVICE_WORKER().catch(_RELOAD).then(_LISTEN_RELOAD);
-
-    </script>
-</footer>
 </html>

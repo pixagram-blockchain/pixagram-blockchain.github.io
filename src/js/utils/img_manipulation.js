@@ -1,26 +1,5 @@
-import {scaler, ImageProcessor} from "./doppel/index";
 const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor;
 const AFunction = Object.getPrototypeOf( function(){}).constructor;
-
-const file_to_imagedata_resized = (file, resize_original_to, callback_function = () => {}, pool = null) => {
-
-    var t1 = Date.now();
-    const is_type_png = Boolean(file.type === "image/png");
-    const is_type_jpeg = Boolean(file.type === "image/jpg" || file.type === "image/jpeg");
-    const is_type_webp = Boolean(file.type === "image/webp");
-
-    imagedfailedcallback();
-
-    function imagedfailedcallback(){
-        file_to_base64(file, function (b64a){
-            base64_to_bitmap(b64a, function (imgbmp){
-                bitmap_to_imagedata(imgbmp, resize_original_to, function (imagedata2){
-                    callback_function(imagedata2);
-                }, pool)
-            }, pool);
-        }, pool);
-    }
-};
 
 var file_to_base64_process_function = new AFunction(`var t = function(file) {
     "use strict";
@@ -42,7 +21,7 @@ var file_to_base64_process_function = new AFunction(`var t = function(file) {
     
 }; return t;`)();
 
-const file_to_base64 = (file, callback_function = () => {}, pool = null) => {
+export const file_to_base64 = (file, callback_function = () => {}, pool = null) => {
 
     if(pool !== null) {
 
@@ -64,6 +43,7 @@ const file_to_base64 = (file, callback_function = () => {}, pool = null) => {
         });
     }
 };
+
 var base64_sanitize_process_function = function (base64, scale, resizer) {
    
     resizer = resizer || "pixelize";
@@ -148,7 +128,7 @@ var base64_sanitize_process_function = function (base64, scale, resizer) {
     });
 };
 
-const base64_sanitize = (base64, callback_function = () => {}, pool = null, scale = 1, resizer) => {
+export const base64_sanitize = (base64, callback_function = () => {}, pool = null, scale = 1, resizer) => {
 
     pool = null;
     if(pool !== null) {
@@ -191,7 +171,7 @@ var base64_to_bitmap_process_function = new AsyncFunction(`var t = async functio
 
 }; return t;`)();
 
-const base64_to_bitmap = (base64, callback_function = () => {}, pool = null) => {
+export const base64_to_bitmap = (base64, callback_function = () => {}, pool = null) => {
 
         if(pool !== null) {
 
@@ -215,12 +195,12 @@ const base64_to_bitmap = (base64, callback_function = () => {}, pool = null) => 
 
 };
 
-const file_to_bitmap = (file_or_blob, callback_function) => {
+export const file_to_bitmap = (file_or_blob, callback_function) => {
 
     createImageBitmap(file_or_blob).then(callback_function);
 }
 
-const bitmap_to_imagedata = (bitmap, resize_to =  1920*1080, callback_function = () => {}) => {
+export const bitmap_to_imagedata = (bitmap, resize_to =  1920*1080, callback_function = () => {}) => {
 
     let scale = 1;
     while (Math.round(bitmap.width * scale) * Math.round(bitmap.height * scale) > resize_to) { scale -= 0.01; }
@@ -273,7 +253,7 @@ const bitmap_to_imagedata = (bitmap, resize_to =  1920*1080, callback_function =
         }
 };
 
-const imagedata_to_bitmap = (imgd, resize_to =  1920*1080, callback_function = () => {}) => {
+export const imagedata_to_bitmap = (imgd, resize_to =  1920*1080, callback_function = () => {}) => {
 
         let scale = 1;
         while (Math.round(imgd.width * scale) * Math.round(imgd.height * scale) > resize_to) { scale -= 0.01; }
@@ -347,7 +327,7 @@ var imagedata_to_base64_process_function = new AFunction(`var t = function(image
 
 }; return t;`)();
 
-const imagedata_to_base64 = (imagedata, type= "image/png", callback_function = () => {}, pool = null) => {
+export const imagedata_to_base64 = (imagedata, type= "image/png", callback_function = () => {}, pool = null) => {
 
         if(pool !== null) {
 
@@ -370,5 +350,3 @@ const imagedata_to_base64 = (imagedata, type= "image/png", callback_function = (
         }
 
 };
-
-module.exports = { file_to_imagedata_resized, file_to_base64, base64_to_bitmap, bitmap_to_imagedata, imagedata_to_base64, base64_sanitize, file_to_bitmap }

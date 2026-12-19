@@ -1,2 +1,8 @@
 User-agent: *
 Allow: /
+# A reader's own feed: different for everyone, nothing to index.
+Disallow: /feed
+# Where the installed app receives a share.
+Disallow: /share-target/
+
+Sitemap: https://pixagram.com/sitemap.xml

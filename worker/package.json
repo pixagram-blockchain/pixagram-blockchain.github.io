@@ -1,0 +1,23 @@
+{
+  "name": "pixagram-web-worker",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Cloudflare Worker that hosts pixagram.com: static assets + server-rendered HTML for posts, profiles, feeds and portals.",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@jsquash/webp": "^1.5.0",
+    "micromark": "^4.0.2",
+    "micromark-extension-gfm": "^3.0.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4.176.0"
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
+}

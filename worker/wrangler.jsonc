@@ -1,0 +1,68 @@
+{
+    "$schema": "./node_modules/wrangler/config-schema.json",
+    "name": "pixagram-web",
+    "main": "src/index.js",
+    "compatibility_date": "2026-12-01",
+
+    // Until the cut-over the Worker answers on its workers.dev address only
+    // (and tells crawlers not to index that address). To go live, uncomment
+    // "routes" — see docs/CLOUDFLARE.md, "Cut-over".
+    "workers_dev": true,
+    // "routes": [
+    //     { "pattern": "pixagram.com", "custom_domain": true },
+    //     { "pattern": "www.pixagram.com", "custom_domain": true }
+    // ],
+
+    // The static build, assembled by scripts/cf-assets.mjs. Files are served
+    // without running the Worker; the Worker runs for every other address.
+    // html_handling "none": files keep their exact names (the sign-in pop-up
+    // returns to /signin-callback.html, which must not be redirected).
+    "assets": {
+        "directory": "../dist",
+        "binding": "ASSETS",
+        "html_handling": "none",
+        "not_found_handling": "none"
+    },
+
+    // The post index the sitemap is written from (src/sitemap.js).
+    "d1_databases": [
+        { "binding": "DB", "database_name": "pixagram-seo" }
+    ],
+
+    // Build files over the 25 MiB static-asset limit (the ONNX runtime).
+    "r2_buckets": [
+        { "binding": "BIG_ASSETS", "bucket_name": "pixagram-big-assets" }
+    ],
+
+    // The deployed version's id: part of the page cache key (src/index.js).
+    "version_metadata": { "binding": "CF_VERSION_METADATA" },
+
+    // Keeps the post index up to date.
+    "triggers": { "crons": ["*/10 * * * *"] },
+
+    "vars": {
+        // The address search engines should keep. Every canonical URL, share
+        // preview and sitemap entry is written with it, whatever host served
+        // the request.
+        "SITE_ORIGIN": "https://pixagram.com",
+        // Tried in order; the next one is used when a node does not answer.
+        "API_NODES": "https://api.pixagram.com,https://pixarex.net,https://merlion.surf",
+        // Per node. A page gives up after 5 s in all (PAGE_BUDGET_MS).
+        "API_TIMEOUT_MS": "2500",
+        // Same proxy as the app (utils/api/sanitizer.js). "" serves post
+        // images from their original address.
+        "IMAGE_PROXY_BASE": "https://pixa-image-service.p1x4.workers.dev/?url=",
+        // "on": artworks are also served enlarged to about 1200 px, as PNG,
+        // for Google Images and share previews. Needs the Workers Paid plan
+        // (the Free plan's 10 ms of CPU per request is not enough).
+        "ART_UPSCALE": "on",
+        // "off": posts marked NSFW are not indexed, listed or previewed.
+        "INDEX_NSFW": "off",
+        // Pages of 20 posts one Cron run reads: the newest ones, and (until
+        // the whole chain has been read once) the older ones.
+        "SITEMAP_HEAD_PAGES": "10",
+        "SITEMAP_BACKFILL_PAGES": "20"
+    },
+
+    "observability": { "enabled": true }
+}

@@ -1,5 +1,5 @@
 import renderToString from 'preact-render-to-string'
-import svg64 from "svg64/dist/svg64.module.js";
+import svg64 from "svg64";
 
 function _hexToRGB(h) {
 
@@ -22,7 +22,7 @@ function _RGBToHex(r,g,b) {
     return "#" + r + g + b;
 }
 
-function get_svg_in_b64(Component, bw = false) {
+export default function get_svg_in_b64(Component, bw = false) {
 
     let svg_string = renderToString(Component);
 
@@ -41,5 +41,3 @@ function get_svg_in_b64(Component, bw = false) {
 
     return svg64(svg_string);
 }
-
-module.exports = get_svg_in_b64;

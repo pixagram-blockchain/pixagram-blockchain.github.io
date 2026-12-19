@@ -1,0 +1,150 @@
+# Builds pixagram.com from source and deploys it to Cloudflare Workers.
+#
+#   build    install → webpack build → assemble dist/ → test the Worker
+#            runs on every push to main, every pull request, and by hand
+#   deploy   upload the files over 25 MiB to R2 → wrangler deploy
+#            runs after a successful build, for main only
+#
+# The app is built here, from src/ and the lockfile, so client/ no longer
+# has to be built and committed by hand for this deployment (GitHub Pages
+# still serves the committed client/ until it is switched off).
+#
+# What the build needs from the repository:
+#   package-lock.json   in step with package.json (`npm ci` refuses otherwise)
+#   webpack.ci.js       the production config without the bundle analyzer
+#
+# Repository secrets, read by the deploy job only
+# (Settings → Secrets and variables → Actions):
+#   CLOUDFLARE_API_TOKEN   may edit Workers scripts and routes, D1 and R2
+#   CLOUDFLARE_ACCOUNT_ID  the account's id
+name: Build and deploy
+
+on:
+  push:
+    branches: ["main"]
+    paths-ignore: ["**.md", "docs/**", "LICENSE"]
+  pull_request:
+    paths-ignore: ["**.md", "docs/**", "LICENSE"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run per branch at a time. A newer push to a pull request replaces the
+# run in progress; a deployment of main is always allowed to finish.
+concurrency:
+  group: cloudflare-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            worker/package-lock.json
+
+      # Exactly the versions in package-lock.json. Fails when the lockfile
+      # and package.json disagree: run `npm install` and commit the lockfile.
+      - name: Install the app's dependencies
+        run: npm ci
+
+      # `npm run build` with one difference: no bundle analyzer, which would
+      # keep the job running until it times out (see webpack.ci.js).
+      - name: Build the app
+        run: npm run build -- --config webpack.ci.js
+
+      # dist/ (static assets), dist-big/ (files over 25 MiB, for R2), and the
+      # service worker's version, taken from the content of the build.
+      - name: Assemble what is published
+        run: node scripts/cf-assets.mjs
+
+      - name: Install the Worker's dependencies
+        working-directory: worker
+        run: npm ci
+
+      - name: Test the Worker
+        working-directory: worker
+        run: npm test
+
+      # Bundles the Worker and reads every asset, as a deploy would, without
+      # touching Cloudflare (no credentials in this job).
+      - name: Check the deployment bundles
+        working-directory: worker
+        run: npx wrangler deploy --dry-run
+        env:
+          WRANGLER_SEND_METRICS: "false"
+
+      # One tar file, so hidden folders (.well-known) and exact names survive.
+      - name: Pack the build
+        run: tar -czf site.tar.gz dist dist-big
+
+      - name: Keep the build for the deploy job
+        uses: actions/upload-artifact@v7
+        with:
+          name: site
+          path: site.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy:
+    name: Deploy
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    # Never two deployments at once, whatever started them.
+    concurrency:
+      group: cloudflare-deploy
+      cancel-in-progress: false
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # No dependency cache in the job that holds the Cloudflare token.
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Fetch the build
+        uses: actions/download-artifact@v8
+        with:
+          name: site
+
+      - name: Unpack the build
+        run: tar -xzf site.tar.gz && rm site.tar.gz
+
+      - name: Install the Worker's dependencies
+        working-directory: worker
+        run: npm ci
+
+      # Before the deploy, so a new build never asks for a file that is not
+      # in R2 yet.
+      - name: Upload files over 25 MiB to R2
+        run: node scripts/cf-big-assets.mjs
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
+
+      - name: Deploy
+        working-directory: worker
+        run: npx wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"

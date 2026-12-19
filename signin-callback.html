@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pixagram</title>
+    <style>
+        html, body { height: 100%; margin: 0; background: #000; color: #bdbdbd; }
+        body { display: flex; align-items: center; justify-content: center; font: 14px/1.4 system-ui, sans-serif; text-align: center; padding: 24px; box-sizing: border-box; }
+    </style>
+</head>
+<body>
+    <p id="note"></p>
+    <!--
+        Where Google / Apple send the sign-up's bot-check pop-up back to
+        (CreateAccountDialog.js, "Bot check with a Google / Apple account").
+
+        The provider appends its answer to this address — "#id_token=…&state=…",
+        or "…error=…&state=…" when the person said no. This page does one thing
+        with it: hand it to the sign-up dialog that opened the pop-up, then
+        close. It reads nothing, stores nothing and loads nothing else; the
+        dialog checks the `state` and the account worker verifies the token.
+
+        This address is registered with both providers (Google: "Authorized
+        redirect URIs"; Apple: "Return URLs") — renaming the file means
+        changing it there, in SOCIAL_CALLBACK_PATH of the dialog and in the
+        service worker's exemption, together.
+
+        No framework, no app shell: the service worker lets this one page
+        through untouched instead of answering with the app (service-worker.js).
+    -->
+    <script>
+        (function () {
+            "use strict";
+            var answer = String(window.location.hash || "").replace(/^#/, "");
+            if (!answer) answer = String(window.location.search || "").replace(/^\?/, "");
+
+            // Out of the address bar and of this window's history at once.
+            try { window.history.replaceState(null, "", window.location.pathname); } catch (e) {}
+
+            var note = document.getElementById("note");
+            if (!answer) {
+                // Opened by hand, or the provider sent nothing back.
+                note.textContent = "Nothing to do here — you can close this window.";
+                return;
+            }
+
+            var message = { type: "pixa-signin", payload: answer };
+
+            // 1. The window that opened this pop-up, on this very origin only.
+            try {
+                if (window.opener && window.opener !== window) {
+                    window.opener.postMessage(message, window.location.origin);
+                }
+            } catch (e) {}
+
+            // 2. Same-origin broadcast: still reaches the dialog where the
+            //    browser has cut the link between the pop-up and its opener.
+            try {
+                var channel = new BroadcastChannel("pixa-signin");
+                channel.postMessage(message);
+                setTimeout(function () { try { channel.close(); } catch (e) {} }, 500);
+            } catch (e) {}
+
+            // 3. Done. (A window the browser will not let a script close
+            //    — it was not opened by one — says so instead.)
+            setTimeout(function () {
+                try { window.close(); } catch (e) {}
+                note.textContent = "You can close this window.";
+            }, 120);
+        })();
+    </script>
+    <noscript>JavaScript is needed to finish. You can close this window.</noscript>
+</body>
+</html>

@@ -1,4 +1,4 @@
-const typography = {
+export const typography = {
     h1: {
         fontFamily: `"Industry Book", "Normative Pro"`
     },
@@ -27,7 +27,7 @@ const typography = {
         fontFamily: `"Normative Pro", "Industry Book"`
     },
     body2: {
-        fontFamily: `"Normative Pro", "Industry Book"`
+        fontFamily: `"Industry Book", "Normative Pro"`
     },
     button: {
         fontFamily: `"Industry Book", "Normative Pro"`
@@ -45,5 +45,3 @@ const typography = {
         fontFamily: `"Normative Pro", "Industry Book"`
     },
 }
-
-module.exports = typography;

@@ -1,7 +1,7 @@
-import steem from "@ericet/steem-js";
+import steem from "pixa-js";
 import { QRCodeStyling, browserUtils } from "./qr";
 
-class SteemPaperWallet {
+export default class SteemPaperWallet {
     constructor(username, legalname) {
         this.username = username;
         this.legalname = legalname;
@@ -117,5 +117,3 @@ class SteemPaperWallet {
         ctx.fillText(text, x, y);
     }
 }
-
-module.exports = SteemPaperWallet;

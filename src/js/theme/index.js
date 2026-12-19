@@ -1,15 +1,14 @@
 import {createTheme} from "@material-ui/core/styles";
 
-import lightPalette from "./lightPalette";
-import overrides from "./overrides";
-import typography from "./typography";
+import {palette} from "./lightPalette";
+import {overrides} from "./overrides";
+import {props} from "./props";
+import {typography} from "./typography";
 
 
-const lightTheme = createTheme({
-    palette: lightPalette,
+export const lightTheme = createTheme({
+    palette,
     overrides,
+    props,
     typography
 });
-module.exports = {
-    lightTheme: lightTheme
-};

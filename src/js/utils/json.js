@@ -1,5 +1,5 @@
 // This function is required because JSON is weird with some char
-function clean_json_text(json_text) {
+export function clean_json_text(json_text) {
 
     json_text = json_text.replace(/\\n/g, "\\n")
         .replace(/\\'/g, "\\'")
@@ -15,7 +15,3 @@ function clean_json_text(json_text) {
 
     return json_text;
 }
-
-module.exports = {
-    clean_json_text: clean_json_text
-};
