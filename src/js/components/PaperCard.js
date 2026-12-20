@@ -17,11 +17,13 @@ import { voteSign } from '../utils/voteValue';
 import { votesWithLocalVote } from '../utils/voteSync';
 import { pngdby } from '../utils/png-db';
 import PaperCardActions from './PaperCardActions';
+import PaperCardMentions, { hasMentions, mentionsLayoutKey } from './PaperCardMentions';
 import ProfileHoverAnchor from './ProfileHoverCard';
 import FadeAvatar from './FadeAvatar';
 import { ErrorBoundary } from './ErrorBoundary';
 import { t, tnode, useLanguage } from '../utils/text';
 import { isStoreBuild } from '../utils/store';
+import { isPromoted } from '../utils/promotion';
 
 // ── Store builds (Google Play / App Store, utils/store.js) ──────────────
 // The store policies count a blurred nude as a nude, so there a mature
@@ -35,7 +37,7 @@ const STORE_HIDE = isStoreBuild();
 // Version stamp — check in console: window.__PIXA_VERSIONS__
 if (typeof window !== 'undefined') {
     if (!window.__PIXA_VERSIONS__) window.__PIXA_VERSIONS__ = {};
-    window.__PIXA_VERSIONS__.PaperCard = '4.15.0-bitmap-renders';
+    window.__PIXA_VERSIONS__.PaperCard = '4.16.0-mentions';
 }
 
 // ── Async, non-critical NSFW detector loading ───────────────────────
@@ -110,17 +112,24 @@ export function isArtworkBlurred(data, id, nsfwEnabled) {
 // Votes, payout, avatar and date repaint inside the same box and are left
 // out on purpose. `entry` is the masonry entry `{ item, size }`; one string
 // per entry object, so a render costs a WeakMap lookup per cell.
+//
+// The line above the header (PaperCardMentions) adds to the height too. Its
+// "Reblogged by …" part is the card's own data and is cached with the rest.
+// Its "Promoted · …" part only shows in a Promoted listing: the page says so
+// with `showPromoted` — the value it hands the card — and that part is added
+// per call, since the same entry can be asked about under either.
 const LAYOUT_KEYS = new WeakMap();
-export function paperCardLayoutKey(entry) {
+export function paperCardLayoutKey(entry, showPromoted) {
     if (!entry) return undefined;
     let key = LAYOUT_KEYS.get(entry);
     if (key === undefined) {
         const size = entry.size || {};
         const item = entry.item || {};
-        key = (size.width || 0) + 'x' + (size.height || 0) + '|' + (item.title || '');
+        key = (size.width || 0) + 'x' + (size.height || 0) + '|' + (item.title || '')
+            + '|' + mentionsLayoutKey(item, false);
         LAYOUT_KEYS.set(entry, key);
     }
-    return key;
+    return showPromoted && isPromoted(entry.item) ? key + 'p' : key;
 }
 
 const styles = theme => ({
@@ -199,6 +208,10 @@ const styles = theme => ({
         },
         '& .MuiCardHeader-avatar': { marginRight: '8px', userSelect: 'none' },
     },
+    // Under the mentions line ("Reblogged by …", "Promoted · …") the header
+    // gives up half of its top padding: the line already opens the card.
+    // `&&` outranks MuiCardHeader's own padding whatever the sheets' order.
+    cardHeaderUnderMentions: { '&&': { paddingTop: 8 } },
 });
 
 function shallowEqual(a, b) {
@@ -687,7 +700,10 @@ const CanvasImage = memo(function CanvasImage({
 function PaperCardInner({
                             classes, data = {}, id, locales, renderer, mode, nsfw, selected,
                             image_width, image_height, column_width, size, onOpen, visible, onMenuClick,
-                            api, voter, onVoteChange, onCommentsClick
+                            api, voter, onVoteChange, onCommentsClick,
+                            // In a Promoted listing: the card says what was burned
+                            // for its post (PaperCardMentions).
+                            showPromoted = false
                         }) {
     // Re-render when the UI language changes. This is load-bearing here, not
     // just tidy: PaperCard is wrapped in two memo() layers below whose
@@ -972,8 +988,12 @@ function PaperCardInner({
             key={id}
             className={classes.card + (selected ? ' Mui-selected' : '') + (hasBeenVisible ? ' shown' : ' hidden')}
         >
+            {/* Why the card is here when its author and date do not say:
+                "Reblogged by …" on a profile or in a feed, "Promoted · …"
+                in a Promoted listing. Nothing at all for any other card. */}
+            <PaperCardMentions data={data} showPromoted={showPromoted} />
             <CardHeader
-                className={classes.cardHeader}
+                className={classes.cardHeader + (hasMentions(data, showPromoted) ? ' ' + classes.cardHeaderUnderMentions : '')}
                 avatar={
                     <FadeAvatar
                         component="a"
@@ -1094,7 +1114,8 @@ const StyledPaperCard = memo(
         prev.locales === next.locales &&
         prev.image_height === next.image_height &&
         prev.image_width === next.image_width &&
-        prev.voter === next.voter
+        prev.voter === next.voter &&
+        prev.showPromoted === next.showPromoted
     )
 );
 
@@ -1116,6 +1137,7 @@ const PaperCard = memo(
         prev.image_height === next.image_height &&
         prev.image_width === next.image_width &&
         prev.voter === next.voter &&
+        prev.showPromoted === next.showPromoted &&
         shallowEqual(prev.style, next.style)
     )
 );

@@ -425,7 +425,32 @@ export default {
             "bookmarked": "Enregistré",
             "bookmark_removed": "Signet supprimé",
             "failed_to_copy_link": "Échec de la copie du lien",
-            "check_this_out": "À découvrir"
+            "check_this_out": "À découvrir",
+            "reblog": "Rebloguer",
+            "undo_reblog": "Annuler le reblog",
+            "promote": "Sponsoriser",
+            "reblogged": "Publication rebloguée",
+            "reblog_removed": "Reblog annulé",
+            "failed_to_reblog": "Échec du reblog"
+        },
+        "promote_post_dialog": {
+            "promote_this_post": "Sponsoriser cette publication",
+            "burn_pxs_to_list_this_post": "Brûlez des PXS pour afficher cette publication dans l’onglet Sponsorisé. Les publications y sont classées selon le total brûlé pour chacune, et y restent jusqu’à leur versement.",
+            "promoted_so_far": "Sponsorisé à ce jour",
+            "listed_until": "Affichée jusqu’au",
+            "your_balance": "Votre solde",
+            "only_a_post_can_be_promoted": "Seule une publication peut être sponsorisée, pas une réponse.",
+            "this_post_has_been_paid_out": "Cette publication a déjà reçu son versement : elle ne peut plus apparaître dans l’onglet Sponsorisé.",
+            "the_amount_is_above_your_balance": "Le montant dépasse votre solde.",
+            "the_minimum_is_amount": "Le minimum est de {{amount}}.",
+            "the_pxs_is_sent_to_null_and": "Les PXS sont envoyés à @null et brûlés : aucun remboursement n’est possible. Vous signez avec votre clé active.",
+            "promote": "Sponsoriser",
+            "promoted_with_amount": "Sponsorisée avec {{amount}}",
+            "failed_to_promote_post": "Échec de la sponsorisation"
+        },
+        "promoted_empty_state": {
+            "nothing_is_promoted_right_now": "Rien n’est sponsorisé pour le moment",
+            "promote_a_post_from_its_menu": "Sponsorisez une publication depuis son menu : elle apparaît ici, classée selon les PXS brûlés pour elle, jusqu’à son versement."
         },
         "editor_toolbar": {
             "bold_ctrl_b": "Gras (Ctrl+B)",
@@ -4638,7 +4663,9 @@ export default {
             "root_type_blog_post": "Article de blog",
             "root_type_artwork": "Œuvre",
             "failed_to_vote": "Échec du vote",
-            "date_by_author_to_recipient": "{{date}} par {{author}}, en réponse à {{recipient}}"
+            "date_by_author_to_recipient": "{{date}} par {{author}}, en réponse à {{recipient}}",
+            "reblogged_by": "Reblogué par {{name}}",
+            "promoted_amount": "Sponsorisé · {{amount}}"
         },
         "community_image": {
             "portal_name": "Portail / {{name}}"

@@ -52,8 +52,9 @@ export const PAGE_ROUTES = [
 // catch-all matches its page part. A navigation element is only printed as a
 // link (utils/link) when this holds for its address — an address the app can
 // push while a page is up but that no route matches would open an empty
-// shell in a new tab. (None should exist. Community's fourth sort is one:
-// its tab pushes "/portal-N/votes", the community route lists "promoted".)
+// shell in a new tab. (None should exist. Community's fourth sort was one —
+// its tab pushed "/portal-N/votes" where the community route lists
+// "promoted" — until it became the portal's Promoted listing.)
 export function isRoutablePath(pathname) {
     const page = String(pathname || "").split("#")[0].split("?")[0];
     const { path } = splitMetaPath(page);

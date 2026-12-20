@@ -29,6 +29,8 @@ import useFeedDiscovery, { isDiscoveryCard, discoveryCardLayoutKey, discoveryEnt
 import Tab from "@material-ui/core/Tab";
 import Tabs from "@material-ui/core/Tabs";
 import PaperCardMenuOption from "../components/PaperCardMenuOption";
+import PromotedEmptyState from "../components/PromotedEmptyState";
+import { promotionFieldsOf, promotedMillisOf, withKnownPromotion } from "../utils/promotion";
 import { ProfileHoverCardLayer } from "../components/ProfileHoverCard";
 import CreateFab from "../components/CreateFab";
 import MonetizationOnRounded from "@material-ui/icons/MonetizationOnRounded";
@@ -65,6 +67,12 @@ const LazyPostDialog = React.lazy(loadPostDialog);
 const loadOwnPostDialogs = () => import("../components/EditPostDialog");
 const LazyEditPostDialog = React.lazy(loadOwnPostDialogs);
 const LazyDeletePostDialog = React.lazy(() => loadOwnPostDialogs().then(m => ({ default: m.DeletePostDialog })));
+
+// The card menu's "Promote" (burn PXS for a post): loads on first use and
+// stays mounted afterwards.
+const LazyPromotePostDialog = React.lazy(() => import("../components/PromotePostDialog"));
+// The promote dialog before its first use: not mounted at all.
+const PROMOTE_CLOSED = Object.freeze({ open: false, data: null });
 
 // Suspense fallback for a lazily-loaded dialog. Shown ONLY on a cold open —
 // when the dialog's chunk isn't cached yet because idle-prefetch hasn't run.
@@ -178,6 +186,29 @@ const styles = theme => ({
 // ╚══════════════════════════════════════════════════════════════════════╝
 
 const SORT_METHODS = ['created', 'hot', 'trending', 'promoted'];
+
+// ── The Promoted listing ───────────────────────────────────────────────
+// The fourth sort lists the posts PXS was burned for (utils/promotion), by
+// what was burned, for as long as they await their payout. Two things set
+// it apart from the other three on this page: its cards say what was burned
+// for them — the figure that ranks them — and it can be genuinely empty.
+
+// Whether a list key ("feed|promoted|tag", see cacheKeyFor) names it.
+const isPromotedListKey = (key) => typeof key === 'string' && key.split('|')[1] === 'promoted';
+
+// What fetchAndEnrichPosts answers when the listing could NOT BE READ: no
+// rows, like an empty listing, so every caller carries on as before — and
+// loadPage tells the two apart by identity. Only an empty listing that was
+// read may be shown as "nothing is promoted right now".
+const ROWS_NOT_READ = Object.freeze([]);
+
+// Fingerprint of a list's promoted totals. A reload that returns the same
+// posts in the same order with new totals still has to be committed.
+const promotedSignature = (cards) => {
+    let s = '';
+    for (const c of (cards || [])) s += promotedMillisOf(c) + ';';
+    return s;
+};
 
 // ImageMeasurer accessors — hoisted so they're referentially stable across
 // renders. Inline `item => item.image` lambdas handed ImageMeasurer a fresh
@@ -445,6 +476,11 @@ const enrichPostForCard = (post, account, voterProfiles) => {
         json_metadata: post.json_metadata || '',
         children: post.children ?? 0,
         commentsNumber: post.children ?? 0,
+        // What was burned for the post and when it is paid out: the
+        // "Promoted · …" line of the Promoted listing, the card menu's
+        // "Promote" (utils/promotion). The other card builders carry them
+        // the same way.
+        ...promotionFieldsOf(post),
     };
 };
 
@@ -575,15 +611,21 @@ const fetchAndEnrichPosts = async (api, sort, tag, existingPosts, pagination, on
         console.warn('[Feed] database.getDiscussions(created) ignored the pagination cursor — retrying via bridge');
     }
 
+    // `strict`: the bridge read throws where it would answer [] for a
+    // listing it could not read, so "no rows" can be told from "not read"
+    // (ROWS_NOT_READ). Nothing else changes for the callers: both are empty.
+    let notRead = false;
     if (!Array.isArray(posts) || posts.length === 0 || staleDbPage) {
         const rankedOpts = {
             sort,
             tag: tag || null,
             limit,
             ...(pagination || {}),
+            strict: true,
         };
         posts = await api.communities.getRankedPosts(rankedOpts).catch(e => {
             console.warn(`[Feed] getRankedPosts(${sort}) failed:`, e.message);
+            notRead = true;
             return [];
         });
     }
@@ -596,7 +638,7 @@ const fetchAndEnrichPosts = async (api, sort, tag, existingPosts, pagination, on
         && posts[0].permlink === pagination.start_permlink) {
         posts = posts.slice(1);
     }
-    if (!posts.length) return [];
+    if (!posts.length) return notRead ? ROWS_NOT_READ : [];
 
     // Build the card list from a (possibly empty) account map. Dedup against
     // the existing list happens here so phase 1 and phase 2 agree on
@@ -741,6 +783,13 @@ const useFeedData = (api, pathname, gridBridgeRef) => {
     // while `posts` still holds the old list; the mirror effect below uses
     // this to avoid writing that old list under the new key.
     const postsKeyRef = useRef("");
+    // Whether that list was READ — false for the empty list a failed read
+    // leaves. Moves with postsKeyRef, in the same commits: an empty list is
+    // only "nothing is promoted right now" when the listing said so.
+    const postsReadRef = useRef(false);
+    // The debounced reload of the listing on screen, while the refetch
+    // effect below is subscribed (it owns the timer).
+    const scheduleRefetchRef = useRef(null);
 
     // Pathname changes
     useEffect(() => {
@@ -825,6 +874,7 @@ const useFeedData = (api, pathname, gridBridgeRef) => {
                 // A vote cast since this list was cached is re-applied from
                 // the pending registry — the cached rows predate it.
                 postsKeyRef.current = cacheKey;
+                postsReadRef.current = true;
                 setPosts(overlayPendingVotes(cached.posts));
                 setDataVersion(v => v + 1);
                 if (freshLayout) { setLayoutEpoch(e => e + 1); freshLayout = false; }
@@ -854,10 +904,19 @@ const useFeedData = (api, pathname, gridBridgeRef) => {
             // A newer loadPage for another listing (tab click mid-fetch)
             // owns the screen now: don't paint this one over it.
             if (cacheKeyRef.current !== cacheKey) return fetched;
+            // The listing could not be read (not: it is empty). Rows of this
+            // very listing already on screen — a cache-served list, or the
+            // one a refresh was meant to renew — are worth more than the
+            // blank a failed read would leave: they stay.
+            const wasRead = fetched !== ROWS_NOT_READ;
+            if (!wasRead && postsKeyRef.current === cacheKey && (postsRef.current || []).length > 0) {
+                setIsLoading(false);
+                return postsRef.current;
+            }
             // hivemind lags the head block by a block or two: a vote cast a
             // moment ago is not in `fetched` yet. The pending registry puts it
             // back (and drops the record once the chain does show it).
-            const enriched = overlayPendingVotes(fetched);
+            const enriched = overlayPendingVotes(wasRead ? fetched : []);
             const replaced = postsSignature(enriched) !== postsSignature(postsRef.current);
             batch(() => {
                 // Only commit when the content is genuinely new. A
@@ -869,18 +928,23 @@ const useFeedData = (api, pathname, gridBridgeRef) => {
                 // layoutEpoch, the full reset.
                 if (!servedFromCache || replaced) {
                     postsKeyRef.current = cacheKey;
+                    postsReadRef.current = wasRead;
                     setPosts(enriched);
                     viewCache.set(cacheKey, { posts: enriched });
                     setDataVersion(v => v + 1);
                     if (freshLayout) setLayoutEpoch(e => e + 1);
-                } else if (votesSignature(enriched) !== votesSignature(postsRef.current)) {
+                } else if (votesSignature(enriched) !== votesSignature(postsRef.current)
+                    || (sort === 'promoted' && promotedSignature(enriched) !== promotedSignature(postsRef.current))) {
                     // Same membership, fresher vote/payout data — a vote (ours
                     // or anyone's) landed since the cached list was stored.
                     // Commit it as is: card heights don't depend on votes.
                     // Previously this branch kept the stale cached rows, so a
                     // vote shown optimistically vanished on the next sort
                     // round-trip and never came back.
+                    // The Promoted listing's totals likewise: more burned for
+                    // a post that keeps its rank changes no height either.
                     postsKeyRef.current = cacheKey;
+                    postsReadRef.current = wasRead;
                     setPosts(enriched);
                     viewCache.patch(cacheKey, { posts: enriched });
                 }
@@ -965,6 +1029,8 @@ const useFeedData = (api, pathname, gridBridgeRef) => {
                 loadPage(sortIndex, path);
             }, 5500);
         };
+        // Also for a promotion sent from this page (handlePostPromoted).
+        scheduleRefetchRef.current = scheduleRefetch;
 
         const isRelevantToFeed = (payload) => {
             const currentTag = parseTagFromPathname(feedIdRef.current.path);
@@ -1009,6 +1075,7 @@ const useFeedData = (api, pathname, gridBridgeRef) => {
         api.eventEmitter.on('content_updated', onContentUpdated);
         return () => {
             if (refetchTimer) clearTimeout(refetchTimer);
+            if (scheduleRefetchRef.current === scheduleRefetch) scheduleRefetchRef.current = null;
             api.eventEmitter.off('post_published', onPostPublished);
             api.eventEmitter.off('content_deleted', onContentDeleted);
             api.eventEmitter.off('content_updated', onContentUpdated);
@@ -1091,6 +1158,29 @@ const useFeedData = (api, pathname, gridBridgeRef) => {
         setPosts(prev => prev.map(p => applyVoteToPost(p, permlink, voter, weight)));
     }, []);
 
+    // A promotion sent from this page (PromotePostDialog → onPromoted). The
+    // dialog has recorded the burn (rememberPromotion), so the post's total
+    // is known here before the indexer has it: restate the card — a new
+    // object, so the memoized card repaints its "Promoted · …" line — and,
+    // in the Promoted listing, read the listing again once the indexer has
+    // caught up: the burn may have moved the post up, or brought it in.
+    const handlePostPromoted = useCallback((card) => {
+        if (!card) return;
+        setPosts(prev => {
+            let hit = false;
+            const next = prev.map(p => {
+                if (p.id !== card.id) return p;
+                const restated = withKnownPromotion(p);
+                if (restated !== p) hit = true;
+                return restated;
+            });
+            return hit ? next : prev;
+        });
+        if (SORT_METHODS[feedIdRef.current.sortIndex] === 'promoted' && scheduleRefetchRef.current) {
+            scheduleRefetchRef.current();
+        }
+    }, []);
+
     // Pull-to-refresh: revalidate the listing on screen (same feed identity,
     // so no masonry reset — MasonryExtended re-flows what changed). Resolves
     // once the fetch has landed, which is what the spinner waits for.
@@ -1122,7 +1212,14 @@ const useFeedData = (api, pathname, gridBridgeRef) => {
         // the list — unlike the pathname prop, which is the post's address
         // while the overlay is open.
         listKey: postsKeyRef.current,
-        handleSortingChange, handleVoteChange, loadMorePosts, markPostDeleted, refresh,
+        // Whether that listing was read (false: the empty list a failed read
+        // leaves) — in step with the list the same way.
+        listRead: postsReadRef.current,
+        // Whether it is also the listing the reader asked for last. False
+        // from a tab click (or a tag link) until that listing's own rows are
+        // committed: the rows of the previous one stay on screen meanwhile.
+        listCurrent: postsKeyRef.current !== "" && postsKeyRef.current === cacheKeyRef.current,
+        handleSortingChange, handleVoteChange, handlePostPromoted, loadMorePosts, markPostDeleted, refresh,
         consumePendingScrollRestore, saveScrollPosition,
     };
 };
@@ -1619,10 +1716,17 @@ const Feed = ({ classes, settings, pathname, api }) => {
     // grid is built after it), set right after useFeedGrid below.
     const gridBridgeRef = useRef(null);
     const {
-        sorting, posts, loggedInUser, accountResolved, listKey, dataVersion, layoutEpoch,
-        handleSortingChange, handleVoteChange, loadMorePosts, loadingMore,
+        sorting, posts, loggedInUser, accountResolved, listKey, listRead, listCurrent, dataVersion, layoutEpoch,
+        handleSortingChange, handleVoteChange, handlePostPromoted, loadMorePosts, loadingMore,
         consumePendingScrollRestore, saveScrollPosition, markPostDeleted, refresh,
     } = useFeedData(api, pathname, gridBridgeRef);
+
+    // The Promoted listing is the one on screen: its cards say what was
+    // burned for them. From listKey, which moves with the list — not from
+    // the tab or the URL, which name the listing still being fetched.
+    const promotedListing = isPromotedListKey(listKey);
+    const promotedListingRef = useRef(promotedListing);
+    promotedListingRef.current = promotedListing;
 
     // Delete animation (useCellExit): `exitingKeys` makes the masonry scale
     // the leaving card down and fade it out; `exitedKeys` keeps it out of
@@ -1687,6 +1791,13 @@ const Feed = ({ classes, settings, pathname, api }) => {
     // Own-post management dialogs (opened from the card ⋮ menu)
     const [editPostData, setEditPostData] = useState(null);
     const [deletePostData, setDeletePostData] = useState(null);
+    // "Promote" on a post's menu opens PromotePostDialog, which owns the
+    // amount, the checks and the broadcast. Mounted on first use and kept;
+    // the post stays in state past the close, so the dialog fades out on
+    // what it was showing.
+    const [promotePost, setPromotePost] = useState(PROMOTE_CLOSED);
+    const onPromotePost = useCallback((data) => { setPromotePost({ open: true, data }); }, []);
+    const closePromotePost = useCallback(() => { setPromotePost((s) => (s.open ? { open: false, data: s.data } : s)); }, []);
 
     // Full masonry reset when another listing replaces the one on screen
     // (another sort or tag, a cache-served list): its rows share nothing
@@ -1987,12 +2098,13 @@ const Feed = ({ classes, settings, pathname, api }) => {
                     rowIndex={rowIdx}
                     columnIndex={colIdx}
                     style={style}
+                    showPromoted={promotedListing}
                 />
             </CellMeasurer>
         );
     }, [columnCount, columnWidth, trackElementPosition, cellMeasurerCache,
         selectedPostIndex, postListHeight, artworkAheadPx, openPost, openPostComments,
-        locales, settings, openCardMenu, api, loggedInUser, onVoteChange]);
+        locales, settings, openCardMenu, api, loggedInUser, onVoteChange, promotedListing]);
 
     // ── Masonry render-prop ────────────────────────────────────────────
     // Two things here used to be fresh closures on every Feed render:
@@ -2017,11 +2129,14 @@ const Feed = ({ classes, settings, pathname, api }) => {
     // changes it gets the card re-measured in place and the cards past it
     // re-flowed. Read through the same ref as the key-mapper. A discovery
     // card's is its row count (discoveryCardLayoutKey): it measures the same
-    // as a placeholder and filled in.
+    // as a placeholder and filled in. In the Promoted listing a card also
+    // has its "Promoted · …" line (the same flag the card is handed).
     const masonryLayoutKey = useCallback((index) => {
         const entry = itemsRef.current[index];
         if (!entry) return undefined;
-        return isDiscoveryCard(entry.item) ? discoveryCardLayoutKey(entry.item) : paperCardLayoutKey(entry);
+        return isDiscoveryCard(entry.item)
+            ? discoveryCardLayoutKey(entry.item)
+            : paperCardLayoutKey(entry, promotedListingRef.current);
     }, []);
 
     // ── Masonry entries: measured posts + discovery cards ──────────────
@@ -2116,6 +2231,12 @@ const Feed = ({ classes, settings, pathname, api }) => {
                 </ImageMeasurer>
             </div>
 
+            {/* The Promoted listing, read and empty: nobody is burning PXS
+                for a post right now. Says so, and where promoting starts.
+                Not while another listing is on its way (listCurrent): the
+                tab has moved on, and this would sit under its name. */}
+            {promotedListing && listRead && listCurrent && visiblePosts.length === 0 && <PromotedEmptyState />}
+
             <CreateFab
                 className={classes.mainFab}
                 hidden={grid.hideFab}
@@ -2123,8 +2244,11 @@ const Feed = ({ classes, settings, pathname, api }) => {
                 onClick={openCreateDialog}
             />
 
+            {/* `api`: the menu's Reblog entry reads and broadcasts through it. */}
             <PaperCardMenuOption xy={menuCardXY} data={menuCardData} onClose={closeCardMenu}
-                                 viewer={loggedInUser} onEditPost={onEditPost} onDeletePost={onDeletePost} />
+                                 api={api}
+                                 viewer={loggedInUser} onEditPost={onEditPost} onDeletePost={onDeletePost}
+                                 onPromotePost={onPromotePost} />
 
             {/* The one author hover card for every card on this page — the
                 cards' <ProfileHoverAnchor>s only carry listeners. Renders
@@ -2147,6 +2271,20 @@ const Feed = ({ classes, settings, pathname, api }) => {
                         api={api}
                         data={deletePostData || {}}
                         onDeleted={handlePostDeleted}
+                    />
+                </React.Suspense>
+            )}
+
+            {/* Promote a post (card menu) — burns PXS for it */}
+            {promotePost.data && (
+                <React.Suspense fallback={DIALOG_FALLBACK}>
+                    <LazyPromotePostDialog
+                        open={promotePost.open}
+                        onClose={closePromotePost}
+                        api={api}
+                        account={loggedInUser}
+                        data={promotePost.data}
+                        onPromoted={handlePostPromoted}
                     />
                 </React.Suspense>
             )}

@@ -28,6 +28,8 @@ import {
 } from "../theme/motion";
 import PaperCardBlog, { paperCardBlogLayoutKey } from "../components/PaperCardBlog";
 import PaperCardMenuOption from "../components/PaperCardMenuOption";
+import PromotedEmptyState from "../components/PromotedEmptyState";
+import { withKnownPromotion } from "../utils/promotion";
 import { ProfileHoverCardLayer } from "../components/ProfileHoverCard";
 import timeAgo from "../utils/TimeAgo";
 
@@ -82,6 +84,12 @@ const LazyPictureDialog = React.lazy(loadPictureDialog);
 const loadOwnPostDialogs = () => import("../components/EditPostDialog");
 const LazyEditPostDialog = React.lazy(loadOwnPostDialogs);
 const LazyDeletePostDialog = React.lazy(() => loadOwnPostDialogs().then(m => ({ default: m.DeletePostDialog })));
+
+// The card menu's "Promote" (burn PXS for a post): loads on first use and
+// stays mounted afterwards.
+const LazyPromotePostDialog = React.lazy(() => import("../components/PromotePostDialog"));
+// The promote dialog before its first use: not mounted at all.
+const PROMOTE_CLOSED = Object.freeze({ open: false, data: null });
 
 // Suspense fallback for a lazily-loaded dialog — shown only on a cold open
 // (chunk not yet cached, before idle-prefetch ran). A dim backdrop appears
@@ -465,7 +473,42 @@ const styles = (theme) => ({
 // ║  2. PURE HELPERS                                                    ║
 // ╚══════════════════════════════════════════════════════════════════════╝
 
-const SORT_METHODS = ['created', 'hot', 'trending', 'votes'];
+// The fourth sort is "promoted" — what its tab has always been labelled
+// (SortingTabs) and what the community route has always listed
+// (PAGE_ROUTES). It used to be 'votes' here: the tab read "Promoted", ranked
+// the portal's posts by votes and wrote "/portal-N/votes", an address no
+// route matches (a cold load of it opened the "unknown" page). It now lists
+// the portal's promoted posts — the ones PXS was burned for, by what was
+// burned, until their payout (utils/promotion) — at "/portal-N/promoted".
+const SORT_METHODS = ['created', 'hot', 'trending', 'promoted'];
+
+// ── Reading a portal's listing ─────────────────────────────────────────
+// What readRankedPosts answers when the listing could NOT BE READ: no rows,
+// like an empty listing, told apart by identity. Only an empty listing that
+// was read may be shown as "nothing is promoted right now"; and a failed
+// refresh leaves the rows on screen alone.
+const ROWS_NOT_READ = Object.freeze([]);
+// The list on screen before any was committed (and after a failed load).
+const LIST_NONE = Object.freeze({ id: '', read: false });
+
+// `strict`: the bridge read throws where it would answer [] for a listing it
+// could not read (see CommunitiesAPI#getRankedPosts). Never rejects.
+const readRankedPosts = (api, sort, name) => {
+    if (!api?.communities?.getRankedPosts) return Promise.resolve([]);
+    return Promise.resolve()
+        .then(() => api.communities.getRankedPosts({ sort, tag: name, limit: 20, strict: true }))
+        .then((rows) => (Array.isArray(rows) ? rows : []))
+        .catch((e) => {
+            console.warn(`[Community] getRankedPosts(${sort}) for ${name} failed:`, e && e.message);
+            return ROWS_NOT_READ;
+        });
+};
+
+// Whether a list id ("<community>|<sort index>") names a Promoted listing.
+const isPromotedListId = (id) => {
+    const at = typeof id === 'string' ? id.lastIndexOf('|') : -1;
+    return at > 0 && SORT_METHODS[Number(id.slice(at + 1))] === 'promoted';
+};
 
 // ── API readiness ──────────────────────────────────────────────────────
 // On a cold entry (fresh tab straight onto /portal-N) Community mounts
@@ -509,7 +552,7 @@ const parseCommunityPathname = (pathname) => {
     const raw = String(pathname || '').split('#')[0];
     const postMatch = raw.match(/^(\/portal-[0-9]+)\/@[a-z0-9\.\-]+\/[a-z0-9\.\-]+\/?$/);
     const effective = postMatch ? postMatch[1] : raw;
-    const match = effective.match(/^\/(portal-[0-9]+)(\/(created|hot|trending|votes))?(\/editor)?\/?$/);
+    const match = effective.match(/^\/(portal-[0-9]+)(\/(created|hot|trending|promoted))?(\/editor)?\/?$/);
     if (!match) return { communityName: '', sort: 'created', sortIndex: 0, editor: false };
     const sort = match[3] || 'created';
     return { communityName: match[1], sort, sortIndex: Math.max(0, SORT_METHODS.indexOf(sort)), editor: !!match[4] };
@@ -1140,6 +1183,15 @@ const useCommunityData = (api, pathname) => {
     const [layoutEpoch, setLayoutEpoch] = useState(0);
     // "<community>|<sort>" of the list on screen.
     const shownListRef = useRef('');
+    // The same, as state — set in the very commit that sets `posts` — plus
+    // whether that list was READ (false: the empty list a failed read
+    // leaves). What the page derives "this is the Promoted listing" and
+    // "it is empty" from: the tab and the URL name the listing still being
+    // fetched, this names the one on screen.
+    const [shownList, setShownList] = useState(LIST_NONE);
+    // The debounced reload of the post list, while the refresh effect below
+    // is subscribed (it owns the timer).
+    const schedulePostsRefetchRef = useRef(null);
     const prevPathnameRef = useRef(pathname);
 
     useEffect(() => {
@@ -1277,9 +1329,13 @@ const useCommunityData = (api, pathname) => {
     // The text-ready commit then overwrote the avatars it had just received,
     // and the grid stayed avatar-less until the next load. An avatar list
     // that arrives early is held and committed in place of the text-ready one.
+    //
+    // `rawPosts` may be ROWS_NOT_READ — the listing could not be read: it is
+    // committed as the empty list it is, marked unread (`shownList.read`).
     const commitPostsTwoPhase = useCallback(async (rawPosts, token, listId) => {
+        const wasRead = rawPosts !== ROWS_NOT_READ;
         let early = null, painted = false;
-        const textReady = await enrichPostsList(rawPosts, apiRef.current, (withAvatars) => {
+        const textReady = await enrichPostsList(wasRead ? rawPosts : [], apiRef.current, (withAvatars) => {
             if (postsTokenRef.current !== token) return;
             if (!painted) { early = withAvatars; return; }
             setPosts(overlayPendingVotes(withAvatars));
@@ -1290,6 +1346,7 @@ const useCommunityData = (api, pathname) => {
         shownListRef.current = listId;
         batch(() => {
             setPosts(overlayPendingVotes(early || textReady));
+            setShownList(prev => (prev.id === listId && prev.read === wasRead ? prev : { id: listId, read: wasRead }));
             if (newList) setLayoutEpoch(e => e + 1);
             setLoading(false);
         });
@@ -1319,14 +1376,14 @@ const useCommunityData = (api, pathname) => {
             // ranked-post page, and the portal account (header image).
             const [communityData, rawPosts, portalAccounts] = await Promise.all([
                 api?.communities?.getCommunity(name) ?? null,
-                api?.communities?.getRankedPosts({ sort, tag: name, limit: 20 }) ?? [],
+                readRankedPosts(api, sort, name),
                 api?.accounts?.getAccounts([name], true) ?? [],
             ]);
             if (loadTokenRef.current !== myToken) return; // superseded by a newer load
             if (!communityData) {
                 batch(() => {
                     setCommunity({ name, _name: name, title: name, about: '', description: '', image: '' });
-                    setPosts([]); setMembers([]); setRules([]); setLoading(false);
+                    setPosts([]); setShownList(LIST_NONE); setMembers([]); setRules([]); setLoading(false);
                 });
                 return;
             }
@@ -1377,7 +1434,13 @@ const useCommunityData = (api, pathname) => {
             //    avatars patched in afterwards WITHOUT a masonry reset.
             //    Guarded by the posts token, which a sort switch landing
             //    mid-load claims too.
-            const postsBranch = commitPostsTwoPhase(rawPosts, myPostsToken, name + '|' + sortIndex);
+            //    A listing that could not be read leaves the rows of this
+            //    very list on screen (a pull-to-refresh) as they are.
+            const listId = name + '|' + sortIndex;
+            const keepRows = rawPosts === ROWS_NOT_READ && shownListRef.current === listId
+                && postsTokenRef.current === myPostsToken;
+            if (keepRows) setLoading(false);
+            const postsBranch = keepRows ? null : commitPostsTwoPhase(rawPosts, myPostsToken, listId);
 
             // 2) Members — independent of posts; backfills the sidebar list.
             const membersBranch = enrichMemberAccounts(
@@ -1400,7 +1463,7 @@ const useCommunityData = (api, pathname) => {
             batch(() => {
                 setCommunity({ name, _name: name, title: name, description: '', image: '' });
                 setMembers([]); setRules([]); setLoading(false);
-                if (ownsPosts) { shownListRef.current = ''; setPosts([]); setLayoutEpoch(e => e + 1); }
+                if (ownsPosts) { shownListRef.current = ''; setPosts([]); setShownList(LIST_NONE); setLayoutEpoch(e => e + 1); }
             });
         }
     }, [api, refreshViewerState, commitPostsTwoPhase]);
@@ -1413,12 +1476,18 @@ const useCommunityData = (api, pathname) => {
         const api = await waitForApi(() => apiRef.current, () => postsTokenRef.current === myPostsToken);
         if (!api?.communities || postsTokenRef.current !== myPostsToken) return;
         try {
-            const rawPosts = await api.communities.getRankedPosts({ sort: SORT_METHODS[sortIndex] || 'trending', tag: name, limit: 20 });
+            const listId = name + '|' + sortIndex;
+            const rawPosts = await readRankedPosts(api, SORT_METHODS[sortIndex] || 'trending', name);
             if (postsTokenRef.current !== myPostsToken) return;
+            // Could not be read, and the list on screen is this one (the
+            // refresh after a publish, an edit, a delete, a promotion): its
+            // rows stay as they are. A sort switch has no rows of its own to
+            // keep and shows the empty, unread list.
+            if (rawPosts === ROWS_NOT_READ && shownListRef.current === listId) return;
             // Two-phase like the first load: a sort switch paints its cards
             // one round-trip sooner instead of waiting on every author and
             // voter account first.
-            await commitPostsTwoPhase(rawPosts, myPostsToken, name + '|' + sortIndex);
+            await commitPostsTwoPhase(rawPosts, myPostsToken, listId);
         } catch (e) { console.error('[Community] Failed to refetch posts:', e); }
     }, [api, commitPostsTwoPhase]);
 
@@ -1446,6 +1515,8 @@ const useCommunityData = (api, pathname) => {
                 refetchPosts(communityName, sorting);
             }, 6000);
         };
+        // Also for a promotion sent from this page (handlePostPromoted).
+        schedulePostsRefetchRef.current = schedule;
 
         const onPostPublished = (payload) => {
             if (payload?.parentPermlink === communityName) schedule();
@@ -1469,6 +1540,7 @@ const useCommunityData = (api, pathname) => {
         api.on('content_updated', onContentUpdated);
         return () => {
             if (refetchTimer) clearTimeout(refetchTimer);
+            if (schedulePostsRefetchRef.current === schedule) schedulePostsRefetchRef.current = null;
             api.off('post_published', onPostPublished);
             api.off('content_deleted', onContentDeleted);
             api.off('content_updated', onContentUpdated);
@@ -1477,6 +1549,29 @@ const useCommunityData = (api, pathname) => {
 
     const handleVoteChange = useCallback((permlink, voter, weight) => {
         setPosts(prev => prev.map(p => p.permlink === permlink ? applyVoteToPost(p, voter, weight) : p));
+    }, []);
+
+    // A promotion sent from this page (PromotePostDialog → onPromoted). The
+    // dialog has recorded the burn (rememberPromotion), so the post's total
+    // is known here before the indexer has it: restate the card — a new
+    // object, so the memoized card repaints its "Promoted · …" line — and,
+    // in the Promoted listing, read the list again once the indexer has
+    // caught up: the burn may have moved the post up, or brought it in.
+    const handlePostPromoted = useCallback((card) => {
+        if (!card) return;
+        setPosts(prev => {
+            let hit = false;
+            const next = prev.map(p => {
+                if (p.id !== card.id) return p;
+                const restated = withKnownPromotion(p);
+                if (restated !== p) hit = true;
+                return restated;
+            });
+            return hit ? next : prev;
+        });
+        if (SORT_METHODS[sortingRef.current] === 'promoted' && schedulePostsRefetchRef.current) {
+            schedulePostsRefetchRef.current();
+        }
     }, []);
 
     // 6 s chain refresh after a vote (useVoteSync): the re-read post's real
@@ -1599,7 +1694,12 @@ const useCommunityData = (api, pathname) => {
     return {
         communityName, sorting, loading, community, posts, members, rules,
         isAdmin, isJoined, loggedInUser, userRole, layoutEpoch,
-        handleVoteChange, patchPostStats, toggleJoined, confirmLeave, reload, refresh,
+        // The list on screen is the portal's Promoted listing / was read /
+        // is the one asked for last (false from a tab click or a switch of
+        // portal until that list's own rows are committed).
+        promotedListing: isPromotedListId(shownList.id), listRead: shownList.read,
+        listCurrent: shownList.id !== '' && shownList.id === communityName + '|' + sorting,
+        handleVoteChange, handlePostPromoted, patchPostStats, toggleJoined, confirmLeave, reload, refresh,
     };
 };
 
@@ -1767,8 +1867,12 @@ const Community = ({ classes, settings, pathname, api }) => {
     const {
         communityName, sorting, community, posts: loadedPosts, members, rules,
         isAdmin, isJoined, loggedInUser, userRole, layoutEpoch,
-        handleVoteChange, patchPostStats, toggleJoined, confirmLeave, reload, refresh,
+        promotedListing, listRead, listCurrent,
+        handleVoteChange, handlePostPromoted, patchPostStats, toggleJoined, confirmLeave, reload, refresh,
     } = useCommunityData(api, pathname);
+    // For the layout key below, which is created once.
+    const promotedListingRef = useRef(promotedListing);
+    promotedListingRef.current = promotedListing;
 
     // Delete animation (useCellExit): `exitingKeys` makes the masonry scale
     // the leaving card down and fade it out; `exitedKeys` keeps it out of
@@ -1935,8 +2039,8 @@ const Community = ({ classes, settings, pathname, api }) => {
     // SortingTabs to print as that tab's href (utils/link), so a sort opens in
     // another tab on a Ctrl/Cmd+click, the middle button or the browser's
     // menu. A sort the router cannot load on its own gets none and stays a
-    // plain tab: "votes" is not in the community route (PAGE_ROUTES lists
-    // "promoted"), so its address would open an empty shell.
+    // plain tab — none is in that case any more: the fourth used to be
+    // "votes", which the community route (PAGE_ROUTES) never listed.
     const sortTabHrefs = useMemo(() => SORT_METHODS.map((sort) => {
         if (!communityName) return null;
         const url = buildCommunityUrl(communityName, sort);
@@ -2054,6 +2158,15 @@ const Community = ({ classes, settings, pathname, api }) => {
         exitPost(deleted && deleted.id != null ? deleted : deleteTargetRef.current);
     }, [exitPost]);
     const handleEditorUpdated = useCallback(() => {}, []);
+
+    // ── Promote (card menu → page-level dialog) ────────────────────────
+    // "Promote" on a post's menu opens PromotePostDialog, which owns the
+    // amount, the checks and the broadcast. Mounted on first use and kept;
+    // the post stays in state past the close, so the dialog fades out on
+    // what it was showing.
+    const [promotePost, setPromotePost] = useState(PROMOTE_CLOSED);
+    const onPromotePost = useCallback((data) => { setPromotePost({ open: true, data }); }, []);
+    const closePromotePost = useCallback(() => { setPromotePost((s) => (s.open ? { open: false, data: s.data } : s)); }, []);
 
     // Mount the (now-lazy) post viewer on first open and keep it mounted so
     // close/reopen and in-dialog next/prev stay instant. On a deep-link entry
@@ -2204,8 +2317,10 @@ const Community = ({ classes, settings, pathname, api }) => {
     const masonryKeyMapper = useCallback((index) => postsForKeysRef.current?.[index]?.id, []);
     // What each card's height depends on (paperCardBlogLayoutKey: cover,
     // title, excerpt): an edit that changes it gets the card re-measured in
-    // place and the cards past it re-flowed. Same ref as the key-mapper.
-    const masonryLayoutKey = useCallback((index) => paperCardBlogLayoutKey(postsForKeysRef.current?.[index]), []);
+    // place and the cards past it re-flowed. Same ref as the key-mapper. In
+    // the Promoted listing a card also has its "Promoted · …" line (the
+    // same flag the card is handed).
+    const masonryLayoutKey = useCallback((index) => paperCardBlogLayoutKey(postsForKeysRef.current?.[index], promotedListingRef.current), []);
     const cellRenderer = useCallback((data) => {
         const { index, key, parent, style, isScrolling, top: placedTop } = data;
         const item = posts[index | 0];
@@ -2260,12 +2375,13 @@ const Community = ({ classes, settings, pathname, api }) => {
                     api={api} voter={loggedInUser} onVoteChange={onVoteChange}
                     muted={isMuted}
                     portal={portal}
+                    showPromoted={promotedListing}
                 />
             </CellMeasurer>
         );
     }, [posts, columnCount, columnWidth, trackElementPosition, cellMeasurerCache,
         selectedPostIndex, postListHeight, artworkAheadPx, openPost, openPostComments,
-        locales, openCardMenu, api, loggedInUser, onVoteChange, portal]);
+        locales, openCardMenu, api, loggedInUser, onVoteChange, portal, promotedListing]);
 
     // ── Shared props for header/info ───────────────────────────────────
     // Keyed on the posts COUNT, not the array identity: header and sidebar
@@ -2309,6 +2425,12 @@ const Community = ({ classes, settings, pathname, api }) => {
                                  mainTabClass={classes.mainTab} lessThan960w={isMobile}
                                  hidden={grid.tabsHidden}
                     />
+                    {/* The portal's Promoted listing, read and empty: nobody
+                        is burning PXS for one of its posts right now. Says
+                        so, and where promoting starts. Not while another
+                        list is on its way (listCurrent): the tab, or the
+                        portal, has moved on. */}
+                    {promotedListing && listRead && listCurrent && (posts || []).length === 0 && <PromotedEmptyState />}
                 </div>
                 {!isMobile && <CommunityInfoPanel {...communityUIProps} fabAway={fabAway} />}
             </div>
@@ -2339,6 +2461,7 @@ const Community = ({ classes, settings, pathname, api }) => {
                 api={api} onModerate={handleModerate}
                 viewer={loggedInUser} viewerRole={userRole}
                 onEditPost={onEditPost} onEditContent={onEditContent} onDeletePost={onDeletePost}
+                onPromotePost={onPromotePost}
             />
 
             {/* The one author hover card for every blog card on this page —
@@ -2362,6 +2485,20 @@ const Community = ({ classes, settings, pathname, api }) => {
                         api={api}
                         data={deletePostData || {}}
                         onDeleted={handlePostDeleted}
+                    />
+                </React.Suspense>
+            )}
+
+            {/* Promote a post (card menu) — burns PXS for it */}
+            {promotePost.data && (
+                <React.Suspense fallback={DIALOG_FALLBACK}>
+                    <LazyPromotePostDialog
+                        open={promotePost.open}
+                        onClose={closePromotePost}
+                        api={api}
+                        account={loggedInUser}
+                        data={promotePost.data}
+                        onPromoted={handlePostPromoted}
                     />
                 </React.Suspense>
             )}

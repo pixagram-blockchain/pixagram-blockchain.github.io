@@ -25,15 +25,19 @@ import CodeIcon from "@material-ui/icons/Code";
 import EditRounded from "@material-ui/icons/EditRounded";
 import TuneRounded from "@material-ui/icons/TuneRounded";
 import DeleteOutlineRounded from "@material-ui/icons/DeleteOutlineRounded";
+import RepeatRounded from "@material-ui/icons/RepeatRounded";
+import MonetizationOnRounded from "@material-ui/icons/MonetizationOnRounded";
 import * as actions from "../actions/utils";
-import { buildCommentThreadUrl } from "../utils/constants";
+import { buildCommentThreadUrl, isDeletedPost } from "../utils/constants";
 import { postUrlOf } from "../utils/blogCard";
 import { pendingTab } from "../utils/link";
 import { resolveThreadUrl } from "../utils/threadRoot";
+import { fetchReblogState, recallReblog, setReblog } from "../utils/reblog";
+import { isPromotable } from "../utils/promotion";
 
 import { t, useLanguage } from "../utils/text";
 
-const { memo, useCallback, useMemo, useState } = React;
+const { memo, useCallback, useEffect, useMemo, useState } = React;
 
 const styles = theme => ({
     menu: {
@@ -86,10 +90,11 @@ const compareProps = (prevProps, nextProps) => {
     if (prevProps.onEditContent !== nextProps.onEditContent) return false;
     if (prevProps.onDeletePost !== nextProps.onDeletePost) return false;
     if (prevProps.onDeleteComment !== nextProps.onDeleteComment) return false;
+    if (prevProps.onPromotePost !== nextProps.onPromotePost) return false;
     return true;
 };
 
-const PaperCardMenuOption = React.memo(({ classes, data, xy = [], onClose, api, onModerate, viewerRole = null, viewer = null, onEditPost = null, onEditContent = null, onDeletePost = null, onDeleteComment = null }) => {
+const PaperCardMenuOption = React.memo(({ classes, data, xy = [], onClose, api, onModerate, viewerRole = null, viewer = null, onEditPost = null, onEditContent = null, onDeletePost = null, onDeleteComment = null, onPromotePost = null }) => {
     useLanguage();
     const [isFavorited, setIsFavorited] = useState(false);
     const [isBookmarked, setIsBookmarked] = useState(false);
@@ -152,6 +157,74 @@ const PaperCardMenuOption = React.memo(({ classes, data, xy = [], onClose, api, 
         if (typeof onDeleteComment === 'function') onDeleteComment(data);
         onClose();
     }, [onDeleteComment, data, onClose]);
+
+    // ── Reblog / Promote (posts) ───────────────────────────────────────
+    // Both act on a post — never on a comment or a reply: the indexer lists
+    // neither a reblogged comment nor a promoted one — and both need a
+    // logged-in viewer.
+    //
+    // Reblog is the one broadcast this menu sends itself: there is no
+    // dialog and no page state behind it, so nothing for a page to own. It
+    // only needs the page to hand over `api` and `viewer`; whoever cares
+    // (the viewer's own profile, which gains or loses the entry) hears of it
+    // through the API's `reblog_done` event. Never on the viewer's own post:
+    // a reblog of it adds nothing, and the API refuses it (BroadcastAPI
+    // .reblog says why).
+    //
+    // Promote opens the page's PromotePostDialog through `onPromotePost`, as
+    // the owner entries open the page's edit and delete dialogs. Offered
+    // while the post can still be listed under Promoted — until its payout
+    // (utils/promotion) — on anyone's post, the viewer's own included.
+    const isDeleted = isDeletedPost(data);
+    const isPost = Boolean(authorUsername && permlink) && !isComment && !isDeleted;
+    const canReblog = isPost && Boolean(viewer) && !isOwner
+        && Boolean(api && api.broadcast && typeof api.broadcast.reblog === 'function');
+    const canPromote = isPost && Boolean(viewer) && typeof onPromotePost === 'function' && isPromotable(data);
+    const showPostSection = canReblog || canPromote;
+
+    // Whether the viewer has reblogged this post — which is what the entry
+    // offers: Reblog, or Undo Reblog. Asked when the menu opens on a post
+    // (what the viewer did in this session is known at once, the rest is a
+    // read) and tagged with the post it was asked for: the menu is ONE
+    // instance per page, opened on card after card, and an answer for the
+    // previous card must not label this one. Until the answer is in, the
+    // entry shows disabled rather than as a "Reblog" that could turn into
+    // "Undo Reblog" under the finger.
+    const reblogSubject = isOpen && canReblog ? `${viewer}|${authorUsername}/${permlink}` : '';
+    const [reblogAnswer, setReblogAnswer] = useState(null); // { subject, reblogged } | null
+    useEffect(() => {
+        if (!reblogSubject) return undefined;
+        let cancelled = false;
+        fetchReblogState(api, viewer, authorUsername, permlink).then((answer) => {
+            if (!cancelled) setReblogAnswer({ subject: reblogSubject, reblogged: answer });
+        });
+        return () => { cancelled = true; };
+    }, [reblogSubject]); // eslint-disable-line react-hooks/exhaustive-deps
+    const reblogged = !reblogSubject ? undefined
+        : (reblogAnswer && reblogAnswer.subject === reblogSubject)
+            ? reblogAnswer.reblogged
+            : recallReblog(viewer, authorUsername, permlink);
+    const reblogKnown = reblogged !== undefined;
+
+    const handleReblog = useCallback(() => {
+        const undo = reblogged === true;
+        onClose();
+        // In a block 1.5–4 s from now: say it is on its way.
+        actions.trigger_snackbar(t("words.broadcasting"), 2500);
+        setReblog(api, viewer, authorUsername, permlink, !undo).then(() => {
+            actions.trigger_snackbar(undo
+                ? t("components.paper_card_menu_option.reblog_removed")
+                : t("components.paper_card_menu_option.reblogged"));
+        }).catch((e) => {
+            console.warn('[PaperCardMenuOption] reblog failed:', e && e.message);
+            actions.trigger_snackbar((e && e.message) || t("components.paper_card_menu_option.failed_to_reblog"));
+        });
+    }, [api, viewer, authorUsername, permlink, reblogged, onClose]);
+
+    const handlePromote = useCallback(() => {
+        if (typeof onPromotePost === 'function') onPromotePost(data);
+        onClose();
+    }, [onPromotePost, data, onClose]);
 
     // ── Moderation handlers ────────────────────────────────────────────────
     // These bubble up to the parent (Community.js) which owns the reason
@@ -348,6 +421,28 @@ const PaperCardMenuOption = React.memo(({ classes, data, xy = [], onClose, api, 
                     </ListItemIcon>
                     <ListItemText primary={t("components.paper_card_menu_option.inspect_data")} />
                 </MenuItem>
+
+                {showPostSection && <Divider />}
+
+                {/* ── Post section — any logged-in viewer, posts only ── */}
+                {canReblog && (
+                    <MenuItem onClick={handleReblog} disabled={!reblogKnown}>
+                        <ListItemIcon>
+                            <RepeatRounded fontSize="small" />
+                        </ListItemIcon>
+                        <ListItemText primary={reblogged === true
+                            ? t("components.paper_card_menu_option.undo_reblog")
+                            : t("components.paper_card_menu_option.reblog")} />
+                    </MenuItem>
+                )}
+                {canPromote && (
+                    <MenuItem onClick={handlePromote}>
+                        <ListItemIcon>
+                            <MonetizationOnRounded fontSize="small" />
+                        </ListItemIcon>
+                        <ListItemText primary={t("components.paper_card_menu_option.promote")} />
+                    </MenuItem>
+                )}
 
                 {showOwnerSection && <Divider />}
 

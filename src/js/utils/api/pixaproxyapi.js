@@ -226,7 +226,27 @@
  * comments theirs. The comment entity now has the same payout fields as a
  * post's, through the same validators.
  *
- * @version 4.9.1
+ * v4.10.0: Reblogs and promoted posts, for the card menu.
+ *   - BroadcastAPI#reblog(account, author, permlink, { undo }) and
+ *     #unreblog(): the indexer's `delete: "delete"` form takes a reblog
+ *     back. Both refuse the account's own post (undoing one would take the
+ *     post off its author's blog). `reblog_done` { account, author,
+ *     permlink, undo, result, blockNum } follows inclusion.
+ *   - BroadcastAPI#promote(from, author, permlink, amount): PXS burned for
+ *     a post — a transfer to `null` with the memo `@author/permlink`, the
+ *     amount and the memo checked first since nothing is refunded.
+ *     `post_promoted` { from, author, permlink, amount, result, blockNum }
+ *     follows inclusion. Reading: every post entity already carried
+ *     `promoted`, and communities.getRankedPosts({ sort: 'promoted' }) is
+ *     the promoted feed.
+ *   - SanitizationPipeline#sanitizePost keeps `reblogged_by` (sanitized
+ *     account names): a feed entry names the followed accounts that
+ *     reblogged it. It was dropped, so nothing could tell a reblog apart.
+ *   - CommunitiesAPI#getRankedPosts({ …, strict: true }) throws when the
+ *     listing could not be read, where it otherwise answers [] — for the
+ *     pages that say a Promoted listing is empty.
+ *
+ * @version 4.10.0
  *
  * API Groups and Methods:
  *
@@ -411,6 +431,7 @@
  *   - comment(params)                  // a new post/comment pays REWARD_BENEFICIARY (@rex)
  *   - commentOptions(params)           // beneficiaries set here include @rex's share
  *   - transfer(from, to, amount, memo)
+ *   - promote(from, author, permlink, amount)   // burns PXS for a post: transfer to `null`, memo @author/permlink
  *   - transferToVesting(from, to, amount)
  *   - withdrawVesting(account, vestingShares)
  *   - delegateVestingShares(delegator, delegatee, vestingShares)
@@ -423,7 +444,8 @@
  *   - follow(follower, following)
  *   - unfollow(follower, following)
  *   - mute(follower, following)
- *   - reblog(account, author, permlink)
+ *   - reblog(account, author, permlink, options?)   // options.undo takes it back; never the account's own post
+ *   - unreblog(account, author, permlink)
  *   - customJson(params)
  *   - deleteComment(author, permlink)
  *   - updateComment(params)            // edit post/comment in place (HIVE-style body patching)
@@ -517,7 +539,7 @@
  *   - getLastPropsRejection(actor, options?)           // the indexer's `error` notification for a skipped community op
  *   - listCommunities(options)
  *   - getSubscriptions(account)
- *   - getRankedPosts(options)
+ *   - getRankedPosts(options)          // options.strict: throws where it otherwise answers [] for a failed read
  *   - getAccountPosts(account, sort, options)
  *   - getDiscussion(author, permlink, observer)
  *   - getPost(author, permlink, observer)
@@ -1846,7 +1868,7 @@ export class PixaProxyAPI {
 
             this._wireSessionEvents();
 
-            console.log('[PixaProxyAPI] Initialized successfully v4.9.1');
+            console.log('[PixaProxyAPI] Initialized successfully v4.10.0');
             return this;
         } catch (error) {
             console.error('[PixaProxyAPI] Initialization failed:', error);
@@ -6853,6 +6875,74 @@ class BroadcastAPI {
     }
 
     /**
+     * Promote a post: burn PXS for it.
+     *
+     * A transfer of PXS to `null` with the memo `@author/permlink` — what
+     * dpixa's client.broadcast.promote sends, and what Steem's promotion
+     * was. The chain burns whatever `null` receives; the indexer (Pixamind)
+     * adds the amount to the post's `promoted` total, which ranks the
+     * promoted feed (communities.getRankedPosts({ sort: 'promoted' })) while
+     * the post awaits its payout. Burns from any account add up.
+     *
+     * Checked here, because a burn that names no post is still a burn —
+     * nothing is refunded:
+     *   - PXS only, from 0.001 (PIXA sent to `null` burns without promoting);
+     *   - the memo is exactly `@author/permlink`, and is built here.
+     * NOT checked here: that the post exists, is a root post and still
+     * awaits its payout. A reply, or a post past its payout, takes the burn
+     * and is listed nowhere — the caller knows the post (PromotePostDialog
+     * reads it back before it offers the action).
+     *
+     * Emits `post_promoted` { from, author, permlink, amount, result,
+     * blockNum } once the tx is in a block. A transfer is never queued
+     * offline: this throws OfflineNotQueueableError instead.
+     *
+     * @param {string} from     - The paying account (signs with its active key)
+     * @param {string} author   - The post's author
+     * @param {string} permlink - The post's permlink
+     * @param {string} amount   - e.g. "1.500 PXS"
+     */
+    async promote(from, author, permlink, amount) {
+        const normalizedFrom = normalizeAccount(from);
+        const normalizedAuthor = normalizeAccount(author);
+
+        if (!normalizedFrom || !normalizedAuthor) {
+            throw new PixaAPIError('Invalid account parameters', 'INVALID_ACCOUNT');
+        }
+        // To the letter, as on chain: the memo has to name the post exactly.
+        if (typeof permlink !== 'string' || VALIDATORS.safe_permlink(permlink) !== permlink) {
+            throw new PixaAPIError('Invalid permlink', 'INVALID_PARAMS', { permlink });
+        }
+
+        const SUPRA = CONFIG.ASSET_SUPRA;   // [on-chain symbol, display symbol]
+        const parsed = typeof amount === 'string' ? /^(\d{1,12})\.(\d{3}) ([A-Z]{3,6})$/.exec(amount) : null;
+        if (!parsed || (parsed[3] !== SUPRA[0] && parsed[3] !== SUPRA[1])) {
+            throw new PixaAPIError(
+                `A promotion is paid in ${SUPRA[1]}, written like "1.500 ${SUPRA[1]}"`, 'INVALID_AMOUNT', { amount });
+        }
+        if (Number(parsed[1]) === 0 && Number(parsed[2]) === 0) {
+            throw new PixaAPIError(`A promotion starts at 0.001 ${SUPRA[1]}`, 'INVALID_AMOUNT', { amount });
+        }
+
+        const result = await this.transfer(normalizedFrom, 'null', amount, `@${normalizedAuthor}/${permlink}`);
+
+        if (this.proxy.eventEmitter) {
+            try {
+                this.proxy.eventEmitter.emit('post_promoted', {
+                    from: normalizedFrom,
+                    author: normalizedAuthor,
+                    permlink,
+                    amount,
+                    result,
+                    blockNum: Number.isInteger(result?.block_num) ? result.block_num : null,
+                });
+            } catch (_) {}
+        }
+
+        return result;
+    }
+
+    /**
      * Power up (transfer to vesting)
      * @param {string} from - Source account
      * @param {string} to - Destination account (can be same or different)
@@ -7272,24 +7362,82 @@ class BroadcastAPI {
         );
     }
 
-    async reblog(account, author, permlink) {
+    /**
+     * Reblog a post onto `account`'s blog, or take that reblog back.
+     *
+     * A `follow` custom_json — ["reblog", { account, author, permlink }] —
+     * that only the indexer reads (Pixamind, as Hivemind before it): the post
+     * joins the account's blog, i.e. its profile's posts and its followers'
+     * feeds, dated at the reblog. The same operation with `delete: "delete"`
+     * removes it again: `options.undo`, or unreblog().
+     *
+     * Refused on the account's OWN post. A reblog of it adds nothing, and
+     * undoing one would take the post itself off the account's blog: the
+     * indexer keeps a single blog entry per account and post, and the undo
+     * deletes it whoever wrote the post.
+     *
+     * v4.10.0: `options.undo`; the signer in the queue meta, as follow() and
+     * mute() pass it; and `reblog_done` { account, author, permlink, undo,
+     * result, blockNum } once the tx is in a block — `blockNum` is null when
+     * the operation was queued offline, as for `vote_done`. The indexer shows
+     * the change a block or two later, so follow.getRebloggedBy() right
+     * after this can still answer with the previous state.
+     *
+     * @param {string} account  - The account reblogging (signs with its posting key)
+     * @param {string} author   - The post's author
+     * @param {string} permlink - The post's permlink
+     * @param {{ undo?: boolean }} [options]
+     */
+    async reblog(account, author, permlink, options = {}) {
         const normalizedAccount = normalizeAccount(account);
         const normalizedAuthor = normalizeAccount(author);
 
         if (!normalizedAccount || !normalizedAuthor) {
             throw new PixaAPIError('Invalid account parameters', 'INVALID_ACCOUNT');
         }
+        if (typeof permlink !== 'string' || !permlink) {
+            throw new PixaAPIError('Invalid permlink', 'INVALID_PARAMS', { permlink });
+        }
+        if (normalizedAccount === normalizedAuthor) {
+            throw new PixaAPIError('An account cannot reblog its own post', 'INVALID_PARAMS',
+                { account: normalizedAccount, author: normalizedAuthor, permlink });
+        }
+
+        const undo = !!(options && options.undo);
+        const payload = { account: normalizedAccount, author: normalizedAuthor, permlink };
+        if (undo) payload.delete = 'delete';
 
         const key = await this.proxy.keyManager.requestKeyBuffer(normalizedAccount, 'posting');
-        return this._send(
+        const result = await this._send(
             [['custom_json', {
                 required_auths: [],
                 required_posting_auths: [normalizedAccount],
                 id: 'follow',
-                json: JSON.stringify(['reblog', { account: normalizedAccount, author: normalizedAuthor, permlink }])
+                json: JSON.stringify(['reblog', payload])
             }]],
-            key
+            key,
+            { account: normalizedAccount, keyType: 'posting' }
         );
+
+        if (this.proxy.eventEmitter) {
+            try {
+                this.proxy.eventEmitter.emit('reblog_done', {
+                    account: normalizedAccount,
+                    author: normalizedAuthor,
+                    permlink,
+                    undo,
+                    result,
+                    blockNum: Number.isInteger(result?.block_num) ? result.block_num : null,
+                });
+            } catch (_) {}
+        }
+
+        return result;
+    }
+
+    /** Take a reblog back — reblog(account, author, permlink, { undo: true }). */
+    async unreblog(account, author, permlink) {
+        return this.reblog(account, author, permlink, { undo: true });
     }
 
     /**
@@ -9842,6 +9990,15 @@ class CommunitiesAPI {
                 rawResults = await this.proxy.client.pixamind.getRankedPosts(bridgeArgs);
             } catch (e) {
                 console.warn(`[CommunitiesAPI] getRankedPosts(${dbSort}) failed:`, e.message);
+                // v4.10.0: `options.strict`. A failed read answers [] like an
+                // empty listing, which is fine for a caller that only lists.
+                // One that SAYS a listing is empty ("nothing is promoted right
+                // now") has to tell the two apart, and asks for the error.
+                if (options.strict) {
+                    throw new PixaAPIError(
+                        `The ${dbSort} listing could not be read`, 'RANKED_POSTS_UNAVAILABLE',
+                        { sort: dbSort, tag: q.tag, cause: e && e.message });
+                }
             }
         }
 
@@ -11239,6 +11396,18 @@ class SanitizationPipeline {
                     .slice(0, 32)
                 : [],
             reblogs:         VALIDATORS.safe_number(raw.reblogs) ?? 0,
+            // v4.10.0: who reblogged the post, where the listing says so —
+            // the followed accounts behind an entry of a feed
+            // (get_discussions_by_feed), the blog's owner on a bridge blog
+            // entry. Empty everywhere else, a condenser blog included: there
+            // a reblog is an entry whose `author` is not the blog's account.
+            // It was dropped here, so a reblog looked like any other post.
+            reblogged_by:    Array.isArray(raw.reblogged_by)
+                ? raw.reblogged_by
+                    .map(b => this.sanitizer.sanitizeUsername(b))
+                    .filter(Boolean)
+                    .slice(0, 32)
+                : [],
             post_id:         VALIDATORS.safe_number(raw.post_id) ?? 0,
         };
     }

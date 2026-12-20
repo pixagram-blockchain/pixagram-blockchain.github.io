@@ -19,7 +19,9 @@ import { link } from '../utils/link';
 import * as actions from '../actions/utils';
 import { voteSign } from '../utils/voteValue';
 import { votesWithLocalVote } from '../utils/voteSync';
+import { isPromoted } from '../utils/promotion';
 import PaperCardActions from './PaperCardActions';
+import PaperCardMentions, { hasMentions, mentionsLayoutKey } from './PaperCardMentions';
 import ProfileHoverAnchor from './ProfileHoverCard';
 import FadeAvatar from './FadeAvatar';
 
@@ -55,15 +57,21 @@ const excerptOf = (data) =>
 // the cards past it. Votes, payout, comment count, avatar, date, reading
 // time and the portal name repaint inside the same box (the subheader is one
 // ellipsized line), and muting only filters it. One string per card object.
+//
+// The line above the header (PaperCardMentions) counts too: "Reblogged by …"
+// is the card's own data and is cached with the rest; "Promoted · …" only
+// shows in a Promoted listing, which the host says with `showPromoted` — the
+// value it hands the card — so that part is added per call.
 const LAYOUT_KEYS = new WeakMap();
-export function paperCardBlogLayoutKey(data) {
+export function paperCardBlogLayoutKey(data, showPromoted) {
     if (!data) return undefined;
     let key = LAYOUT_KEYS.get(data);
     if (key === undefined) {
-        key = (data.image ? '1' : '0') + '|' + (data.title || '') + '|' + excerptOf(data);
+        key = (data.image ? '1' : '0') + '|' + (data.title || '') + '|' + excerptOf(data)
+            + '|' + mentionsLayoutKey(data, false);
         LAYOUT_KEYS.set(data, key);
     }
-    return key;
+    return showPromoted && isPromoted(data) ? key + 'p' : key;
 }
 
 const styles = theme => ({
@@ -232,6 +240,10 @@ const styles = theme => ({
             overflow: 'hidden',
         }
     },
+    // Under the mentions line ("Reblogged by …", "Promoted · …") the header
+    // gives up half of its top padding: the line already opens the card.
+    // `&&` outranks cardHeader's own padding whatever their order.
+    cardHeaderUnderMentions: { '&&': { paddingTop: 8 } },
     subheaderLine: {
         flex: 1,
         minWidth: 0,
@@ -389,6 +401,9 @@ function PaperCardBlog({
                            // host page is displaying, when it is one (Community passes it;
                            // FeedPersonal does not). Only a hint — see utils/portal.
                            portal = null,
+                           // In a Promoted listing: the card says what was burned
+                           // for its post (PaperCardMentions).
+                           showPromoted = false,
                        }) {
     // Behind memo(withStyles(...)(PaperCardBlog)) — a language swap changes no
     // prop, so without this the reading-time line keeps its old wording.
@@ -641,8 +656,13 @@ function PaperCardBlog({
         >
             <div className={stacked ? `${classes.cardLayout} ${classes.cardLayoutStacked}` : classes.cardLayout}>
                 <div className={stacked ? `${classes.contentContainer} ${classes.contentContainerStacked}` : classes.contentContainer}>
+                    {/* Why the card is here when its author and date do not
+                        say: "Reblogged by …" on a profile or in a feed,
+                        "Promoted · …" in a Promoted listing. Nothing at all
+                        for any other card. */}
+                    <PaperCardMentions data={data} showPromoted={showPromoted} />
                     <CardHeader
-                        className={classes.cardHeader}
+                        className={classes.cardHeader + (hasMentions(data, showPromoted) ? ' ' + classes.cardHeaderUnderMentions : '')}
                         avatar={
                             <FadeAvatar
                                 component="a"
@@ -806,6 +826,7 @@ export default memo(withStyles(styles)(PaperCardBlog), (prev, next) => {
     if (prev.stacked !== next.stacked) return false;
     if (prev.noMargin !== next.noMargin) return false;
     if (prev.muted !== next.muted) return false;
+    if (prev.showPromoted !== next.showPromoted) return false;
     // Identity on purpose — Community memoizes it on the two strings inside.
     if (prev.portal !== next.portal) return false;
     if (!shallowEqual(prev.style, next.style)) return false;

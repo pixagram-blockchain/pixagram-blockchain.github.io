@@ -8,10 +8,10 @@
     // (and tells crawlers not to index that address). To go live, uncomment
     // "routes" — see docs/CLOUDFLARE.md, "Cut-over".
     "workers_dev": true,
-    // "routes": [
-    //     { "pattern": "pixagram.com", "custom_domain": true },
-    //     { "pattern": "www.pixagram.com", "custom_domain": true }
-    // ],
+    "routes": [
+        { "pattern": "pixagram.com", "custom_domain": true },
+        { "pattern": "www.pixagram.com", "custom_domain": true }
+    ],
 
     // The static build, assembled by scripts/cf-assets.mjs. Files are served
     // without running the Worker; the Worker runs for every other address.

@@ -24,6 +24,8 @@ import ImageMeasurer from "../components/ImageMeasurer";
 import PaperCard, { isArtworkBlurred, paperCardLayoutKey } from "../components/PaperCard";
 import PaperCardBlog, { paperCardBlogLayoutKey } from "../components/PaperCardBlog";
 import { enrichPostForBlogCard, isPortalBlogPost, isBlogCard, postUrlOf } from "../utils/blogCard";
+import { rebloggersFrom, leadRebloggerOf, withRebloggers } from "../utils/reblog";
+import { promotionFieldsOf } from "../utils/promotion";
 import PaperCardMenuOption from "../components/PaperCardMenuOption";
 import { ProfileHoverCardLayer } from "../components/ProfileHoverCard";
 import CreateFab from "../components/CreateFab";
@@ -62,6 +64,12 @@ const LazyBlogPostDialog = React.lazy(loadBlogPostDialog);
 const loadOwnPostDialogs = () => import("../components/EditPostDialog");
 const LazyEditPostDialog = React.lazy(loadOwnPostDialogs);
 const LazyDeletePostDialog = React.lazy(() => loadOwnPostDialogs().then(m => ({ default: m.DeletePostDialog })));
+
+// The card menu's "Promote" (burn PXS for a post): loads on first use and
+// stays mounted afterwards.
+const LazyPromotePostDialog = React.lazy(() => import("../components/PromotePostDialog"));
+// The promote dialog before its first use: not mounted at all.
+const PROMOTE_CLOSED = Object.freeze({ open: false, data: null });
 
 // Suspense fallback for a lazily-loaded dialog — shown only on a cold open
 // (chunk not yet cached, before idle-prefetch ran). A dim backdrop appears
@@ -288,6 +296,10 @@ const enrichPostForCard = (post, account, voterProfiles) => {
         permlink: post.permlink || '', category: post.category || '', _content_type: post._content_type || 'pixel_art',
         _description_html: post._description_html || '', _summary: post._summary || '', json_metadata: post.json_metadata || '',
         children: post.children ?? 0, commentsNumber: post.children ?? 0,
+        // What was burned for the post and when it is paid out — the card
+        // menu's "Promote" reads them (utils/promotion). No "Promoted" line
+        // in this feed: it lists who the reader follows, nothing else.
+        ...promotionFieldsOf(post),
     };
 };
 
@@ -452,17 +464,36 @@ const fetchAndEnrichPosts = async (api, loggedInUser, existingPosts, pagination,
 
     // Build cards from a (possibly empty) account map; dedup here so phase 1
     // and phase 2 agree on membership/order, differing only in avatars.
+    //
+    // A feed entry is not always there because the reader follows its
+    // author: it can be there because someone they follow REBLOGGED it. The
+    // entry names them (`reblogged_by`, see sanitizePost), and the card says
+    // so above its header — "Reblogged by …" (utils/reblog). Phase 1 prints
+    // the account name, phase 2 the display name; the line is there in both,
+    // so the card's height is the same.
     const buildEnriched = (accountsMap, voterProfiles) => {
-        const enriched = posts.map(p => enrichPostForCard(p, accountsMap[p.author] || { name: p.author || '', _profile: {} }, voterProfiles));
+        const enriched = posts.map(p => withRebloggers(
+            enrichPostForCard(p, accountsMap[p.author] || { name: p.author || '', _profile: {} }, voterProfiles),
+            rebloggersFrom(p.reblogged_by, p.author, accountsMap),
+        ));
         if (existingPosts?.length) {
             const existingIds = new Set(existingPosts.map(p => p.id));
             return enriched.filter(p => !existingIds.has(p.id));
         }
         return enriched;
     };
-    // Authors only: voter avatars are fetched by the voting list when it opens
-    // (see Feed.js collectNames).
-    const collectNames = () => [...new Set(posts.map(p => p.author).filter(Boolean))];
+    // Authors, and the one reblogger each reblogged entry names: voter
+    // avatars are fetched by the voting list when it opens (see Feed.js
+    // collectNames).
+    const collectNames = () => {
+        const names = new Set();
+        for (const p of posts) {
+            if (p.author) names.add(p.author);
+            const by = leadRebloggerOf(p.reblogged_by, p.author);
+            if (by) names.add(by);
+        }
+        return [...names];
+    };
     const buildMaps = (accs) => {
         const voterProfiles = {}, accountsMap = {};
         if (Array.isArray(accs)) accs.forEach(a => { if (!a) return; const n = a.name || a._entity_id; if (n) { const img = a._profile?.profile_image || ''; voterProfiles[n] = img; a.image = img; accountsMap[n] = a; } });
@@ -1684,6 +1715,15 @@ const FeedPersonal = ({ classes, settings, pathname, api }) => {
     }, [exitPost]);
     const onVoteChange = useCallback((permlink, voter, weight) => handleVoteChange(permlink, voter, weight), [handleVoteChange]);
 
+    // ── Promote (card menu → page-level dialog) ────────────────────────
+    // "Promote" on a post's menu opens PromotePostDialog, which owns the
+    // amount, the checks and the broadcast. Mounted on first use and kept;
+    // the post stays in state past the close, so the dialog fades out on
+    // what it was showing.
+    const [promotePost, setPromotePost] = useState(PROMOTE_CLOSED);
+    const onPromotePost = useCallback((data) => { setPromotePost({ open: true, data }); }, []);
+    const closePromotePost = useCallback(() => { setPromotePost((s) => (s.open ? { open: false, data: s.data } : s)); }, []);
+
     // Mount the (now-lazy) edit/delete dialogs on first use and keep them
     // mounted (both come from one chunk). Warmed on idle for logged-in users
     // only — they're the only ones who can edit or delete their own posts.
@@ -1886,8 +1926,11 @@ const FeedPersonal = ({ classes, settings, pathname, api }) => {
                 onClick={openCreateDialog}
             />
 
+            {/* `api`: the menu's Reblog entry reads and broadcasts through it. */}
             <PaperCardMenuOption xy={menuCardXY} data={menuCardData} onClose={closeCardMenu}
-                                 viewer={loggedInUser} onEditPost={onEditPost} onDeletePost={onDeletePost} />
+                                 api={api}
+                                 viewer={loggedInUser} onEditPost={onEditPost} onDeletePost={onDeletePost}
+                                 onPromotePost={onPromotePost} />
 
             {/* The one author hover card for every artwork and blog card on
                 this page — the cards' <ProfileHoverAnchor>s only carry
@@ -1911,6 +1954,18 @@ const FeedPersonal = ({ classes, settings, pathname, api }) => {
                         api={api}
                         data={deletePostData || {}}
                         onDeleted={handlePostDeleted}
+                    />
+                </React.Suspense>
+            )}
+            {/* Promote a post (card menu) — burns PXS for it */}
+            {promotePost.data && (
+                <React.Suspense fallback={DIALOG_FALLBACK}>
+                    <LazyPromotePostDialog
+                        open={promotePost.open}
+                        onClose={closePromotePost}
+                        api={api}
+                        account={loggedInUser}
+                        data={promotePost.data}
                     />
                 </React.Suspense>
             )}

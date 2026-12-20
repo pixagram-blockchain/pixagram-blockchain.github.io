@@ -2509,7 +2509,32 @@ export default {
             "bookmark_removed": "Bookmark removed",
             "bookmarked": "Bookmarked",
             "failed_to_copy_link": "Failed to copy link",
-            "check_this_out": "Check this out"
+            "check_this_out": "Check this out",
+            "reblog": "Reblog",
+            "undo_reblog": "Undo Reblog",
+            "promote": "Promote",
+            "reblogged": "Reblogged",
+            "reblog_removed": "Reblog removed",
+            "failed_to_reblog": "Failed to reblog"
+        },
+        "promote_post_dialog": {
+            "promote_this_post": "Promote this post",
+            "burn_pxs_to_list_this_post": "Burn PXS to list this post under Promoted. Posts are ranked there by the total burned for them, and stay listed until their payout.",
+            "promoted_so_far": "Promoted so far",
+            "listed_until": "Listed until",
+            "your_balance": "Your balance",
+            "only_a_post_can_be_promoted": "Only a post can be promoted, not a reply.",
+            "this_post_has_been_paid_out": "This post has been paid out: it can no longer be listed under Promoted.",
+            "the_amount_is_above_your_balance": "The amount is above your balance.",
+            "the_minimum_is_amount": "The minimum is {{amount}}.",
+            "the_pxs_is_sent_to_null_and": "The PXS is sent to @null and burned: it cannot be refunded. You sign with your active key.",
+            "promote": "Promote",
+            "promoted_with_amount": "Promoted with {{amount}}",
+            "failed_to_promote_post": "Failed to promote the post"
+        },
+        "promoted_empty_state": {
+            "nothing_is_promoted_right_now": "Nothing is promoted right now",
+            "promote_a_post_from_its_menu": "Promote a post from its menu: it is listed here, ranked by the PXS burned for it, until its payout."
         },
         "payout_sankey": {
             "reward": "Reward",
@@ -4658,7 +4683,9 @@ export default {
             "root_type_blog_post": "Blog Post",
             "root_type_artwork": "Artwork",
             "failed_to_vote": "Failed to vote",
-            "date_by_author_to_recipient": "{{date}} by {{author}} to {{recipient}}"
+            "date_by_author_to_recipient": "{{date}} by {{author}} to {{recipient}}",
+            "reblogged_by": "Reblogged by {{name}}",
+            "promoted_amount": "Promoted · {{amount}}"
         },
         "community_image": {
             "portal_name": "Portal / {{name}}"

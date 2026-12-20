@@ -26,6 +26,8 @@ import {
 import PaperCard, { isArtworkBlurred, paperCardLayoutKey } from "../components/PaperCard";
 import PaperCardBlog, { paperCardBlogLayoutKey } from "../components/PaperCardBlog";
 import { enrichPostForBlogCard, isPortalBlogPost, isBlogCard, postUrlOf } from "../utils/blogCard";
+import { blogRowsToCards, reblogAuthorsOf } from "../utils/reblog";
+import { promotionFieldsOf } from "../utils/promotion";
 import { pendingNavigation } from "../utils/link";
 import { resolveThreadRoot, resolveThreadUrl } from "../utils/threadRoot";
 import PaperCardMenuOption from "../components/PaperCardMenuOption";
@@ -91,6 +93,8 @@ const LazyBlogPostDialog = React.lazy(loadBlogPostDialog);
 // What the viewer that is NOT holding the current post receives, so
 // PostDialog never sees a blog card and BlogPostDialog never sees an artwork.
 const NO_POST = Object.freeze({});
+// The promote dialog before its first use: not mounted at all.
+const PROMOTE_CLOSED = Object.freeze({ open: false, data: null });
 
 // ── Deferred profile-picture viewer ────────────────────────────────────
 // PictureDialog is PostDialog's image half (render pool, hero animation) —
@@ -115,6 +119,9 @@ const LazyTxInspector = React.lazy(loadTxInspector);
 // first open and stays mounted afterwards, like the dialogs above.
 const LazyFollowListModal = React.lazy(() => import("../components/FollowListModal"));
 const LazyCreateCommunityDialog = React.lazy(() => import("../components/CreateCommunityDialog"));
+// The card menu's "Promote" (burn PXS for a post): loads on first use and
+// stays mounted afterwards, like the dialogs above.
+const LazyPromotePostDialog = React.lazy(() => import("../components/PromotePostDialog"));
 
 // The transaction inspector closed, and the timeline dot's colours (see the
 // timelineDot style): the inspector draws its icon like the dot it opened from.
@@ -720,8 +727,31 @@ const enrichPostForCard = (post, account, voterProfiles) => {
         permlink: post.permlink || '', category: resolveRootCategory(post), _content_type: post._content_type || resolveContentType(post) || 'pixel_art',
         _description_html: post._description_html || '', _summary: post._summary || '', json_metadata: post.json_metadata || '',
         children: post.children ?? 0, commentsNumber: post.children ?? 0,
+        // What was burned for the post and when it is paid out — the card
+        // menu's "Promote" reads them (utils/promotion).
+        ...promotionFieldsOf(post),
     };
 };
+
+// ── Blog rows → cards ──────────────────────────────────────────────────
+// An account's blog is NOT a list of its own posts: it also holds the posts
+// the account reblogged, at the place and date of the reblog. Those are
+// someone else's posts, and a reblog is told apart by one thing only — its
+// `author` is not the blog's account (utils/reblog has the whole story, and
+// blogRowsToCards the rule).
+//
+// The posts tab used to hand every row to enrichPostForCard with the
+// profile's account, so a reblogged post was shown as the profile owner's:
+// their name and avatar, a link to /category/@owner/permlink (a post that
+// does not exist), votes cast on that same wrong reference, Edit / Delete
+// in its menu on the owner's own profile, and an infinite scroll that ended
+// whenever a reblog was the last row of a page (the cursor named the wrong
+// author). Here a reblog keeps its real author — `authors` maps a name to
+// its account once read (readReblogAuthors); until then the card shows the
+// name with a blank avatar, which changes no height — and says who reblogged
+// it (`reblogged_by`, printed by the card: "Reblogged by …").
+const blogCardsOf = (rows, owner, authors, voterProfiles) =>
+    blogRowsToCards(rows, owner, authors, (row, account) => enrichPostForCard(row, account, voterProfiles));
 
 const enrichCommentForCard = (comment, account, index, voterProfiles) => {
     const pp = parsePayout(comment.pending_payout_value), tp = parsePayout(comment.total_payout_value), cp = parsePayout(comment.curator_payout_value);
@@ -1442,6 +1472,26 @@ const patchRows = (list, patched) => {
     return touched ? next : list;
 };
 
+// The accounts behind the reblogs among `rows` of `owner`'s blog that
+// `known` (name → account) does not hold yet: read, and added to it. One
+// request for the whole page. Never rejects — a card whose author could not
+// be read keeps the name and a blank avatar. Resolves true when `known`
+// gained an account (there is something to patch into the cards).
+const readReblogAuthors = async (api, rows, owner, known) => {
+    const missing = reblogAuthorsOf(rows, owner).filter((n) => !known[n]);
+    if (!missing.length || !api?.accounts?.getAccounts) return false;
+    const accs = await bounded(() => api.accounts.getAccounts(missing), TAB_READ_TIMEOUT_MS);
+    if (isFailure(accs) || !Array.isArray(accs)) return false;
+    let gained = false;
+    for (const a of accs) {
+        // A sanitized account can come back keyed by `_entity_id` with no
+        // top-level `name` (see Feed.js): the card builder reads `name`.
+        const n = a && (a.name || a._entity_id);
+        if (n && !known[n]) { known[n] = a.name ? a : { ...a, name: n }; gained = true; }
+    }
+    return gained;
+};
+
 const useTabData = (api, account, category, ready) => {
     const [posts, setPosts] = useState([]);
     const [comments, setComments] = useState([]);
@@ -1488,6 +1538,10 @@ const useTabData = (api, account, category, ready) => {
     // The lists as last rendered — what a reload merges into / compares with.
     const listsRef = useRef(null);
     listsRef.current = [posts, comments, replies, timeline];
+    // The authors of the posts this profile reblogged, by name, as their
+    // accounts are read (readReblogAuthors): a reload or a next page reuses
+    // them, so a reblog's card is complete at once the second time.
+    const reblogAuthorsRef = useRef({});
 
     // Token bumped on every profile switch. Each loadTabData invocation
     // snapshots the active name at the time of the call; before it commits
@@ -1574,24 +1628,28 @@ const useTabData = (api, account, category, ready) => {
                         // suspect empty answer.
                         if (failed || suspectEmpty) break;
                     }
-                    // Two-phase: every post here is authored by the profile owner,
-                    // whose avatar is `account` — already loaded — so the grid is
-                    // VISUALLY COMPLETE now, gated on the post fetch alone. Only
-                    // voter-list profile images (shown when a vote list is opened)
-                    // need the extra account fetch, so defer it and patch in place
-                    // with no remeasure (avatar swaps don't change card height).
+                    // Two-phase: the posts the profile owner WROTE are complete at
+                    // once — their avatar is `account`, already loaded — so the
+                    // grid is visually complete now, gated on the post fetch
+                    // alone. The posts the owner REBLOGGED are someone else's
+                    // (blogCardsOf): each keeps its own author, named at once and
+                    // pictured as soon as that account has been read, in phase 2
+                    // with the voter-list profile images (shown when a vote list
+                    // is opened). Both are patched in place with no remeasure
+                    // (avatar and name swaps don't change card height).
                     // Both phases pass through overlayPendingVotes: a vote cast
                     // a moment ago isn't in the fetched rows yet (indexer lag);
                     // the pending registry keeps it until the chain shows it.
-                    const fresh = overlayPendingVotes(p.map(x => enrichPostForCard(x, account, {})));
+                    const authors = reblogAuthorsRef.current;
+                    const fresh = overlayPendingVotes(blogCardsOf(p, account, authors, {}));
                     const merged = keepLoadedTail(prev(), fresh);
                     if (merged === fresh) setHasMorePosts(true);
                     setPosts(merged);
                     if (p.length) {
-                        fetchVoterProfiles(p, account, api)
-                            .then(vp => {
+                        Promise.all([fetchVoterProfiles(p, account, api), readReblogAuthors(api, p, name, authors)])
+                            .then(([vp]) => {
                                 if (!isLatest()) return;
-                                const patched = overlayPendingVotes(p.map(x => enrichPostForCard(x, account, vp)));
+                                const patched = overlayPendingVotes(blogCardsOf(p, account, authors, vp));
                                 setPosts(list => patchRows(list, patched));
                             })
                             .catch(() => {});
@@ -1751,6 +1809,7 @@ const useTabData = (api, account, category, ready) => {
         setReplies([]);
         setTimeline([]);
         timelineFloorRef.current = Infinity;
+        reblogAuthorsRef.current = {};
         setHasMorePosts(true);
         setHasMoreComments(true);
         setHasMoreTimeline(true);
@@ -1777,6 +1836,8 @@ const useTabData = (api, account, category, ready) => {
     //   post_published    → posts tab (top-level blog entries)
     //   comment_published → comments tab (replies authored by this user)
     //   content_deleted   → whichever tab might contain the deleted entry
+    //   reblog_done       → posts tab: a post this account reblogged joins
+    //                       its blog, one it took back leaves it
     //
     // The timeline tab is the user's account-history feed; it changes for
     // both events, so refetch it whenever it's the active view.
@@ -1834,10 +1895,19 @@ const useTabData = (api, account, category, ready) => {
             schedule(3);
         };
 
+        // A reblog is the ACCOUNT's act, not the author's: it is this
+        // profile's blog that changes when this profile's account reblogs a
+        // post or takes a reblog back (the card menu, on any page).
+        const onReblogDone = (payload) => {
+            if ((payload?.account || '').toLowerCase() !== profileName) return;
+            schedule(0);
+        };
+
         api.eventEmitter.on('post_published', onPostPublished);
         api.eventEmitter.on('comment_published', onCommentPublished);
         api.eventEmitter.on('content_deleted', onContentDeleted);
         api.eventEmitter.on('content_updated', onContentUpdated);
+        api.eventEmitter.on('reblog_done', onReblogDone);
         return () => {
             for (const k of Object.keys(timers)) {
                 if (timers[k]) clearTimeout(timers[k]);
@@ -1846,6 +1916,7 @@ const useTabData = (api, account, category, ready) => {
             api.eventEmitter.off('comment_published', onCommentPublished);
             api.eventEmitter.off('content_deleted', onContentDeleted);
             api.eventEmitter.off('content_updated', onContentUpdated);
+            api.eventEmitter.off('reblog_done', onReblogDone);
         };
     }, [api, account?.name, loadTabData]);
 
@@ -1883,6 +1954,8 @@ const useTabData = (api, account, category, ready) => {
             // visible post as the cursor. Bridge fallback mirrors the initial
             // load. rowsAfterCursor() strips the cursor row only when the
             // node echoed it (see its comment) — never an unconditional slice.
+            // The cursor names the last row's OWN author: on a reblog that is
+            // not the profile's account (the cards keep it — blogCardsOf).
             const PAGE = 20;
             const cursorAuthor = rowAuthor(last) || name;
             let p = await api.content.getDiscussionsByBlog({
@@ -1903,10 +1976,19 @@ const useTabData = (api, account, category, ready) => {
             }
             if (currentNameRef.current !== name) return;
             if (fresh.length) {
-                const np = overlayPendingVotes(fresh.map(x => enrichPostForCard(x, account)));
+                // As on the first page: a reblog keeps its author — named now,
+                // pictured once that account has been read — and says who
+                // reblogged it.
+                const authors = reblogAuthorsRef.current;
+                const np = overlayPendingVotes(blogCardsOf(fresh, account, authors));
                 setPosts(prev => [...prev, ...np]);
                 // A short raw page means the node has nothing further.
                 if (p.length < PAGE) setHasMorePosts(false);
+                readReblogAuthors(api, fresh, name, authors).then((gained) => {
+                    if (!gained || currentNameRef.current !== name) return;
+                    const patched = overlayPendingVotes(blogCardsOf(fresh, account, authors));
+                    setPosts(list => patchRows(list, patched));
+                });
             } else {
                 // No new rows past the cursor — we've reached the end.
                 setHasMorePosts(false);
@@ -3312,9 +3394,15 @@ const Profile = ({ classes, settings, pathname, api }) => {
     // scales down and fades out on the posts grid, then leaves the list, and
     // the cards past it glide into its place. The tab refetch scheduled for
     // the same event confirms it later without moving anything.
+    //
+    // A reblog this profile's account takes back (the card menu's "Undo
+    // Reblog", on its own profile) leaves the same way: the post is no
+    // longer on this blog, whoever wrote it.
     const { markPostDeleted } = tabData;
     const visiblePostsRef = useRef(visiblePosts);
     visiblePostsRef.current = visiblePosts;
+    const profileNameRef = useRef('');
+    profileNameRef.current = String(profile.account?.name || '').toLowerCase();
     const exitPost = useCallback((post) => {
         if (post && post.id != null) exitCell(post.id, markPostDeleted, DELETE_EXIT_DELAY_MS);
     }, [exitCell, markPostDeleted]);
@@ -3328,11 +3416,18 @@ const Profile = ({ classes, settings, pathname, api }) => {
         const onContentUpdated = (payload) => {
             if (payload?.jsonMetadata?.deleted === true) exitByRef(payload);
         };
+        const onReblogDone = (payload) => {
+            if (!payload?.undo || !profileNameRef.current) return;
+            if (String(payload.account || '').toLowerCase() !== profileNameRef.current) return;
+            exitByRef(payload);
+        };
         api.eventEmitter.on('content_deleted', onContentDeleted);
         api.eventEmitter.on('content_updated', onContentUpdated);
+        api.eventEmitter.on('reblog_done', onReblogDone);
         return () => {
             api.eventEmitter.off('content_deleted', onContentDeleted);
             api.eventEmitter.off('content_updated', onContentUpdated);
+            api.eventEmitter.off('reblog_done', onReblogDone);
         };
     }, [api, exitPost]);
 
@@ -3378,6 +3473,15 @@ const Profile = ({ classes, settings, pathname, api }) => {
         setDeleteCommentData(null);
         actions.trigger_snackbar(t("words.comment_deleted"));
     }, []);
+
+    // ── Promote (card menu → page-level dialog) ────────────────────────
+    // "Promote" on a post's menu opens PromotePostDialog, which owns the
+    // amount, the checks and the broadcast. Mounted on first use and kept;
+    // the post stays in state past the close, so the dialog fades out on
+    // what it was showing.
+    const [promotePost, setPromotePost] = useState(PROMOTE_CLOSED);
+    const onPromotePost = useCallback((data) => { setPromotePost({ open: true, data }); }, []);
+    const closePromotePost = useCallback(() => { setPromotePost((s) => (s.open ? { open: false, data: s.data } : s)); }, []);
 
     const onVoteChange = useCallback((permlink, voter, weight) => tabData.handleVoteChange(permlink, voter, weight), [tabData.handleVoteChange]);
 
@@ -3753,7 +3857,8 @@ const Profile = ({ classes, settings, pathname, api }) => {
                                  api={api}
                                  viewer={profile.loggedInUser}
                                  onEditPost={onEditPost} onDeletePost={onDeletePost}
-                                 onDeleteComment={onDeleteComment} />
+                                 onDeleteComment={onDeleteComment}
+                                 onPromotePost={onPromotePost} />
 
             {/* The one author hover card for the posts, comments and replies
                 cards of every tab — the cards' <ProfileHoverAnchor>s only
@@ -3778,6 +3883,18 @@ const Profile = ({ classes, settings, pathname, api }) => {
                         api={api}
                         data={deletePostData || {}}
                         onDeleted={handlePostDeleted}
+                    />
+                </React.Suspense>
+            )}
+            {/* Promote a post (card menu) — burns PXS for it */}
+            {promotePost.data && (
+                <React.Suspense fallback={DIALOG_FALLBACK}>
+                    <LazyPromotePostDialog
+                        open={promotePost.open}
+                        onClose={closePromotePost}
+                        api={api}
+                        account={profile.loggedInUser}
+                        data={promotePost.data}
                     />
                 </React.Suspense>
             )}

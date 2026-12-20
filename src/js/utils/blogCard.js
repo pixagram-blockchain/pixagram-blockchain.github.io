@@ -1,5 +1,6 @@
 import { COMMUNITY_TAG_REGEX, buildPostUrl } from "./constants";
 import { countUpvotes, countDownvotes } from "./voteValue";
+import { promotionFieldsOf } from "./promotion";
 
 // ── Portal blog cards ───────────────────────────────────────────────────
 // A portal blog post is a top-level post whose category (parent_permlink) is
@@ -161,5 +162,8 @@ export const enrichPostForBlogCard = (post, account, voterProfiles) => {
         readTime: Math.max(1, Math.round(wordCount / 200)),
         content: post.body || '',
         json_metadata: post.json_metadata || '',
+        // What was burned for the post and when it is paid out: the
+        // "Promoted" line of a Promoted listing, the menu's "Promote".
+        ...promotionFieldsOf(post),
     };
 };
