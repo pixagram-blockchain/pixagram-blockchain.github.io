@@ -246,7 +246,20 @@
  *     listing could not be read, where it otherwise answers [] — for the
  *     pages that say a Promoted listing is empty.
  *
- * @version 4.10.0
+ * v4.10.1: The promotion memo is the post's address, with the category it
+ * was posted in: "/pixelart/@alice/cat", not "@alice/cat".
+ *   - BroadcastAPI#promote(from, author, permlink, amount, { category })
+ *     writes "/category/@author/permlink" (a post's `url`) where the node's
+ *     indexer counts that memo, and "@author/permlink" where it does not:
+ *     Pixamind counted only the short memo up to 1.0.0, and the PXS of a
+ *     memo it does not read is burned without promoting anything.
+ *     `post_promoted` now carries `memo`.
+ *   - BroadcastAPI#promotionMemo(author, permlink, { category }) answers the
+ *     memo promote() would write, for the dialog that shows it first.
+ *   - CommunitiesAPI#getPromotionMemos() reads the memos the node counts
+ *     (features.promotion_memos of pixamind_api.get_info).
+ *
+ * @version 4.10.1
  *
  * API Groups and Methods:
  *
@@ -431,7 +444,8 @@
  *   - comment(params)                  // a new post/comment pays REWARD_BENEFICIARY (@rex)
  *   - commentOptions(params)           // beneficiaries set here include @rex's share
  *   - transfer(from, to, amount, memo)
- *   - promote(from, author, permlink, amount)   // burns PXS for a post: transfer to `null`, memo @author/permlink
+ *   - promote(from, author, permlink, amount, options?)   // burns PXS for a post: transfer to `null`; options.category: the memo is the post's address, /category/@author/permlink
+ *   - promotionMemo(author, permlink, options?)   // the memo promote() would write now: the address, or @author/permlink where the node counts only that
  *   - transferToVesting(from, to, amount)
  *   - withdrawVesting(account, vestingShares)
  *   - delegateVestingShares(delegator, delegatee, vestingShares)
@@ -540,6 +554,7 @@
  *   - listCommunities(options)
  *   - getSubscriptions(account)
  *   - getRankedPosts(options)          // options.strict: throws where it otherwise answers [] for a failed read
+ *   - getPromotionMemos()              // the promotion memos the node's indexer counts ([] when it does not say)
  *   - getAccountPosts(account, sort, options)
  *   - getDiscussion(author, permlink, observer)
  *   - getPost(author, permlink, observer)
@@ -1044,6 +1059,19 @@ function detectContentType(body) {
 // VALIDATORS (v3.5.0) — JS-side format checks
 // ============================================
 
+// ── Promotion memos ─────────────────────────────────────────────────────
+// A promotion names its post in the memo of the transfer to `null`. Pixamind
+// lists the memos it counts (features.promotion_memos of pixamind_api.get_info)
+// under these names; up to 1.0.0 it listed none and counted the short one
+// only. BroadcastAPI#promotionMemo writes the address where the node lists it.
+const PROMOTION_MEMO_ADDRESS = '/category/@author/permlink';
+// How long one answer of the node serves (CommunitiesAPI#getPromotionMemos):
+// a promotion asks twice within seconds; a node upgraded meanwhile is
+// followed within the minute, without a reload.
+const PROMOTION_MEMOS_TTL_MS = 60 * 1000;
+// How long promotionMemo waits for that answer before it writes the short memo.
+const PROMOTION_MEMOS_WAIT_MS = 4000;
+
 // Hoisted whitelist for safe_community_role (checked once per post/comment
 // at feed scale — keep it allocation-free and O(1)).
 const COMMUNITY_ROLES = new Set(['owner', 'admin', 'mod', 'member', 'guest', 'muted']);
@@ -1058,6 +1086,15 @@ const VALIDATORS = {
         const t = s.trim().toLowerCase();
         return /^[a-z0-9][a-z0-9\-]{0,255}$/.test(t) ? t : null;
     },
+    /**
+     * A post's category as one segment of its address,
+     * "/category/@author/permlink" (the memo of a promotion), or null when it
+     * cannot be written as one. To the letter: no trim, no lower-casing — an
+     * address with another category is not this post's address. A post
+     * entity keeps 64 characters of its category at most (sanitizePost), so
+     * one of that length may have been cut and is refused as well.
+     */
+    safe_category_segment: (s) => (typeof s === 'string' && /^[a-z0-9][a-z0-9\-]{0,62}$/.test(s) ? s : null),
     safe_url_path: (s) => {
         if (typeof s !== 'string') return null;
         const t = s.trim();
@@ -1868,7 +1905,7 @@ export class PixaProxyAPI {
 
             this._wireSessionEvents();
 
-            console.log('[PixaProxyAPI] Initialized successfully v4.10.0');
+            console.log('[PixaProxyAPI] Initialized successfully v4.10.1');
             return this;
         } catch (error) {
             console.error('[PixaProxyAPI] Initialization failed:', error);
@@ -6877,23 +6914,26 @@ class BroadcastAPI {
     /**
      * Promote a post: burn PXS for it.
      *
-     * A transfer of PXS to `null` with the memo `@author/permlink` — what
-     * dpixa's client.broadcast.promote sends, and what Steem's promotion
-     * was. The chain burns whatever `null` receives; the indexer (Pixamind)
-     * adds the amount to the post's `promoted` total, which ranks the
-     * promoted feed (communities.getRankedPosts({ sort: 'promoted' })) while
-     * the post awaits its payout. Burns from any account add up.
+     * A transfer of PXS to `null` whose memo is the post's address,
+     * "/category/@author/permlink": the `url` the node prints for the post,
+     * with the category it was posted in ("/pixelart/@alice/cat"). The chain
+     * burns whatever `null` receives; the indexer (Pixamind) adds the amount
+     * to the post's `promoted` total, which ranks the promoted feed
+     * (communities.getRankedPosts({ sort: 'promoted' })) while the post
+     * awaits its payout. Burns from any account add up.
      *
      * Checked here, because a burn that names no post is still a burn —
      * nothing is refunded:
      *   - PXS only, from 0.001 (PIXA sent to `null` burns without promoting);
-     *   - the memo is exactly `@author/permlink`, and is built here.
+     *   - the memo is built here (promotionMemo), in a form the node's
+     *     indexer counts: the address, or "@author/permlink" where the node
+     *     counts only that one or the category is not known.
      * NOT checked here: that the post exists, is a root post and still
      * awaits its payout. A reply, or a post past its payout, takes the burn
      * and is listed nowhere — the caller knows the post (PromotePostDialog
      * reads it back before it offers the action).
      *
-     * Emits `post_promoted` { from, author, permlink, amount, result,
+     * Emits `post_promoted` { from, author, permlink, amount, memo, result,
      * blockNum } once the tx is in a block. A transfer is never queued
      * offline: this throws OfflineNotQueueableError instead.
      *
@@ -6901,8 +6941,12 @@ class BroadcastAPI {
      * @param {string} author   - The post's author
      * @param {string} permlink - The post's permlink
      * @param {string} amount   - e.g. "1.500 PXS"
+     * @param {object} [options]
+     * @param {string} [options.category] - The category the post was posted
+     *        in, as the chain has it ("pixelart", "portal-169096"): what the
+     *        post's `category` says, never a tag or a default in its place.
      */
-    async promote(from, author, permlink, amount) {
+    async promote(from, author, permlink, amount, options = {}) {
         const normalizedFrom = normalizeAccount(from);
         const normalizedAuthor = normalizeAccount(author);
 
@@ -6924,7 +6968,8 @@ class BroadcastAPI {
             throw new PixaAPIError(`A promotion starts at 0.001 ${SUPRA[1]}`, 'INVALID_AMOUNT', { amount });
         }
 
-        const result = await this.transfer(normalizedFrom, 'null', amount, `@${normalizedAuthor}/${permlink}`);
+        const memo = await this.promotionMemo(normalizedAuthor, permlink, options);
+        const result = await this.transfer(normalizedFrom, 'null', amount, memo);
 
         if (this.proxy.eventEmitter) {
             try {
@@ -6933,6 +6978,7 @@ class BroadcastAPI {
                     author: normalizedAuthor,
                     permlink,
                     amount,
+                    memo,
                     result,
                     blockNum: Number.isInteger(result?.block_num) ? result.block_num : null,
                 });
@@ -6940,6 +6986,58 @@ class BroadcastAPI {
         }
 
         return result;
+    }
+
+    /**
+     * The memo promote() writes for a post, as things stand now.
+     *
+     *   "/pixelart/@alice/cat"   the post's address, when its category is
+     *                            given and the node's indexer counts this
+     *                            memo (communities.getPromotionMemos)
+     *   "@alice/cat"             otherwise: the memo every Pixamind counts
+     *
+     * The short memo is never a failure: it promotes the same post. It is
+     * what a node on Pixamind 1.0.0 or earlier needs — there the address is
+     * not read and its PXS would burn for nothing — and what is written when
+     * the category is missing or is not a plain slug (a tag in its place
+     * would make the address of another post).
+     *
+     * Asks the node, at most once a minute and for PROMOTION_MEMOS_WAIT_MS at
+     * most: no answer in time is no address. For the dialog, which shows the
+     * memo before the button is pressed; promote() asks again when it sends.
+     *
+     * @param {string} author
+     * @param {string} permlink
+     * @param {object} [options]
+     * @param {string} [options.category] - See promote().
+     * @returns {Promise<string>}
+     */
+    async promotionMemo(author, permlink, options = {}) {
+        const normalizedAuthor = normalizeAccount(author);
+        if (!normalizedAuthor) {
+            throw new PixaAPIError('Invalid account parameters', 'INVALID_ACCOUNT');
+        }
+        if (typeof permlink !== 'string' || VALIDATORS.safe_permlink(permlink) !== permlink) {
+            throw new PixaAPIError('Invalid permlink', 'INVALID_PARAMS', { permlink });
+        }
+
+        const short = `@${normalizedAuthor}/${permlink}`;
+        const category = VALIDATORS.safe_category_segment(options ? options.category : null);
+        const reader = this.proxy.communities;
+        if (!category || !reader || typeof reader.getPromotionMemos !== 'function') return short;
+
+        let counted = [];
+        try {
+            counted = await new Promise((resolve) => {
+                const timer = setTimeout(() => resolve([]), PROMOTION_MEMOS_WAIT_MS);
+                Promise.resolve()
+                    .then(() => reader.getPromotionMemos())
+                    .then((forms) => { clearTimeout(timer); resolve(Array.isArray(forms) ? forms : []); },
+                          () => { clearTimeout(timer); resolve([]); });
+            });
+        } catch (_) { counted = []; }
+
+        return counted.includes(PROMOTION_MEMO_ADDRESS) ? `/${category}/${short}` : short;
     }
 
     /**
@@ -10023,6 +10121,46 @@ class CommunitiesAPI {
             }
         }
         return [...postEntities, ...commentEntities];
+    }
+
+    /**
+     * The promotion memos the node's indexer counts, the one to write first:
+     * `features.promotion_memos` of pixamind_api.get_info, e.g.
+     * ["/category/@author/permlink", "@author/permlink"].
+     *
+     * [] when the node does not say — Pixamind up to 1.0.0, which counts
+     * "@author/permlink" only and has no such field; a node that does not
+     * index promotions; a node without Pixamind — and when it cannot be
+     * asked. Never rejects: on [] BroadcastAPI#promotionMemo writes the short
+     * memo, which every Pixamind counts.
+     *
+     * An answer serves for PROMOTION_MEMOS_TTL_MS and calls made while one is
+     * on its way share it; a read that failed is not kept.
+     *
+     * @returns {Promise<string[]>}
+     */
+    getPromotionMemos() {
+        const kept = this._promotionMemos;
+        if (kept && Date.now() - kept.at < PROMOTION_MEMOS_TTL_MS) return Promise.resolve(kept.forms.slice());
+        if (this._promotionMemosRead) return this._promotionMemosRead.then((forms) => forms.slice());
+
+        const read = Promise.resolve()
+            .then(() => this.proxy.client.call('pixamind_api', 'get_info', {}))
+            .then((info) => {
+                const listed = info && info.features ? info.features.promotion_memos : null;
+                const forms = Array.isArray(listed)
+                    ? listed.filter((form) => typeof form === 'string' && form.length > 0 && form.length <= 64).slice(0, 8)
+                    : [];
+                this._promotionMemos = { at: Date.now(), forms };
+                return forms;
+            }, (e) => {
+                console.warn('[CommunitiesAPI] pixamind_api.get_info failed:', e && e.message);
+                return [];
+            });
+        this._promotionMemosRead = read;
+        const settle = () => { if (this._promotionMemosRead === read) this._promotionMemosRead = null; };
+        read.then(settle, settle);
+        return read.then((forms) => forms.slice());
     }
 
     async getAccountPosts(account, sort = 'blog', options = {}) {

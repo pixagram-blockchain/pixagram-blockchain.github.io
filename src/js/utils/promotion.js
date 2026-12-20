@@ -2,14 +2,19 @@
 // utils/promotion.js — promoted posts: amounts, the payout window, the label
 // ═════════════════════════════════════════════════════════════════════════════
 // Anyone can push a post up the Promoted listing by burning PXS for it: a
-// transfer to `null` with the memo `@author/permlink` (BroadcastAPI.promote in
-// pixaproxyapi). The indexer adds every such burn to the post's `promoted`
+// transfer to `null` whose memo is the post's address, with the category it
+// was posted in — "/pixelart/@alice/cat" (BroadcastAPI.promote in pixaproxyapi
+// writes it). The indexer adds every such burn to the post's `promoted`
 // total — "1.750 PXS" on each post it returns, "0.000 PXS" when nothing was
 // burned — and ranks the promoted feed by it, highest first, for as long as
 // the post awaits its payout. The rules, as Pixamind applies them:
 //
 //   asset    PXS only (PIXA sent to `null` burns without promoting)
 //   amount   from 0.001 PXS; burns from any account add up
+//   memo     the post's address, "/category/@author/permlink"; Steem's
+//            "@author/permlink" counts too, and is the only memo a node on
+//            Pixamind 1.0.0 or earlier counts — so the API writes that one
+//            there (BroadcastAPI.promotionMemo)
 //   target   a root post — a reply cannot be promoted
 //   listed   until the post's payout, 7 days after it was published; the
 //            post keeps its total afterwards but is listed nowhere
