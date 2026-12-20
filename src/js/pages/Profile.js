@@ -28,6 +28,8 @@ import PaperCardBlog, { paperCardBlogLayoutKey } from "../components/PaperCardBl
 import { enrichPostForBlogCard, isPortalBlogPost, isBlogCard, postUrlOf } from "../utils/blogCard";
 import { blogRowsToCards, reblogAuthorsOf } from "../utils/reblog";
 import { promotionFieldsOf } from "../utils/promotion";
+import { nftFieldsOf } from "../utils/nft";
+import { useMintNftDialog, useMintedCards } from "../hooks/useNftMint";
 import { pendingNavigation } from "../utils/link";
 import { resolveThreadRoot, resolveThreadUrl } from "../utils/threadRoot";
 import PaperCardMenuOption from "../components/PaperCardMenuOption";
@@ -730,6 +732,8 @@ const enrichPostForCard = (post, account, voterProfiles) => {
         // What was burned for the post and when it is paid out — the card
         // menu's "Promote" reads them (utils/promotion).
         ...promotionFieldsOf(post),
+        // Whether the post is minted as an NFT — see Feed.js.
+        ...nftFieldsOf(post),
     };
 };
 
@@ -1494,6 +1498,8 @@ const readReblogAuthors = async (api, rows, owner, known) => {
 
 const useTabData = (api, account, category, ready) => {
     const [posts, setPosts] = useState([]);
+    // A post minted as an NFT from here: its card is restated at once.
+    useMintedCards(api, setPosts);
     const [comments, setComments] = useState([]);
     const [replies, setReplies] = useState([]);
     const [timeline, setTimeline] = useState([]);
@@ -3482,6 +3488,9 @@ const Profile = ({ classes, settings, pathname, api }) => {
     const [promotePost, setPromotePost] = useState(PROMOTE_CLOSED);
     const onPromotePost = useCallback((data) => { setPromotePost({ open: true, data }); }, []);
     const closePromotePost = useCallback(() => { setPromotePost((s) => (s.open ? { open: false, data: s.data } : s)); }, []);
+    // "Mint NFTs" on the menu of one's own artwork opens MintNftDialog, which
+    // owns the form, the checks and the broadcast (hooks/useNftMint).
+    const { onMintNft, mintNftDialog } = useMintNftDialog({ api, account: profile.loggedInUser, fallback: DIALOG_FALLBACK });
 
     const onVoteChange = useCallback((permlink, voter, weight) => tabData.handleVoteChange(permlink, voter, weight), [tabData.handleVoteChange]);
 
@@ -3858,7 +3867,7 @@ const Profile = ({ classes, settings, pathname, api }) => {
                                  viewer={profile.loggedInUser}
                                  onEditPost={onEditPost} onDeletePost={onDeletePost}
                                  onDeleteComment={onDeleteComment}
-                                 onPromotePost={onPromotePost} />
+                                 onPromotePost={onPromotePost} onMintNft={onMintNft} />
 
             {/* The one author hover card for the posts, comments and replies
                 cards of every tab — the cards' <ProfileHoverAnchor>s only
@@ -3898,6 +3907,8 @@ const Profile = ({ classes, settings, pathname, api }) => {
                     />
                 </React.Suspense>
             )}
+            {/* Mint one's own artwork as an NFT (card menu) */}
+            {mintNftDialog}
             {/* Delete-own-comment confirmation (comments / replies tabs) */}
             <DeleteCommentModal
                 open={Boolean(deleteCommentData)}

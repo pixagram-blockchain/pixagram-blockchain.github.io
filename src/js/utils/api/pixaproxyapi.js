@@ -259,7 +259,27 @@
  *   - CommunitiesAPI#getPromotionMemos() reads the memos the node counts
  *     (features.promotion_memos of pixamind_api.get_info).
  *
- * @version 4.10.1
+ * v4.11.0: NFTs (chain hardfork 31, @pixagram/dpixa 1.7.0).
+ *   - NftAPI (`api.nft`): what the chain holds at head block (getStatus,
+ *     getParams, getChainState, isMinted — database_api) and what a page
+ *     shows (getNft, listEditions, getHistory, getLicense — the indexer's
+ *     pixamind_nft), every row validated field by field; and the actions,
+ *     each one `nft` operation signed with the active key: mint (which can
+ *     offer every edition in the same transaction), list, unlist, buy,
+ *     transfer, burn. `nft_minted`, `nft_listed`, `nft_unlisted`, `nft_sold`,
+ *     `nft_transferred` and `nft_burned` follow inclusion.
+ *   - BroadcastAPI#nft(account, actions) is the funnel under them: one or
+ *     more actions of one account in one transaction, written `[tag,
+ *     payload]` with `extensions: []` — the form condenser_api reads and
+ *     dpixa signs. `nft` is an active-key operation (ACTIVE_OPS) and is never
+ *     queued offline.
+ *   - SanitizationPipeline#sanitizePost keeps `nft_minted`, which every post
+ *     the indexer returns carries since hardfork 31: the cards' "Is a NFT"
+ *     pill, the menu's "Mint NFTs" and the NFTs tab of PostDialog read it.
+ *     A minted post can no longer be edited or deleted: the chain refuses
+ *     both, so the UI stops offering them.
+ *
+ * @version 4.11.0
  *
  * API Groups and Methods:
  *
@@ -461,6 +481,7 @@
  *   - reblog(account, author, permlink, options?)   // options.undo takes it back; never the account's own post
  *   - unreblog(account, author, permlink)
  *   - customJson(params)
+ *   - nft(account, actions)            // one or more nft actions ([tag|name, payload]) in one transaction; active key
  *   - deleteComment(author, permlink)
  *   - updateComment(params)            // edit post/comment in place (HIVE-style body patching)
  *   - accountCreate(params)
@@ -597,6 +618,26 @@
  *
  * rewards (RewardsAPI):
  *   - simulateCurvePayouts({variableReward, posts})
+ *
+ * nft (NftAPI):
+ *   — the chain, at head block (database_api) —
+ *   - getStatus()                                  // { supported, active, activatesAt, params }: hardfork 31 live or not
+ *   - getParams()                                  // mint fee per edition and the limits in force
+ *   - getChainState(author, permlink, edition?)    // { nft, edition }: what an action is checked against
+ *   - isMinted(author, permlink)
+ *   — the indexer (pixamind_nft) —
+ *   - getNft(author, permlink)                     // terms + market summary; null when not minted
+ *   - listEditions(author, permlink, { sort, owner, limit, start })
+ *   - getHistory(author, permlink, { edition, limit, start })
+ *   - getLicense(author, permlink)                 // the full license text + its SHA-256
+ *   - awaitIndexed(blockNum, options?)             // resolve once the indexer has processed an action's block
+ *   — actions (active key) —
+ *   - mint({ account, permlink, editions, royalty, license, fee?, price? })
+ *   - list({ account, author, permlink, edition, price, expiration? })      // edition 0: the reserve
+ *   - unlist({ account, author, permlink, edition })
+ *   - buy({ account, author, permlink, edition, price })
+ *   - transfer({ account, author, permlink, edition, to })
+ *   - burn({ account, author, permlink, edition })
  *
  * translation (TranslationAPI):
  *   - translateContent(author, permlink, { target, source?, signal?, onProgress?, onStatus? })
@@ -1307,6 +1348,9 @@ const ACTIVE_OPS = new Set([
     // Proposal / DAO operations
     'create_proposal', 'update_proposal',
     'update_proposal_votes', 'remove_proposal',
+    // NFTs (hardfork 31): every action of nft_operation — mint, list, unlist,
+    // buy, transfer — is signed by its actor's active key
+    'nft',
 ]);
 
 const OWNER_OPS = new Set([
@@ -1385,6 +1429,7 @@ export class PixaProxyAPI {
         this.jsonrpc = null;
         this.rewards = null;
         this.translation = null;
+        this.nft = null;
 
         // Internal managers
         this.keyManager = null;
@@ -1785,6 +1830,7 @@ export class PixaProxyAPI {
             this.jsonrpc = new JsonRpcAPI(this);
             this.rewards = new RewardsAPI(this);
             this.translation = new TranslationAPI(this);
+            this.nft = new NftAPI(this);
 
             this.keyManager = new KeyManager(this.eventEmitter, this.config);
             this.sessionManager = new SessionManager(this.settingsDb, this.config, {
@@ -1905,7 +1951,7 @@ export class PixaProxyAPI {
 
             this._wireSessionEvents();
 
-            console.log('[PixaProxyAPI] Initialized successfully v4.10.1');
+            console.log('[PixaProxyAPI] Initialized successfully v4.11.0');
             return this;
         } catch (error) {
             console.error('[PixaProxyAPI] Initialization failed:', error);
@@ -7539,6 +7585,56 @@ class BroadcastAPI {
     }
 
     /**
+     * Broadcast nft operations (hardfork 31): one or more actions of ONE
+     * account, in one transaction, signed with its active key.
+     *
+     * The funnel under NftAPI (`api.nft`), which builds each action and
+     * checks it first — call that. An action is `[tag, payload]` or
+     * `[name, payload]` (nft_mint 0, nft_list 1, nft_unlist 2, nft_buy 3,
+     * nft_transfer 4); each goes out as its own `nft` operation, written the
+     * way condenser_api reads it and dpixa signs it: `[tag, payload]`, with
+     * `extensions: []` on the action and on the operation. Several actions
+     * are all in the block or none is (a mint and the offer of its editions).
+     *
+     * Never queued offline (`nft` is not in the queue's policy: it pays or
+     * moves value): offline, this throws OfflineNotQueueableError.
+     *
+     * @param {string} account — the actor of every action
+     * @param {Array} actions  — one action, or an array of actions
+     * @returns {Promise<object>} { id, block_num, trx_num } once in a block
+     */
+    async nft(account, actions) {
+        const normalizedAccount = normalizeAccount(account);
+        if (!normalizedAccount) {
+            throw new PixaAPIError('Invalid account parameter', 'INVALID_ACCOUNT');
+        }
+        if (typeof this.proxy.client?.broadcast?.nft !== 'function') {
+            // dpixa < 1.7.0 serializes operation 37 as reset_account.
+            throw new PixaAPIError('NFT operations need @pixagram/dpixa 1.7.0 or later', 'NOT_SUPPORTED');
+        }
+
+        const list = Array.isArray(actions) && Array.isArray(actions[0]) ? actions : [actions];
+        if (list.length === 0 || list.length > 8) {
+            throw new PixaAPIError('Give one to eight NFT actions', 'INVALID_PARAMS');
+        }
+        const operations = list.map((action) => {
+            const [kind, payload] = Array.isArray(action) ? action : [];
+            const tag = typeof kind === 'number' ? kind : NFT_ACTION_TAG[kind];
+            if (!Number.isInteger(tag) || tag < 0 || tag > 4 || !payload || typeof payload !== 'object' || Array.isArray(payload)) {
+                throw new PixaAPIError('An NFT action is [tag, payload] or [name, payload]', 'INVALID_PARAMS');
+            }
+            return ['nft', {
+                account: normalizedAccount,
+                action: [tag, { ...payload, extensions: [] }],
+                extensions: [],
+            }];
+        });
+
+        const key = await this.proxy.keyManager.requestKeyBuffer(normalizedAccount, 'active');
+        return this._send(operations, key, { account: normalizedAccount, keyType: 'active' });
+    }
+
+    /**
      * Broadcast a custom_json operation
      * @param {object} params - { requiredAuths, requiredPostingAuths, id, json }
      * @param {object} [auths] - Optional override keys. When provided, bypasses
@@ -11175,6 +11271,781 @@ class TranslationAPI {
 }
 
 // ============================================
+// NFT API Group
+// ============================================
+
+/** The hardfork that enables nft_operation. */
+const NFT_HARDFORK = 31;
+
+/**
+ * nft_operation's actions and the tag condenser_api reads each under: an
+ * action goes out as `[tag, payload]` (the `{ type, value }` form that
+ * database_api writes is refused there).
+ */
+const NFT_ACTION_TAG = Object.freeze({ nft_mint: 0, nft_list: 1, nft_unlist: 2, nft_buy: 3, nft_transfer: 4 });
+
+/** Limits of hardfork 31, checked before a key is asked for; get_nft_params answers the ones in force. */
+const NFT_HF31_LIMITS = Object.freeze({ max_editions: 10000, max_royalty: 2500, max_license_length: 72 * 1024 });
+
+/** The node holds "never" as the latest time it can (2106-02-07T06:28:15); from there on an offer has no end. */
+const NFT_NEVER_MS = 4294967295000;
+/** The latest expiration the node reads from JSON (2038-01-19T03:14:07). */
+const NFT_LATEST_EXPIRATION_MS = 2147483647000;
+
+const NFT_HISTORY_TYPES = new Set(['mint', 'list', 'unlist', 'sale', 'transfer', 'burn']);
+
+/** "@author/permlink/N" */
+function nftIdOf(author, permlink, edition = 0) {
+    return `@${author}/${permlink}/${edition}`;
+}
+
+// Format checks of what the node and the indexer answer about NFTs. Like
+// VALIDATORS: structured chain data is validated field by field, never spread.
+const NFT_SAFE = {
+    /** A whole number from 0, or 0. */
+    count: (v) => {
+        const n = typeof v === 'string' && /^\d{1,15}$/.test(v) ? Number(v) : v;
+        return (typeof n === 'number' && Number.isInteger(n) && n >= 0) ? n : 0;
+    },
+    /** An edition number: 0 (the NFT, its reserve) to 10,000, or null. */
+    edition: (v) => ((typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 10000) ? v : null),
+    /** "5.000 PXS" from a string, a dpixa Asset or nothing; null when it is not an amount. */
+    amount: (v) => {
+        if (v === null || v === undefined) return null;
+        const s = typeof v === 'string' ? v : (typeof v.toString === 'function' ? String(v) : '');
+        const safe = VALIDATORS.safe_asset(s);
+        return safe ? translateAssetFromChain(safe) : null;
+    },
+    /** "@author/permlink/N", or null. */
+    id: (s) => ((typeof s === 'string'
+        && /^@[a-z][a-z0-9.\-]{2,15}\/[a-z0-9][a-z0-9\-]{0,255}\/(0|[1-9][0-9]{0,4})$/.test(s)) ? s : null),
+    sha256: (s) => ((typeof s === 'string' && /^[0-9a-f]{64}$/.test(s)) ? s : ''),
+    /** When an offer ends, in ms; 0 for an offer that never does (or no time at all). */
+    expiration: (s) => {
+        const ms = VALIDATORS.safe_timestamp(s);
+        return ms > 0 && ms < NFT_NEVER_MS ? ms : 0;
+    },
+    /** An opaque paging cursor, or null. */
+    cursor: (s) => ((typeof s === 'string' && /^[A-Za-z0-9_.:\-]{1,96}$/.test(s)) ? s : null),
+};
+
+/** The terms of an NFT, fixed at mint (pixamind_nft). null when the row is not one. */
+function sanitizeNftTerms(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const author = VALIDATORS.safe_username_js(raw.author);
+    const permlink = VALIDATORS.safe_permlink(raw.permlink);
+    if (!author || !permlink) return null;
+    return {
+        nft_id: nftIdOf(author, permlink, 0),
+        author,
+        permlink,
+        minted: VALIDATORS.safe_timestamp(raw.minted),
+        mint_block: NFT_SAFE.count(raw.mint_block),
+        editions: NFT_SAFE.count(raw.editions),
+        royalty: Math.min(10000, NFT_SAFE.count(raw.royalty)),   // basis points
+        mint_fee: NFT_SAFE.amount(raw.mint_fee) || '0.000 PXS',
+        license_size: NFT_SAFE.count(raw.license_size),
+        license_sha256: NFT_SAFE.sha256(raw.license_sha256),
+        post_exists: raw.post_exists !== false,
+    };
+}
+
+/**
+ * One edition as the indexer shows it — or the offer of the reserve, which
+ * has the same shape with edition 0 (`reserve`, `copies`, `next`). A value
+ * that does not apply is null / 0 / false. null when the row is not one.
+ */
+function sanitizeNftEdition(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const author = VALIDATORS.safe_username_js(raw.author);
+    const permlink = VALIDATORS.safe_permlink(raw.permlink);
+    const edition = NFT_SAFE.edition(raw.edition);
+    const owner = VALIDATORS.safe_username_js(raw.owner);
+    if (!author || !permlink || edition === null || !owner) return null;
+    const listed = raw.listed === true;
+    const price = listed ? NFT_SAFE.amount(raw.price) : null;
+    return {
+        nft_id: nftIdOf(author, permlink, edition),
+        author,
+        permlink,
+        edition,
+        owner,
+        burned: raw.burned === true || owner === 'null',
+        acquired: VALIDATORS.safe_timestamp(raw.acquired),
+        // An offer without a readable price cannot be taken: not listed.
+        listed: listed && price !== null,
+        price,
+        expiration: listed ? NFT_SAFE.expiration(raw.expiration) : 0,
+        listed_at: listed ? VALIDATORS.safe_timestamp(raw.listed_at) : 0,
+        sales: NFT_SAFE.count(raw.sales),
+        volume: NFT_SAFE.amount(raw.volume) || '0.000 PXS',
+        royalties: NFT_SAFE.amount(raw.royalties) || '0.000 PXS',
+        last_sale_price: NFT_SAFE.amount(raw.last_sale_price),
+        last_sale: VALIDATORS.safe_timestamp(raw.last_sale),
+        // In the creator's reserve: never left them, no offer of its own.
+        reserve: raw.reserve === true,
+        // The offer of the reserve only: how many editions it covers, and
+        // the one the next buyer gets.
+        copies: NFT_SAFE.count(raw.copies),
+        next: NFT_SAFE.id(raw.next),
+    };
+}
+
+/** An NFT with its terms and the market summary of its page (pixamind_nft.get_nfts, ".../0"). */
+function sanitizeNft(raw) {
+    const terms = sanitizeNftTerms(raw);
+    if (!terms) return null;
+
+    let floor = null;
+    if (raw.floor && typeof raw.floor === 'object') {
+        const price = NFT_SAFE.amount(raw.floor.price);
+        const ids = Array.isArray(raw.floor.nft_ids) ? raw.floor.nft_ids.map(NFT_SAFE.id).filter(Boolean).slice(0, 100) : [];
+        if (price) floor = { price, copies: NFT_SAFE.count(raw.floor.copies), nft_ids: ids };
+    }
+    let lastSale = null;
+    if (raw.last_sale && typeof raw.last_sale === 'object') {
+        const price = NFT_SAFE.amount(raw.last_sale.price);
+        if (price) {
+            lastSale = { price, edition: NFT_SAFE.edition(raw.last_sale.edition) || 0, time: VALIDATORS.safe_timestamp(raw.last_sale.time) };
+        }
+    }
+    const reserveOffer = sanitizeNftEdition(raw.reserve_offer);
+
+    return {
+        ...terms,
+        copies: NFT_SAFE.count(raw.copies) || terms.editions,
+        for_sale: NFT_SAFE.count(raw.for_sale),
+        listed: NFT_SAFE.count(raw.listed),
+        reserve: NFT_SAFE.count(raw.reserve),
+        burned: NFT_SAFE.count(raw.burned),
+        held_by_creator: NFT_SAFE.count(raw.held_by_creator),
+        sales: NFT_SAFE.count(raw.sales),
+        volume: NFT_SAFE.amount(raw.volume) || '0.000 PXS',
+        royalties: NFT_SAFE.amount(raw.royalties) || '0.000 PXS',
+        reserve_offer: reserveOffer && reserveOffer.listed ? reserveOffer : null,
+        floor,
+        last_sale: lastSale,
+    };
+}
+
+/** One event of an NFT's history (pixamind_nft.get_history). null when the row is not one. */
+function sanitizeNftEvent(raw) {
+    if (!raw || typeof raw !== 'object' || !NFT_HISTORY_TYPES.has(raw.type)) return null;
+    const author = VALIDATORS.safe_username_js(raw.author);
+    const permlink = VALIDATORS.safe_permlink(raw.permlink);
+    const account = VALIDATORS.safe_username_js(raw.account);
+    if (!author || !permlink || !account) return null;
+    // Left out for the mint and for the reserve's offer: edition 0.
+    const edition = NFT_SAFE.edition(raw.edition) || 0;
+    return {
+        id: typeof raw.id === 'string' && /^\d{1,24}$/.test(raw.id) ? raw.id : '',
+        block_num: NFT_SAFE.count(raw.block_num),
+        timestamp: VALIDATORS.safe_timestamp(raw.timestamp),
+        type: raw.type,
+        nft_id: nftIdOf(author, permlink, edition),
+        author,
+        permlink,
+        edition,
+        account,                                                  // minter, owner, buyer, giver
+        seller: VALIDATORS.safe_username_js(raw.seller) || '',    // a sale's previous owner
+        to: VALIDATORS.safe_username_js(raw.to) || '',            // a gift's receiver
+        price: NFT_SAFE.amount(raw.price),
+        royalty: NFT_SAFE.amount(raw.royalty),                    // a sale's part paid to the creator
+        expiration: NFT_SAFE.expiration(raw.expiration),
+        editions: NFT_SAFE.count(raw.editions),                   // mint only
+        royalty_rate: Math.min(10000, NFT_SAFE.count(raw.royalty_rate)),
+        fee: NFT_SAFE.amount(raw.fee),
+    };
+}
+
+/**
+ * NFTs (`api.nft`, v4.11.0, chain hardfork 31).
+ *
+ * An author mints one of their root posts in 1 to 10,000 editions; each
+ * edition has one owner at a time and is offered at a fixed price, bought,
+ * given away or burned. All of it is ONE chain operation, `nft` (37), that
+ * carries one action and is signed with the ACTIVE key of the account that
+ * acts. "@author/permlink/0" names the NFT, "@author/permlink/N" its edition
+ * N; edition 0 also stands for the creator's reserve — the editions that
+ * never left them and have no offer of their own — in offers and purchases.
+ *
+ * Two sources answer the reads, and they are not interchangeable:
+ *   - the CHAIN (database_api, through dpixa's client.nft) says what holds at
+ *     head block, which is what an action is checked against: getStatus(),
+ *     isMinted(), getChainState(). Read it right before asking anyone to sign;
+ *   - the INDEXER (pixamind_nft, through client.pixamind) says what a page
+ *     shows — the market summary, the editions page by page, the history, the
+ *     license text: getNft(), listEditions(), getHistory(), getLicense(). It
+ *     trails the chain by a block or two: after an action, wait for its block
+ *     (awaitIndexed) before reading it again.
+ *
+ * Every row either source answers is validated field by field (NFT_SAFE and
+ * the sanitizeNft* functions above): names, permlinks, ids, amounts and
+ * times. Times are integer milliseconds, amounts "5.000 PXS" strings, an
+ * offer's `expiration` 0 when it never ends. The license text is returned as
+ * the plain string it is: show it as text, never as markup.
+ *
+ * The reads throw when the node cannot answer (so a caller can tell "not
+ * minted" from "could not be read"); the actions resolve once the
+ * transaction is in a block, with { id, block_num, trx_num }, and then emit
+ * `nft_minted`, `nft_listed`, `nft_unlisted`, `nft_sold`, `nft_transferred`
+ * or `nft_burned` — the indexer's own event names — with { account, author,
+ * permlink, edition, …, result, blockNum }. An nft operation is never queued
+ * offline: it pays or moves value, and its price is only right now.
+ */
+class NftAPI {
+    constructor(proxy) { this.proxy = proxy; }
+
+    /** dpixa's chain helper (client.nft, dpixa >= 1.7.0). @private */
+    _chain() {
+        const nft = this.proxy.client?.nft;
+        if (!nft || typeof nft.find !== 'function') {
+            throw new PixaAPIError('NFTs need @pixagram/dpixa 1.7.0 or later', 'NOT_SUPPORTED');
+        }
+        return nft;
+    }
+
+    /** dpixa's indexer helper (client.pixamind). @private */
+    _indexer() {
+        const pixamind = this.proxy.client?.pixamind;
+        if (!pixamind || typeof pixamind.getNfts !== 'function') {
+            throw new PixaAPIError('NFTs need @pixagram/dpixa 1.7.0 or later', 'NOT_SUPPORTED');
+        }
+        return pixamind;
+    }
+
+    /** author + permlink of a post, validated; throws on anything else. @private */
+    _post(author, permlink) {
+        const normalizedAuthor = normalizeAccount(author);
+        if (!normalizedAuthor || VALIDATORS.safe_username_js(normalizedAuthor) !== normalizedAuthor) {
+            throw new PixaAPIError('Invalid author', 'INVALID_ACCOUNT', { author });
+        }
+        if (typeof permlink !== 'string' || VALIDATORS.safe_permlink(permlink) !== permlink) {
+            throw new PixaAPIError('Invalid permlink', 'INVALID_PARAMS', { permlink });
+        }
+        return { author: normalizedAuthor, permlink };
+    }
+
+    /** An edition number an action can name: 0 (the reserve) when allowed, else 1 to 10,000. @private */
+    _edition(edition, { reserve = false } = {}) {
+        const n = NFT_SAFE.edition(edition);
+        if (n === null || (n === 0 && !reserve)) {
+            throw new PixaAPIError(
+                reserve ? 'An edition is numbered 1 to 10,000 (0 is the reserve)' : 'An edition is numbered 1 to 10,000',
+                'INVALID_PARAMS', { edition });
+        }
+        return n;
+    }
+
+    /** A price as the chain takes it: PXS, three decimals, above zero. @private */
+    _price(price, what = 'price') {
+        const SUPRA = CONFIG.ASSET_SUPRA;   // [on-chain symbol, display symbol]
+        const parsed = typeof price === 'string' ? /^(\d{1,12})\.(\d{3}) ([A-Z]{3,6})$/.exec(price) : null;
+        if (!parsed || (parsed[3] !== SUPRA[0] && parsed[3] !== SUPRA[1])) {
+            throw new PixaAPIError(`An NFT ${what} is in ${SUPRA[1]}, written like "5.000 ${SUPRA[1]}"`, 'INVALID_AMOUNT', { [what]: price });
+        }
+        if (Number(parsed[1]) === 0 && Number(parsed[2]) === 0) {
+            throw new PixaAPIError(`An NFT ${what} starts at 0.001 ${SUPRA[1]}`, 'INVALID_AMOUNT', { [what]: price });
+        }
+        return translateAssetToChain(price);
+    }
+
+    /** An offer's end as the node reads it ("2027-02-01T00:00:00"), or undefined for an offer that never ends. @private */
+    _expiration(expiration) {
+        if (expiration === undefined || expiration === null || expiration === '' || expiration === 0) return undefined;
+        const ms = typeof expiration === 'number' ? expiration : VALIDATORS.safe_timestamp(expiration);
+        if (!Number.isFinite(ms) || ms <= Date.now()) {
+            throw new PixaAPIError('An offer has to end in the future', 'INVALID_PARAMS', { expiration });
+        }
+        if (ms > NFT_LATEST_EXPIRATION_MS) {
+            throw new PixaAPIError('An offer can end on 2038-01-19 at the latest; leave the end out for one that never expires', 'INVALID_PARAMS', { expiration });
+        }
+        return new Date(ms).toISOString().slice(0, 19);
+    }
+
+    /** Emit one of the nft_* events once an action is in a block. @private */
+    _emit(event, payload, result) {
+        if (!this.proxy.eventEmitter) return;
+        try {
+            this.proxy.eventEmitter.emit(event, {
+                ...payload,
+                result,
+                blockNum: Number.isInteger(result?.block_num) ? result.block_num : null,
+            });
+        } catch (_) { /* a listener's error is not the action's */ }
+    }
+
+    // ── Reads: the chain (head block) ───────────────────────────────────────
+
+    /**
+     * The limits and the mint fee nft operations are checked against at head
+     * block (database_api.get_nft_params).
+     * @returns {Promise<{mint_fee_per_edition: string, max_editions: number, max_royalty: number, max_license_length: number, price_symbols: string[]}>}
+     */
+    async getParams() {
+        const raw = await this._chain().getParams();
+        const fee = NFT_SAFE.amount(raw?.mint_fee_per_edition);
+        if (!fee) throw new PixaAPIError('The node answered no NFT mint fee', 'INVALID_RESPONSE');
+        return {
+            mint_fee_per_edition: fee,
+            max_editions: NFT_SAFE.count(raw.max_editions) || NFT_HF31_LIMITS.max_editions,
+            max_royalty: Math.min(10000, NFT_SAFE.count(raw.max_royalty)),
+            max_license_length: NFT_SAFE.count(raw.max_license_length) || NFT_HF31_LIMITS.max_license_length,
+            price_symbols: Array.isArray(raw.price_symbols)
+                ? raw.price_symbols.filter(s => typeof s === 'string' && /^[A-Z]{3,6}$/.test(s)).map(s => ASSET_MAP_FROM_CHAIN[s] || s)
+                : [],
+        };
+    }
+
+    /**
+     * Whether NFTs can be used on this node now. Never throws.
+     *
+     *   supported    the node answers the NFT parameters (a node of hardfork
+     *                31 does, before the hardfork is live too)
+     *   active       true once hardfork 31 is live, false before; null when
+     *                the node's hardfork could not be read (the chain then has
+     *                the last word: it refuses an nft operation before it)
+     *   activatesAt  ms, when `active` is false and hardfork 31 is the next
+     *                one scheduled; else 0
+     *   params       getParams(), or null
+     *
+     * @returns {Promise<{supported: boolean, active: (boolean|null), activatesAt: number, params: (object|null)}>}
+     */
+    async getStatus() {
+        let params = null;
+        try { params = await this.getParams(); } catch (_) { /* an older node, or none */ }
+        if (!params) return { supported: false, active: false, activatesAt: 0, params: null };
+
+        let active = null;
+        let activatesAt = 0;
+        const minorOf = (version) => {
+            const m = typeof version === 'string' ? /^\d+\.(\d+)\.\d+$/.exec(version) : null;
+            return m ? Number(m[1]) : null;
+        };
+        const props = await this.proxy.database.getHardforkProperties();   // null when it cannot be read
+        if (props && Number.isInteger(Number(props.last_hardfork))) {
+            active = Number(props.last_hardfork) >= NFT_HARDFORK;
+            if (!active && minorOf(props.next_hardfork) === NFT_HARDFORK) {
+                activatesAt = VALIDATORS.safe_timestamp(props.next_hardfork_time);
+            }
+        } else {
+            try {
+                const minor = minorOf(await this.proxy.client.call('condenser_api', 'get_hardfork_version', []));
+                if (minor !== null) active = minor >= NFT_HARDFORK;
+            } catch (_) { /* stays unknown */ }
+        }
+        return { supported: true, active, activatesAt, params };
+    }
+
+    /**
+     * What the chain holds of an NFT, and of one of its editions, at head
+     * block (database_api.find_nfts) — read it before offering to buy, sell
+     * or give: an action is checked against exactly this.
+     *
+     *   nft      null when the post is not minted; else its terms and its
+     *            reserve: `reserve` (editions in it), `reserve_next` (the one
+     *            the next buyer of edition 0 gets), `reserve_listed`,
+     *            `reserve_price`, `reserve_expiration`
+     *   edition  for `edition` >= 1: its `owner`, `burned`, `listed`, `price`,
+     *            `expiration`; null for edition 0 or an edition that does not
+     *            exist. An edition nothing ever happened to is its creator's.
+     *
+     * @param {string} author
+     * @param {string} permlink
+     * @param {number} [edition=0]
+     * @returns {Promise<{nft: (object|null), edition: (object|null)}>}
+     */
+    async getChainState(author, permlink, edition = 0) {
+        const post = this._post(author, permlink);
+        const n = this._edition(edition, { reserve: true });
+        const found = await this._chain().find([nftIdOf(post.author, post.permlink, n)]);
+        const rawNft = Array.isArray(found?.nfts) ? found.nfts[0] : null;
+        if (!rawNft || rawNft.author !== post.author || rawNft.permlink !== post.permlink) return { nft: null, edition: null };
+
+        const reserveListed = rawNft.reserve_listed === true;
+        const reservePrice = reserveListed ? NFT_SAFE.amount(rawNft.reserve_price) : null;
+        const nft = {
+            nft_id: nftIdOf(post.author, post.permlink, 0),
+            author: post.author,
+            permlink: post.permlink,
+            minted: VALIDATORS.safe_timestamp(rawNft.mint_time),
+            editions: NFT_SAFE.count(rawNft.editions),
+            royalty: Math.min(10000, NFT_SAFE.count(rawNft.royalty)),
+            license_size: NFT_SAFE.count(rawNft.license_size),
+            license_sha256: NFT_SAFE.sha256(rawNft.license_sha256),
+            reserve: NFT_SAFE.count(rawNft.reserve),
+            reserve_next: NFT_SAFE.edition(rawNft.reserve_next) || 0,
+            reserve_listed: reserveListed && reservePrice !== null,
+            reserve_price: reservePrice,
+            reserve_expiration: reserveListed ? NFT_SAFE.expiration(rawNft.reserve_expiration) : 0,
+        };
+
+        let copy = null;
+        const rawCopy = n > 0 && Array.isArray(found.editions) ? found.editions.find(e => e && e.edition === n) : null;
+        if (rawCopy) {
+            const owner = VALIDATORS.safe_username_js(rawCopy.owner);
+            const listed = rawCopy.listed === true;
+            const price = listed ? NFT_SAFE.amount(rawCopy.price) : null;
+            if (owner) {
+                copy = {
+                    nft_id: nftIdOf(post.author, post.permlink, n),
+                    edition: n,
+                    owner,
+                    burned: rawCopy.burned === true || owner === 'null',
+                    acquired: VALIDATORS.safe_timestamp(rawCopy.acquired),
+                    listed: listed && price !== null,
+                    price,
+                    expiration: listed ? NFT_SAFE.expiration(rawCopy.expiration) : 0,
+                };
+            }
+        }
+        return { nft, edition: copy };
+    }
+
+    /**
+     * Whether a post is minted, as the chain says at head block — the answer
+     * to ask before a mint (the indexer's `nft_minted` trails by a block or two).
+     * @returns {Promise<boolean>}
+     */
+    async isMinted(author, permlink) {
+        return (await this.getChainState(author, permlink, 0)).nft !== null;
+    }
+
+    // ── Reads: the indexer (what a page shows) ──────────────────────────────
+
+    /**
+     * One NFT with its terms and its market summary (pixamind_nft.get_nfts):
+     * `copies`, `for_sale`, `listed`, `reserve`, `burned`, `held_by_creator`,
+     * `sales`, `volume`, `royalties`, and when they apply `reserve_offer`
+     * (the reserve can be bought now: `price`, `copies`, `next`), `floor`
+     * ({ price, copies, nft_ids } — the lowest price and the ids to buy at
+     * it, ".../0" being the reserve) and `last_sale` ({ price, edition, time }).
+     * @returns {Promise<object|null>} null when the post is not minted
+     */
+    async getNft(author, permlink) {
+        const post = this._post(author, permlink);
+        const raw = await this._indexer().getNft(post.author, post.permlink);
+        return sanitizeNft(raw);
+    }
+
+    /**
+     * The editions of one NFT, page by page (pixamind_nft.list_editions).
+     *
+     * @param {string} author
+     * @param {string} permlink
+     * @param {object} [options]
+     * @param {'number'|'price'} [options.sort='number'] — `number`: every
+     *        edition in order, those of the reserve with `reserve: true`;
+     *        `price`: what can be bought now, cheapest first, the offered
+     *        reserve as one entry (edition 0, with `copies` and `next`)
+     * @param {string} [options.owner] — keep one account's editions
+     * @param {number} [options.limit=25] — 1 to 100
+     * @param {string} [options.start] — `next_start` of the previous page
+     * @returns {Promise<{editions: object[], next_start: (string|null), has_more: boolean}>}
+     */
+    async listEditions(author, permlink, options = {}) {
+        const post = this._post(author, permlink);
+        const query = {
+            nft: nftIdOf(post.author, post.permlink, 0),
+            sort: options.sort === 'price' ? 'price' : 'number',
+            limit: Math.max(1, Math.min(100, parseInt(options.limit, 10) || 25)),
+        };
+        if (options.owner) {
+            const owner = normalizeAccount(options.owner);
+            if (!owner) throw new PixaAPIError('Invalid owner', 'INVALID_ACCOUNT', { owner: options.owner });
+            query.owner = owner;
+        }
+        const start = NFT_SAFE.cursor(options.start);
+        if (start) query.start = start;
+
+        const raw = await this._indexer().listNftEditions(query);
+        const editions = Array.isArray(raw?.editions) ? raw.editions.map(sanitizeNftEdition).filter(Boolean) : [];
+        const next = NFT_SAFE.cursor(raw?.next_start);
+        return { editions, next_start: next, has_more: raw?.has_more === true && next !== null };
+    }
+
+    /**
+     * The history of an NFT (every edition), or of one of its editions (that
+     * edition and the mint), newest first: mints, offers, withdrawals, sales,
+     * gifts and burns (pixamind_nft.get_history).
+     *
+     * @param {string} author
+     * @param {string} permlink
+     * @param {object} [options]
+     * @param {number} [options.edition=0] — 0 for the whole NFT
+     * @param {number} [options.limit=20] — 1 to 100
+     * @param {string} [options.start] — `next_start` of the previous page
+     * @returns {Promise<{history: object[], next_start: (string|null), has_more: boolean}>}
+     */
+    async getHistory(author, permlink, options = {}) {
+        const post = this._post(author, permlink);
+        const edition = this._edition(options.edition || 0, { reserve: true });
+        const query = {
+            nft: nftIdOf(post.author, post.permlink, edition),
+            limit: Math.max(1, Math.min(100, parseInt(options.limit, 10) || 20)),
+        };
+        const start = NFT_SAFE.cursor(options.start);
+        if (start) query.start = start;
+
+        const raw = await this._indexer().getNftHistory(query);
+        const history = Array.isArray(raw?.history) ? raw.history.map(sanitizeNftEvent).filter(Boolean) : [];
+        const next = NFT_SAFE.cursor(raw?.next_start);
+        return { history, next_start: next, has_more: raw?.has_more === true && next !== null };
+    }
+
+    /**
+     * The full license text of an NFT, as its mint carried it, with its size
+     * and the SHA-256 the chain keeps of it (pixamind_nft.get_license). The
+     * text is untrusted: show it as text. Hashing it and comparing with
+     * getChainState().nft.license_sha256 proves it is the text that was minted.
+     * @returns {Promise<{license: string, license_size: number, license_sha256: string}|null>} null when the post is not minted
+     */
+    async getLicense(author, permlink) {
+        const post = this._post(author, permlink);
+        const raw = await this._indexer().getNftLicense(nftIdOf(post.author, post.permlink, 0));
+        if (!raw || typeof raw.license !== 'string') return null;
+        return {
+            license: raw.license,
+            license_size: NFT_SAFE.count(raw.license_size),
+            license_sha256: NFT_SAFE.sha256(raw.license_sha256),
+        };
+    }
+
+    /**
+     * The last block the indexer has processed, or null when it cannot be
+     * read: pixamind's own `pixamind_api.get_info` (context.processed_block),
+     * else the hivemind head state where a node routes that instead.
+     * @returns {Promise<number|null>}
+     * @private
+     */
+    async _indexerHead() {
+        try {
+            const info = await this._indexer().getInfo();
+            const block = Number(info?.context?.processed_block);
+            if (Number.isInteger(block) && block > 0) return block;
+        } catch (_) { /* not pixamind, or not answering */ }
+        try {
+            const state = await this.proxy.transaction?.getHivemindHead?.();
+            if (state && Number.isInteger(state.db_head_block) && state.db_head_block > 0) return state.db_head_block;
+        } catch (_) { /* neither */ }
+        return null;
+    }
+
+    /**
+     * Resolve once the indexer has processed `blockNum` — the `block_num` an
+     * action resolved with (`blockNum` of the nft_* events). After it
+     * resolves with `indexed: true`, getNft(), listEditions(), getHistory()
+     * and the posts' `nft_minted` reflect that action.
+     *
+     * (TransactionStatusAPI#awaitHivemindBlock asks `hive.db_head_state`,
+     * which a pixamind node does not route; this asks the indexer itself.)
+     *
+     * @param {number} blockNum
+     * @param {object} [options]
+     * @param {number} [options.tries=12]
+     * @param {number} [options.intervalMs=1000]
+     * @returns {Promise<{indexed: boolean, head: (number|null), tries: number}>}
+     *   `indexed` false with `head` null: the indexer's head cannot be read
+     *   on this node — wait a block or two instead.
+     */
+    async awaitIndexed(blockNum, options = {}) {
+        const { tries = 12, intervalMs = 1000 } = options;
+        const target = Number(blockNum);
+        if (!Number.isInteger(target) || target <= 0) return { indexed: false, head: null, tries: 0 };
+
+        let head = null;
+        let attempt = 0;
+        for (; attempt < tries; attempt++) {
+            head = await this._indexerHead();
+            if (head === null) return { indexed: false, head: null, tries: attempt + 1 };
+            if (head >= target) return { indexed: true, head, tries: attempt + 1 };
+            if (attempt < tries - 1) await new Promise(resolve => setTimeout(resolve, intervalMs));
+        }
+        return { indexed: false, head, tries: attempt };
+    }
+
+    // ── Actions (active key) ────────────────────────────────────────────────
+
+    /**
+     * Mint a root post of `account` as an NFT.
+     *
+     * Checked here, because none of it can be undone — the fee is burned,
+     * and editions, royalty and license are fixed for the life of the NFT:
+     *   - `editions` 1 to 10,000, `royalty` 0 to 2500 basis points (25 %);
+     *   - `license`: the full text of the terms, not empty, at most 72 KiB
+     *     of UTF-8 (utils/nftLicense compiles it);
+     *   - `fee`: `editions` times the fee per edition in force, exactly —
+     *     read from the chain when left out.
+     * NOT checked here: that the post exists, is a root post of the account
+     * and is not minted yet, nor that the account holds the fee. The chain
+     * refuses the mint otherwise, and nothing is paid; MintNftDialog reads
+     * all of it before it enables the button.
+     *
+     * With `price`, the same transaction offers the reserve — every edition,
+     * at that price each, the author receiving the whole price of each sale.
+     * One transaction: either both are in the block or neither is.
+     *
+     * A minted post can no longer be edited or deleted.
+     *
+     * @param {object} params
+     * @param {string} params.account  — the author (signs with the active key)
+     * @param {string} params.permlink
+     * @param {number} params.editions
+     * @param {number} params.royalty  — basis points of each later sale
+     * @param {string} params.license
+     * @param {string} [params.fee]    — e.g. "5.000 PXS"
+     * @param {string} [params.price]  — e.g. "12.000 PXS": offer every edition at once
+     * @param {string|number} [params.expiration] — when that offer ends; never when left out
+     */
+    async mint(params = {}) {
+        const { author: account, permlink } = this._post(params.account, params.permlink);
+        const { editions, royalty, license } = params;
+
+        if (!Number.isInteger(editions) || editions < 1 || editions > NFT_HF31_LIMITS.max_editions) {
+            throw new PixaAPIError(`An NFT has 1 to ${NFT_HF31_LIMITS.max_editions} editions`, 'INVALID_PARAMS', { editions });
+        }
+        if (!Number.isInteger(royalty) || royalty < 0 || royalty > NFT_HF31_LIMITS.max_royalty) {
+            throw new PixaAPIError(`An NFT royalty is 0 to ${NFT_HF31_LIMITS.max_royalty} basis points (25 %)`, 'INVALID_PARAMS', { royalty });
+        }
+        if (typeof license !== 'string' || license.trim() === '') {
+            throw new PixaAPIError('An NFT is minted with the full text of its license', 'INVALID_PARAMS');
+        }
+        const licenseBytes = new TextEncoder().encode(license).length;
+        if (licenseBytes > NFT_HF31_LIMITS.max_license_length) {
+            throw new PixaAPIError(
+                `An NFT license is at most ${NFT_HF31_LIMITS.max_license_length} bytes, this one is ${licenseBytes}`,
+                'INVALID_PARAMS', { licenseBytes });
+        }
+
+        let fee = params.fee;
+        if (fee === undefined || fee === null) {
+            // Thousandths of a PXS, in integers: the fee per edition in force, times the editions.
+            const perEdition = /^(\d{1,12})\.(\d{3}) /.exec((await this.getParams()).mint_fee_per_edition);
+            const total = (BigInt(perEdition[1]) * 1000n + BigInt(perEdition[2])) * BigInt(editions);
+            fee = `${total / 1000n}.${String(total % 1000n).padStart(3, '0')} ${CONFIG.ASSET_SUPRA[1]}`;
+        }
+        const SUPRA = CONFIG.ASSET_SUPRA;
+        const parsedFee = typeof fee === 'string' ? /^(\d{1,12})\.(\d{3}) ([A-Z]{3,6})$/.exec(fee) : null;
+        if (!parsedFee || (parsedFee[3] !== SUPRA[0] && parsedFee[3] !== SUPRA[1])) {
+            throw new PixaAPIError(`The mint fee is in ${SUPRA[1]}, written like "5.000 ${SUPRA[1]}"`, 'INVALID_AMOUNT', { fee });
+        }
+
+        const actions = [[NFT_ACTION_TAG.nft_mint, {
+            permlink, editions, royalty, license, fee: translateAssetToChain(fee),
+        }]];
+        let price = null;
+        if (params.price !== undefined && params.price !== null && params.price !== '') {
+            price = this._price(params.price);
+            const offer = { author: account, permlink, edition: 0, price };
+            const expiration = this._expiration(params.expiration);
+            if (expiration) offer.expiration = expiration;
+            actions.push([NFT_ACTION_TAG.nft_list, offer]);
+        }
+
+        const result = await this.proxy.broadcast.nft(account, actions);
+        this._emit('nft_minted', { account, author: account, permlink, edition: 0, editions, royalty, fee, price }, result);
+        if (price) this._emit('nft_listed', { account, author: account, permlink, edition: 0, price }, result);
+        return result;
+    }
+
+    /**
+     * Offer an edition at a fixed price in PXS, or change its offer. Only its
+     * owner can; the edition stays theirs until someone buys it. `edition` 0
+     * offers the creator's reserve: every edition still in it at that price
+     * each, a buyer getting the lowest-numbered one. Without `expiration`
+     * the offer never ends.
+     *
+     * @param {object} params — { account, author, permlink, edition, price, expiration? }
+     */
+    async list(params = {}) {
+        const account = normalizeAccount(params.account);
+        if (!account) throw new PixaAPIError('Invalid account parameter', 'INVALID_ACCOUNT');
+        const { author, permlink } = this._post(params.author, params.permlink);
+        const edition = this._edition(params.edition, { reserve: true });
+        const price = this._price(params.price);
+        const action = { author, permlink, edition, price };
+        const expiration = this._expiration(params.expiration);
+        if (expiration) action.expiration = expiration;
+
+        const result = await this.proxy.broadcast.nft(account, [NFT_ACTION_TAG.nft_list, action]);
+        this._emit('nft_listed', { account, author, permlink, edition, price }, result);
+        return result;
+    }
+
+    /**
+     * Withdraw the offer of an edition (`edition` 0: of the reserve). An
+     * edition that never left its creator goes back to the reserve.
+     * @param {object} params — { account, author, permlink, edition }
+     */
+    async unlist(params = {}) {
+        const account = normalizeAccount(params.account);
+        if (!account) throw new PixaAPIError('Invalid account parameter', 'INVALID_ACCOUNT');
+        const { author, permlink } = this._post(params.author, params.permlink);
+        const edition = this._edition(params.edition, { reserve: true });
+
+        const result = await this.proxy.broadcast.nft(account, [NFT_ACTION_TAG.nft_unlist, { author, permlink, edition }]);
+        this._emit('nft_unlisted', { account, author, permlink, edition }, result);
+        return result;
+    }
+
+    /**
+     * Buy an edition at its asking price (`edition` 0: the next edition of
+     * the creator's reserve). `price` is required and has to equal the asking
+     * price to the thousandth: the chain refuses the purchase otherwise, so a
+     * buyer never pays a price changed after they agreed to one — read it
+     * from getChainState() right before, and sign what was shown. The creator
+     * receives the royalty unless they are the seller, the seller the rest.
+     * The chain refuses a purchase of one's own edition.
+     *
+     * @param {object} params — { account, author, permlink, edition, price }
+     */
+    async buy(params = {}) {
+        const account = normalizeAccount(params.account);
+        if (!account) throw new PixaAPIError('Invalid account parameter', 'INVALID_ACCOUNT');
+        const { author, permlink } = this._post(params.author, params.permlink);
+        const edition = this._edition(params.edition, { reserve: true });
+        const price = this._price(params.price);
+
+        const result = await this.proxy.broadcast.nft(account, [NFT_ACTION_TAG.nft_buy, { author, permlink, edition, price }]);
+        this._emit('nft_sold', { account, buyer: account, author, permlink, edition, price }, result);
+        return result;
+    }
+
+    /**
+     * Give an edition to another account: no payment, so no royalty. It ends
+     * any offer of the edition and cannot be undone. Only the owner can, and
+     * not to themselves. Giving it to `null` burns it — use burn().
+     *
+     * @param {object} params — { account, author, permlink, edition, to }
+     */
+    async transfer(params = {}) {
+        const account = normalizeAccount(params.account);
+        const to = normalizeAccount(params.to);
+        if (!account || !to || VALIDATORS.safe_username_js(to) !== to) {
+            throw new PixaAPIError('Invalid account parameters', 'INVALID_ACCOUNT', { to: params.to });
+        }
+        if (to === account) {
+            throw new PixaAPIError('An edition cannot be given to the account that holds it', 'INVALID_PARAMS', { to });
+        }
+        const { author, permlink } = this._post(params.author, params.permlink);
+        const edition = this._edition(params.edition);
+
+        const result = await this.proxy.broadcast.nft(account, [NFT_ACTION_TAG.nft_transfer, { author, permlink, edition, to }]);
+        this._emit(to === 'null' ? 'nft_burned' : 'nft_transferred', { account, from: account, to, author, permlink, edition }, result);
+        return result;
+    }
+
+    /**
+     * Burn an edition: give it to `null`, for good. It keeps its number and
+     * still counts among the editions of its NFT.
+     * @param {object} params — { account, author, permlink, edition }
+     */
+    async burn(params = {}) {
+        return this.transfer({ ...params, to: 'null' });
+    }
+}
+
+// ============================================
 // Internal Managers
 // ============================================
 
@@ -11547,6 +12418,11 @@ class SanitizationPipeline {
                     .slice(0, 32)
                 : [],
             post_id:         VALIDATORS.safe_number(raw.post_id) ?? 0,
+            // v4.11.0: whether the post is minted as an NFT (hardfork 31).
+            // Every post the indexer returns says so — bridge, condenser and
+            // database builders alike; false from a node that predates it. A
+            // minted post can no longer be edited or deleted.
+            nft_minted:      VALIDATORS.safe_bool(raw.nft_minted) ?? false,
         };
     }
 

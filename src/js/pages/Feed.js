@@ -31,6 +31,8 @@ import Tabs from "@material-ui/core/Tabs";
 import PaperCardMenuOption from "../components/PaperCardMenuOption";
 import PromotedEmptyState from "../components/PromotedEmptyState";
 import { promotionFieldsOf, promotedMillisOf, withKnownPromotion } from "../utils/promotion";
+import { nftFieldsOf } from "../utils/nft";
+import { useMintNftDialog, useMintedCards } from "../hooks/useNftMint";
 import { ProfileHoverCardLayer } from "../components/ProfileHoverCard";
 import CreateFab from "../components/CreateFab";
 import MonetizationOnRounded from "@material-ui/icons/MonetizationOnRounded";
@@ -481,6 +483,9 @@ const enrichPostForCard = (post, account, voterProfiles) => {
         // "Promote" (utils/promotion). The other card builders carry them
         // the same way.
         ...promotionFieldsOf(post),
+        // Whether the post is minted as an NFT (utils/nft): the card's
+        // "Is a NFT" pill, the menu's "Mint NFTs", the dialog's NFTs tab.
+        ...nftFieldsOf(post),
     };
 };
 
@@ -726,6 +731,9 @@ const useFeedData = (api, pathname, gridBridgeRef) => {
     // (scroll ticks included) just to be discarded after mount.
     const [sorting, setSorting] = useState(() => parseSortFromPathname(pathname));
     const [posts, setPosts] = useState([]);
+    // A post minted as an NFT from here (the card menu, or the post dialog's
+    // NFTs tab): its card is restated at once, pill included.
+    useMintedCards(api, setPosts);
     const [isLoading, setIsLoading] = useState(false);
     const [loadingMore, setLoadingMore] = useState(false);
     const [hasMore, setHasMore] = useState(true);
@@ -1798,6 +1806,9 @@ const Feed = ({ classes, settings, pathname, api }) => {
     const [promotePost, setPromotePost] = useState(PROMOTE_CLOSED);
     const onPromotePost = useCallback((data) => { setPromotePost({ open: true, data }); }, []);
     const closePromotePost = useCallback(() => { setPromotePost((s) => (s.open ? { open: false, data: s.data } : s)); }, []);
+    // "Mint NFTs" on the menu of one's own artwork opens MintNftDialog, which
+    // owns the form, the checks and the broadcast (hooks/useNftMint).
+    const { onMintNft, mintNftDialog } = useMintNftDialog({ api, account: loggedInUser, fallback: DIALOG_FALLBACK });
 
     // Full masonry reset when another listing replaces the one on screen
     // (another sort or tag, a cache-served list): its rows share nothing
@@ -2248,7 +2259,7 @@ const Feed = ({ classes, settings, pathname, api }) => {
             <PaperCardMenuOption xy={menuCardXY} data={menuCardData} onClose={closeCardMenu}
                                  api={api}
                                  viewer={loggedInUser} onEditPost={onEditPost} onDeletePost={onDeletePost}
-                                 onPromotePost={onPromotePost} />
+                                 onPromotePost={onPromotePost} onMintNft={onMintNft} />
 
             {/* The one author hover card for every card on this page — the
                 cards' <ProfileHoverAnchor>s only carry listeners. Renders
@@ -2288,6 +2299,9 @@ const Feed = ({ classes, settings, pathname, api }) => {
                     />
                 </React.Suspense>
             )}
+
+            {/* Mint one's own artwork as an NFT (card menu) */}
+            {mintNftDialog}
 
             {newPostMounted && (
                 <React.Suspense fallback={DIALOG_FALLBACK}>

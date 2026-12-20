@@ -95,6 +95,9 @@ const QueuePolicy = Object.freeze({
     limit_order_create:            'fail',
     limit_order_create2:           'fail',
     limit_order_cancel:            'fail',
+    // NFTs (hardfork 31): a mint burns its fee, a purchase pays a price that
+    // is only right while the offer stands
+    nft:                           'fail',
 
     // Governance — safe to queue
     witness_vote:                  'queue',

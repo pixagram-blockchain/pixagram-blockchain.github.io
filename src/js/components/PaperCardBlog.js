@@ -20,6 +20,8 @@ import * as actions from '../actions/utils';
 import { voteSign } from '../utils/voteValue';
 import { votesWithLocalVote } from '../utils/voteSync';
 import { isPromoted } from '../utils/promotion';
+import { isNftPost } from '../utils/nft';
+import NftPill from './NftPill';
 import PaperCardActions from './PaperCardActions';
 import PaperCardMentions, { hasMentions, mentionsLayoutKey } from './PaperCardMentions';
 import ProfileHoverAnchor from './ProfileHoverCard';
@@ -62,12 +64,15 @@ const excerptOf = (data) =>
 // is the card's own data and is cached with the rest; "Promoted · …" only
 // shows in a Promoted listing, which the host says with `showPromoted` — the
 // value it hands the card — so that part is added per call.
+//
+// The "Is a NFT" pill floats over the cover and takes no room; on a card
+// without a cover it has a line of its own, which does ('n').
 const LAYOUT_KEYS = new WeakMap();
 export function paperCardBlogLayoutKey(data, showPromoted) {
     if (!data) return undefined;
     let key = LAYOUT_KEYS.get(data);
     if (key === undefined) {
-        key = (data.image ? '1' : '0') + '|' + (data.title || '') + '|' + excerptOf(data)
+        key = (data.image ? '1' : (isNftPost(data) ? 'n' : '0')) + '|' + (data.title || '') + '|' + excerptOf(data)
             + '|' + mentionsLayoutKey(data, false);
         LAYOUT_KEYS.set(data, key);
     }
@@ -357,6 +362,13 @@ const styles = theme => ({
         left: 0,
         padding: 16,
     },
+    // "Is a NFT" on a card without a cover: a line of its own under the
+    // header, the pill at its right edge (where it sits on a cover).
+    nftRow: {
+        display: 'flex',
+        justifyContent: 'flex-end',
+        padding: '0px 16px',
+    },
     actions: {
         color: '#666',
         padding: '0px 16px 0px 4px',
@@ -599,6 +611,8 @@ function PaperCardBlog({
         [postPortal, tags]
     );
     const authorLabel = (typeof author.name === 'string' && author.name.trim()) || author.username || '';
+    // Minted as an NFT (utils/nft): the pill on the cover, top right.
+    const isNft = isNftPost(data);
     // Memoized: stripping tags out of the whole content string is the one
     // per-render cost worth pinning down (vote patches re-render the card).
     const excerpt = useMemo(
@@ -644,6 +658,7 @@ function PaperCardBlog({
                     </div>
                 )}
             </div>
+            {isNft && <NftPill />}
         </>
     );
 
@@ -744,6 +759,11 @@ function PaperCardBlog({
                         >
                             {renderImageContent(true)}
                         </ButtonBase>
+                    )}
+
+                    {/* No cover to carry the "Is a NFT" pill: it takes a line here. */}
+                    {isNft && !data.image && (
+                        <div className={classes.nftRow}><NftPill floating={false} /></div>
                     )}
 
                     {/* The whole content zone opens the post — the handler used to sit

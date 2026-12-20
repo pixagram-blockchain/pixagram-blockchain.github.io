@@ -76,17 +76,10 @@ import * as clipboard from "clipboard-polyfill";
 import * as actions from "../actions/utils";
 import ClipboardText from "../icons/ClipboardText";
 import ClipboardCheck from "../icons/ClipboardCheck";
-import MoreVertRounded from "@material-ui/icons/MoreVertRounded";
-import HourglassEmptyRounded from "@material-ui/icons/HourglassEmptyRounded";
 import EditRounded from "@material-ui/icons/EditRounded";
 import DeleteOutlineRounded from "@material-ui/icons/DeleteOutlineRounded";
 import EditPostDialog from "./EditPostDialog";
 import DeleteCommentModal from "./DeleteCommentModal";
-import ChevronRightRounded from "@material-ui/icons/ChevronRightRounded";
-import FolderSpecialRounded from "@material-ui/icons/FolderSpecialRounded";
-import PrintRounded from "@material-ui/icons/PrintRounded";
-import SecurityRounded from "@material-ui/icons/SecurityRounded";
-import ShareRounded from "@material-ui/icons/ShareRounded";
 import PaperCardActions from "./PaperCardActions";
 import { voteSign, countUpvotes, countDownvotes } from "../utils/voteValue";
 import { votesWithLocalVote } from "../utils/voteSync";
@@ -99,9 +92,11 @@ sd.init();
 
 import { pngdby } from "../utils/png-db";
 import PostOriginality from "./PostOriginality";
+import { usePostNft, NftView, NftBottomBar } from "./PostNft";
+import { isNftPost } from "../utils/nft";
 
 import { T } from "../utils/T";
-import { t, tk, tx, tnode, getLocaleCode, useLanguage } from "../utils/text";
+import { t, tnode, getLocaleCode, useLanguage } from "../utils/text";
 
 /**
  * Render user-supplied markdown at the correct trust tier.
@@ -331,55 +326,6 @@ function buildReplyComments(rawReplies, accounts, localAuthors) {
     });
 }
 
-// NFT Information View - Enhanced
-const isUnique = false;
-const edition = 5;
-const maxEditions = isUnique ? 1 : edition;
-const currentPrice = 250.00;
-const currency = "PXS";
-const transferFee = 5;
-const isAuction = false;
-const auctionEndDate = Date.now() + (7 * 24 * 60 * 60 * 1000);
-const currentBid = 180.00;
-const bidders = 3;
-const buyNowPrice = 500.00;
-
-const editionsData = [
-    { edition: 1, owner: "azal", forSale: false, price: null, soldPrice: 320, soldDate: Date.now() - (30 * 24 * 60 * 60 * 1000) },
-    { edition: 2, owner: "sophiajulio", forSale: true, price: 280, soldPrice: null, soldDate: null },
-    { edition: 3, owner: "technoania", forSale: true, price: 250, soldPrice: null, soldDate: null },
-    { edition: 4, owner: "primerz", forSale: false, price: null, soldPrice: 180, soldDate: Date.now() - (15 * 24 * 60 * 60 * 1000) },
-    { edition: 5, owner: "chuckchuck", forSale: true, price: 300, soldPrice: null, soldDate: null },
-];
-
-const availableEditions = editionsData.filter(e => e.forSale);
-const soldEditions = editionsData.filter(e => e.soldPrice !== null);
-const floorPrice = availableEditions.length > 0 ? Math.min(...availableEditions.map(e => e.price)) : null;
-const totalVolume = soldEditions.reduce((sum, e) => sum + (e.soldPrice || 0), 0);
-const avgSalePrice = soldEditions.length > 0 ? totalVolume / soldEditions.length : 0;
-const lastSalePrice = soldEditions.length > 0 ? soldEditions.sort((a, b) => (b.soldDate || 0) - (a.soldDate || 0))[0].soldPrice : null;
-
-// Module scope: the labels are deferred (tk) and resolved where the chip
-// renders (tx), so they follow the language instead of freezing at import.
-const getRarity = (max) => {
-    if (max === 1) return { label: tk("components.post_dialog.rarity_unique"), color: "#FFD700" };
-    if (max <= 10) return { label: tk("components.post_dialog.rarity_rare"), color: "#C0C0C0" };
-    if (max <= 100) return { label: tk("components.post_dialog.rarity_common"), color: "#CD7F32" };
-    return { label: tk("components.post_dialog.rarity_standard"), color: "#888888" };
-};
-
-const rarity = getRarity(maxEditions);
-
-const ownershipHistory = [
-    { owner: "sophiajulio", price: 180.00, date: Date.now() - (30 * 24 * 60 * 60 * 1000), type: "transfer", edition: 2 },
-    { owner: "azal", price: 120.00, date: Date.now() - (60 * 24 * 60 * 60 * 1000), type: "purchase", edition: 1 },
-];
-
-const collections = [
-    { name: "Summer Vibes 2025", id: 1, count: 24, floorPrice: 180 },
-    { name: "Pixel Masters", id: 2, count: 156, floorPrice: 95 }
-];
-
 // Memoized Components for optimization
 
 /* ── Colour palette ───────────────────────────────────────────────────
@@ -545,167 +491,6 @@ const ParentComment = React.memo(({ comment, index, classes, locales, onOpenAuth
         && a.api === b.api // the body render and the hover card both use it
         && a.comment === b.comment // identity is enough; new comment object ⇒ new render
 );
-
-const EditionRow = React.memo(({ edition }) => { useLanguage(); return (
-    <div key={edition.edition} style={{
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "center",
-        padding: "12px 0",
-        borderBottom: "1px solid #333"
-    }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <Typography variant="body2" style={{
-                color: "#fff",
-                fontWeight: "bold",
-                minWidth: 60
-            }}>
-                #{edition.edition}
-            </Typography>
-            <Typography variant="body2" style={{ color: "#888" }}>
-                @{edition.owner}
-            </Typography>
-        </div>
-        <div style={{ textAlign: "right" }}>
-            {edition.forSale ? (
-                <div>
-                    <Typography variant="body2" style={{
-                        color: "#ffffff",
-                        fontWeight: "bold"
-                    }}>
-                        {edition.price} {currency}
-                    </Typography>
-                    <Typography variant="caption" style={{ color: "#666" }}>
-                        {t("components.post_dialog.for_sale")}
-                    </Typography>
-                </div>
-            ) : edition.soldPrice ? (
-                <div>
-                    <Typography variant="body2" style={{ color: "#888" }}>{t("components.post_dialog.last", {
-                        soldPrice: edition.soldPrice,
-                        currency: currency
-                    })}</Typography>
-                    <Typography variant="caption" style={{ color: "#666" }}>
-                        <LiveTimeAgo date={edition.soldDate} />
-                    </Typography>
-                </div>
-            ) : (
-                <Typography variant="body2" style={{ color: "#666" }}>
-                    {t("components.post_dialog.not_for_sale")}
-                </Typography>
-            )}
-        </div>
-    </div>
-); }, (a, b) => {
-    const x = a.edition, y = b.edition;
-    return x === y || (
-        x && y
-        && x.edition === y.edition
-        && x.owner === y.owner
-        && x.forSale === y.forSale
-        && x.price === y.price
-        && x.soldPrice === y.soldPrice
-        && x.soldDate === y.soldDate
-    );
-});
-
-// One sentence per event type, with and without a price ("… for 180 PXS"
-// used to be appended as an English fragment).
-const ownershipEventText = (event) => {
-    const vars = { edition: event.edition, price: event.price, currency: currency };
-    const priced = event.price > 0;
-    if (event.type === "minted") {
-        return priced
-            ? t("components.post_dialog.minted_editions_for_price", vars)
-            : t("components.post_dialog.minted_editions");
-    }
-    if (event.type === "transfer") {
-        return priced
-            ? t("components.post_dialog.transferred_edition_for_price", vars)
-            : t("components.post_dialog.transferred_edition", vars);
-    }
-    return priced
-        ? t("components.post_dialog.purchased_edition_for_price", vars)
-        : t("components.post_dialog.purchased_edition", vars);
-};
-
-const OwnershipEvent = React.memo(({ event, index }) => { useLanguage(); return (
-    <div key={index} style={{
-        position: "relative",
-        marginBottom: 24,
-        paddingLeft: 24
-    }}>
-        <div style={{
-            position: "absolute",
-            left: -8,
-            top: 8,
-            width: 10,
-            height: 10,
-            borderRadius: "50%",
-            backgroundColor: index === 0 ? "#dadada" : "#666",
-            border: "2px solid #1a1a1a"
-        }} />
-        <div style={{
-            backgroundColor: "#0f0f0f",
-            borderRadius: 8,
-            padding: 12
-        }}>
-            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
-                <Typography variant="body2" style={{ color: "#fff" }}>
-                    @{event.owner}
-                </Typography>
-                <Typography variant="caption" style={{ color: "#666" }}>
-                    <LiveTimeAgo date={event.date || Date.now()} />
-                </Typography>
-            </div>
-            <Typography variant="caption" style={{ color: "#888" }}>
-                {ownershipEventText(event)}
-            </Typography>
-        </div>
-    </div>
-); }, (a, b) => {
-    if (a.index !== b.index) return false;
-    const x = a.event, y = b.event;
-    return x === y || (
-        x && y
-        && x.owner === y.owner
-        && x.date === y.date
-        && x.type === y.type
-        && x.edition === y.edition
-        && x.price === y.price
-    );
-});
-
-const CollectionItem = React.memo(({ collection }) => { useLanguage(); return (
-    <ListItem key={collection.id} button style={{ borderRadius: 8 }}>
-        <ListItemIcon>
-            <FolderSpecialRounded style={{ color: "#666" }} />
-        </ListItemIcon>
-        <ListItemText
-            primary={collection.name}
-            secondary={t("components.post_dialog.items_floor", {
-                count: collection.count,
-                floorPrice: collection.floorPrice,
-                currency: currency
-            })}
-        />
-        <ChevronRightRounded style={{ color: "#444" }} />
-    </ListItem>
-); }, (a, b) => {
-    // Previous comparator read `a.id` / `b.id` — but the prop is `collection`,
-    // so it compared `undefined === undefined` and *always* skipped re-render.
-    // That meant a parent updating a collection in-place (same array slot,
-    // mutated name/count/floor) would render stale text forever. Fixed:
-    // compare the actual collection identity, then the displayed fields.
-    const x = a.collection, y = b.collection;
-    return x === y || (
-        x && y
-        && x.id === y.id
-        && x.name === y.name
-        && x.count === y.count
-        && x.floorPrice === y.floorPrice
-    );
-});
 
 /* ── Details tab, split into sections ─────────────────────────────────
  * DetailsView used to rebuild the whole tab on any change of its props:
@@ -1230,264 +1015,6 @@ const CommentsView = React.memo(({
     return true;
 });
 
-const NFTView = React.memo(function NFTView({ id, data }) {
-    useLanguage(); // memo'd on the post id alone: subscribe so a language switch still reaches it
-    return (
-        <div style={STYLE_NFT_COMING_SOON_WRAP}>
-            {/* Blurred, non-interactive preview of the upcoming NFT marketplace */}
-            <div style={STYLE_NFT_BLURRED} aria-hidden="true">
-                <div style={{ paddingBottom: 96 }}>
-                    {/* NFT Header Section */}
-                    <div style={{
-                        background: "#0f0f0f",
-                        borderRadius: 16,
-                        padding: 21,
-                        margin: "8px 0px 16px",
-                        position: "relative",
-                        overflow: "hidden"
-                    }}>
-                        <div style={{
-                            position: "absolute",
-                            top: 0,
-                            right: 0,
-                            width: "50%",
-                            height: "100%",
-                            pointerEvents: "none"
-                        }} />
-
-                        <div style={{ position: "relative", zIndex: 1 }}>
-                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "start" }}>
-                                <div>
-                                    <Typography variant="h6" style={{ color: "#fff", fontWeight: "bold", marginBottom: 8 }}>{t("components.post_dialog.nft", {
-                                        String: String(data.id||"08374393").substring(0, 8) || "A1B2C3D4"
-                                    })}</Typography>
-                                    <div style={{ display: "flex", gap: 12, alignItems: "center", marginBottom: 12 }}>
-                                        <Chip
-                                            label={tx(rarity.label)}
-                                            style={{
-                                                color: rarity.color,
-                                                fontWeight: "bold"
-                                            }}
-                                        />
-                                        <Typography variant="body2" style={{ color: "#aaa" }}>
-                                            {t("components.post_dialog.edition_count", { edition: { edition: maxEditions } })}
-                                        </Typography>
-                                    </div>
-                                    <div style={{ display: "flex", gap: 20, marginTop: 8 }}>
-                                        <div>
-                                            <Typography variant="caption" style={{ color: "#888", display: "block" }}>
-                                                {t("components.post_dialog.floor_price")}
-                                            </Typography>
-                                            <Typography variant="body2" style={{ color: "#fff", fontWeight: "bold" }}>
-                                                {floorPrice ? `${floorPrice} ${currency}` : t("components.post_dialog.no_offers")}
-                                            </Typography>
-                                        </div>
-                                        <div>
-                                            <Typography variant="caption" style={{ color: "#888", display: "block" }}>
-                                                {t("components.post_dialog.last_sale")}
-                                            </Typography>
-                                            <Typography variant="body2" style={{ color: "#fff", fontWeight: "bold" }}>
-                                                {lastSalePrice ? `${lastSalePrice} ${currency}` : "—"}
-                                            </Typography>
-                                        </div>
-                                        <div>
-                                            <Typography variant="caption" style={{ color: "#888", display: "block" }}>
-                                                {t("components.post_dialog.available")}
-                                            </Typography>
-                                            <Typography variant="body2" style={{ color: "#fff", fontWeight: "bold" }}>
-                                                {availableEditions.length}/{maxEditions}
-                                            </Typography>
-                                        </div>
-                                    </div>
-                                </div>
-                                <IconButton style={{ color: "#666" }}>
-                                    <MoreVertRounded />
-                                </IconButton>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Market Status */}
-                    {availableEditions.length > 0 ? (
-                        <Card style={{ backgroundColor: "#1a1a1a", marginBottom: 20, borderRadius: 12 }}>
-                            <CardContent>
-                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-                                    <Typography variant="subtitle1" style={{ color: "#fff", fontWeight: "bold" }}>
-                                        {t("components.post_dialog.available_editions")}
-                                    </Typography>
-                                    <Typography variant="body2" style={{ color: "#ffffff" }}>{t("components.post_dialog.for_sale_2", {
-                                        availableEdition_count: availableEditions.length
-                                    })}</Typography>
-                                </div>
-
-                                <div style={{
-                                    backgroundColor: "#0f0f0f",
-                                    borderRadius: 8,
-                                    padding: 16,
-                                    marginBottom: 16
-                                }}>
-                                    <Typography variant="caption" style={{ color: "#ffffff", fontWeight: "bold" }}>
-                                        {t("components.post_dialog.best_price")}
-                                    </Typography>
-                                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 8 }}>
-                                        <div>
-                                            <Typography variant="h5" style={{ color: "#fff", fontWeight: "bold" }}>
-                                                {floorPrice} {currency}
-                                            </Typography>
-                                            <Typography variant="body2" style={{ color: "#666" }}>
-                                                ${(floorPrice * 5.69).toFixed(2)} USD
-                                            </Typography>
-                                        </div>
-                                        <Typography variant="body2" style={{ color: "#888" }}>
-                                            {t("components.post_dialog.edition_number", {
-                                                edition: availableEditions.find(e => e.price === floorPrice)?.edition
-                                            })}
-                                        </Typography>
-                                    </div>
-                                </div>
-
-                                <Button
-                                    variant="contained"
-                                    fullWidth
-                                    style={{
-                                        backgroundColor: "#fff",
-                                        color: "#000",
-                                        fontWeight: "bold",
-                                        marginBottom: 12
-                                    }}
-                                >{t("components.post_dialog.buy_now", {
-                                    floorPrice: floorPrice,
-                                    currency: currency
-                                })}</Button>
-
-                                <Button
-                                    variant="outlined"
-                                    fullWidth
-                                    style={{
-                                        borderColor: "#666",
-                                        color: "#fff"
-                                    }}
-                                >{t("components.post_dialog.view_all_available", {
-                                    availableEdition_count: availableEditions.length
-                                })}</Button>
-                            </CardContent>
-                        </Card>
-                    ) : (
-                        <Card style={{ backgroundColor: "#0f0f0f", marginBottom: 20, borderRadius: 12 }}>
-                            <CardContent>
-                                <Typography variant="subtitle1" style={{ color: "#fff", fontWeight: "bold", marginBottom: 16 }}>
-                                    {t("components.post_dialog.no_editions_for_sale")}
-                                </Typography>
-
-                                <div style={{ textAlign: "center", padding: "20px 0" }}>
-                                    <Typography variant="body1" style={{ color: "#888", marginBottom: 16 }}>{t("components.post_dialog.all_editions_are_currently_held_by_collectors", {
-                                        maxEditions: maxEditions
-                                    })}</Typography>
-
-                                    {avgSalePrice > 0 && (
-                                        <Typography variant="body2" style={{ color: "#666", marginBottom: 20 }}>{t("components.post_dialog.average_sale_price", {
-                                            avgSalePrice: avgSalePrice.toFixed(0),
-                                            currency: currency
-                                        })}</Typography>
-                                    )}
-                                </div>
-
-                                <Button
-                                    variant="contained"
-                                    fullWidth
-                                    style={{
-                                        backgroundColor: "#000000",
-                                        color: "#fff",
-                                        fontWeight: "bold",
-                                        marginBottom: 12
-                                    }}
-                                >
-                                    {t("components.post_dialog.make_collection_offer")}
-                                </Button>
-                            </CardContent>
-                        </Card>
-                    )}
-
-                    {/* All Editions */}
-                    <Card style={{ backgroundColor: "#1a1a1a", marginBottom: 20, borderRadius: 12 }}>
-                        <CardContent>
-                            <Typography variant="subtitle1" style={{ color: "#fff", fontWeight: "bold", marginBottom: 16 }}>
-                                {t("components.post_dialog.all_editions")}
-                            </Typography>
-                            {editionsData.map((ed) => (
-                                <EditionRow key={ed.edition} edition={ed} />
-                            ))}
-                        </CardContent>
-                    </Card>
-
-                    {/* Ownership History */}
-                    <Card style={{ backgroundColor: "#1a1a1a", marginBottom: 20, borderRadius: 12 }}>
-                        <CardContent>
-                            <Typography variant="subtitle1" style={{ color: "#fff", fontWeight: "bold", marginBottom: 16 }}>
-                                {t("components.post_dialog.ownership_history")}
-                            </Typography>
-                            <div style={{ borderLeft: "2px solid #333", marginLeft: 8, paddingLeft: 16 }}>
-                                {ownershipHistory.map((event, index) => (
-                                    <OwnershipEvent key={index} event={event} index={index} />
-                                ))}
-                            </div>
-                        </CardContent>
-                    </Card>
-
-                    {/* Collections */}
-                    <Card style={{ backgroundColor: "#1a1a1a", marginBottom: 20, borderRadius: 12 }}>
-                        <CardContent>
-                            <Typography variant="subtitle1" style={{ color: "#fff", fontWeight: "bold", marginBottom: 8 }}>
-                                {t("components.post_dialog.collections")}
-                            </Typography>
-                            <List>
-                                {collections.map((collection) => (
-                                    <CollectionItem key={collection.id} collection={collection} />
-                                ))}
-                            </List>
-                        </CardContent>
-                    </Card>
-
-                    {/* Actions */}
-                    <Card style={{ backgroundColor: "#1a1a1a", borderRadius: 12 }}>
-                        <CardContent>
-                            <List>
-                                <ListItem button style={{ borderRadius: 8 }}>
-                                    <ListItemIcon><ShareRounded style={{ color: "#666" }} /></ListItemIcon>
-                                    <ListItemText primary={t("components.post_dialog.share")} />
-                                </ListItem>
-                                <ListItem button style={{ borderRadius: 8 }}>
-                                    <ListItemIcon><PrintRounded style={{ color: "#666" }} /></ListItemIcon>
-                                    <ListItemText primary={t("components.post_dialog.print")} />
-                                </ListItem>
-                                <ListItem button style={{ borderRadius: 8 }}>
-                                    <ListItemIcon><SecurityRounded style={{ color: "#666" }} /></ListItemIcon>
-                                    <ListItemText primary={t("components.post_dialog.report")} />
-                                </ListItem>
-                            </List>
-                        </CardContent>
-                    </Card>
-                </div>
-            </div>
-
-            {/* Coming-soon overlay — sticky card stays in view while the blurred preview scrolls */}
-            <div style={STYLE_NFT_OVERLAY}>
-                <div style={STYLE_NFT_OVERLAY_CARD}>
-                    <div style={STYLE_NFT_OVERLAY_ICON_WRAP}>
-                        <HourglassEmptyRounded style={STYLE_NFT_OVERLAY_ICON} />
-                    </div>
-                    <Typography variant="h6" style={STYLE_NFT_OVERLAY_TITLE}>
-                        {t("words.coming_soon")}
-                    </Typography>
-                    <Typography variant="body2" style={STYLE_NFT_OVERLAY_CAPTION}>
-                        {t("components.post_dialog.the_nft_marketplace_is_on_its_way")}
-                    </Typography>
-                </div>
-            </div>
-        </div>
-    );
-}, function (a, b){return a.id === b.id; });
-
 /* ══════════════════════════════════════════════════════════════════════
  * PERF: Memoized bottom-bar components — each bar only re-renders
  * when its own slice of state changes, not on every parent dispatch.
@@ -1634,53 +1161,6 @@ const BottomBarComments = React.memo(function BottomBarComments({
         && a.account === b.account;
 });
 
-const BottomBarNFT = React.memo(function BottomBarNFT({ visible, barStyle }) {
-    useLanguage();
-    const rootStyle = useMemo(() => ({ ...barStyle, padding: "12px 16px" }), [barStyle]);
-    return (
-        <Fade in={visible} timeout={FADE_TIMEOUT_BOTTOMBAR}>
-            <div style={rootStyle}>
-                {/* Blurred + inert while the NFT marketplace is coming soon */}
-                <div style={STYLE_NFT_BAR_DISABLED} aria-hidden="true">
-                    <Grid container spacing={1} alignItems="center">
-                        {availableEditions.length > 0 ? (
-                            <>
-                                <Grid item xs>
-                                    <div style={STYLE_NFT_BAR_ITEMS}>
-                                        <div>
-                                            <Typography variant="caption" style={STYLE_NFT_BAR_LABEL}>{t("components.post_dialog.best_price_2")}</Typography>
-                                            <Typography variant="h6" style={STYLE_NFT_BAR_VALUE}>{floorPrice} {currency}</Typography>
-                                        </div>
-                                        <div>
-                                            <Typography variant="caption" style={STYLE_NFT_BAR_LABEL}>{t("components.post_dialog.available")}</Typography>
-                                            <Typography variant="body2" style={STYLE_NFT_BAR_AVAILABLE}>{t("components.post_dialog.edition_count", { edition: { edition: availableEditions.length } })}</Typography>
-                                        </div>
-                                    </div>
-                                </Grid>
-                                <Grid item>
-                                    <Button variant="contained" style={STYLE_NFT_BUY_BTN}>{t("components.post_dialog.buy_now_2")}</Button>
-                                </Grid>
-                            </>
-                        ) : (
-                            <>
-                                <Grid item xs>
-                                    <div>
-                                        <Typography variant="body2" style={STYLE_NFT_NO_SALE}>{t("components.post_dialog.no_editions_for_sale_2")}</Typography>
-                                        <Typography variant="caption" style={STYLE_NFT_OFFER_HINT}>{t("components.post_dialog.make_an_offer_to_all_holders")}</Typography>
-                                    </div>
-                                </Grid>
-                                <Grid item>
-                                    <Button variant="contained" style={STYLE_NFT_OFFER_BTN}>{t("components.post_dialog.make_offer")}</Button>
-                                </Grid>
-                            </>
-                        )}
-                    </Grid>
-                </div>
-            </div>
-        </Fade>
-    );
-}, function (a, b) { return a.visible === b.visible && a.barStyle === b.barStyle; });
-
 /* ══════════════════════════════════════════════════════════════════════
  * PERF: Memoized VotesView — prevents re-render of the VirtualizedList
  * when unrelated state (comments, votes, hidden) changes.
@@ -1791,6 +1271,7 @@ const DrawerViews = React.memo(function DrawerViews({
                                                         focusKey, focusPathKeys,
                                                         onToggleShowParent, onSliceReplies, onSortingChange, onShowReplies, onLoadReplies,
                                                         onReply, onEditComment, onDeleteComment,
+                                                        /* nft */ nft,
                                                         /* votes */ authorsEntries, votesRenderer
                                                     }) {
     return (
@@ -1821,7 +1302,8 @@ const DrawerViews = React.memo(function DrawerViews({
                                   onEditComment={onEditComment} onDeleteComment={onDeleteComment} />
                 </CardContent>
                 <CardContent key="view-2" style={STYLE_CARDCONTENT_2}>
-                    <NFTView id={data.id} data={data} />
+                    {/* The NFT of this artwork: terms, market, editions, history, license (PostNft) */}
+                    <NftView nft={nft} api={api} onOpenAuthor={onOpenAuthor} />
                 </CardContent>
                 <CardContent key="view-3" style={STYLE_CARDCONTENT_3}>
                     <VotesView authorsEntries={authorsEntries} votesRenderer={votesRenderer} />
@@ -1843,6 +1325,7 @@ const DrawerCardInner = React.memo(function DrawerCardInner({
                                                                 toggleShowParent, sliceReplies, handleSortingChange, showReplies, onLoadReplies, openAuthor, replyToComment,
                                                                 startEditComment, requestDeleteComment,
                                                                 focusKey, focusPathKeys,
+                                                                /* nft    */ nft,
                                                                 /* votes  */ authorsEntries, votesRenderer,
                                                                 /* bars   */ barStyle, payout, upVotesNumber, downVotesNumber,
                                                                 _voted, _upvoteLoading, _downvoteLoading, upvoteToggle, downvoteToggle,
@@ -1880,6 +1363,7 @@ const DrawerCardInner = React.memo(function DrawerCardInner({
                          onToggleShowParent={toggleShowParent} onSliceReplies={sliceReplies}
                          onSortingChange={handleSortingChange} onShowReplies={showReplies} onLoadReplies={onLoadReplies}
                          onReply={replyToComment} onEditComment={startEditComment} onDeleteComment={requestDeleteComment}
+                         nft={nft}
                          authorsEntries={authorsEntries} votesRenderer={votesRenderer} />
             <BottomBarActions
                 visible={tab_value === 0 && !_hidden2} barStyle={barStyle} api={api}
@@ -1896,8 +1380,8 @@ const DrawerCardInner = React.memo(function DrawerCardInner({
                 onClearReply={clearReplyTarget} onCancelEdit={cancelEditComment}
                 onSubmitComment={submitComment}
                 account={account} />
-            <BottomBarNFT
-                visible={tab_value === 2 && !_hidden2} barStyle={barStyle} />
+            <NftBottomBar
+                visible={tab_value === 2 && !_hidden2} barStyle={barStyle} nft={nft} />
         </Card>
     );
 }, function (a, b) {
@@ -1920,6 +1404,8 @@ const DrawerCardInner = React.memo(function DrawerCardInner({
      * but this gate never let a change of them through on its own — the
      * pinned thread only brightened once something unrelated re-rendered. */
     if (a.focusKey !== b.focusKey || a.focusPathKeys !== b.focusPathKeys || a.api !== b.api) return false;
+    /* The NFTs tab's state: one memoized object, new only when what the tab shows changed (usePostNft). */
+    if (a.nft !== b.nft) return false;
     if (a.metadata !== b.metadata || a._copied !== b._copied) return false;
     /* Deep-check metadata fields: Preact's batching can merge two patchReducer
      * calls such that the metadata reference doesn't change between renders
@@ -2024,30 +1510,8 @@ const STYLE_REPLY_CLOSE_BTN = Object.freeze({ padding: 2, marginLeft: 4 });
 const STYLE_REPLY_CLOSE_ICON = Object.freeze({ fontSize: 14, color: "#666" });
 const STYLE_COMMENT_AVATAR = Object.freeze({ width: 48, height: 48, cursor: "pointer", borderRadius: "16px" });
 
-/* PERF #22: Hoisted bottom-bar and NFT inline styles — avoid allocation per render */
+/* PERF #22: Hoisted bottom-bar inline styles — avoid allocation per render (the NFT tab's are in PostNft) */
 const STYLE_BOTTOM_BAR_BASE = Object.freeze({ backgroundColor: "#101010", position: "fixed", bottom: 0 });
-const STYLE_NFT_BAR_LABEL = Object.freeze({ color: "#888", display: "block" });
-const STYLE_NFT_BAR_VALUE = Object.freeze({ color: "#fff", fontWeight: "bold" });
-const STYLE_NFT_BAR_AVAILABLE = Object.freeze({ color: "#ffffff" });
-const STYLE_NFT_BAR_ITEMS = Object.freeze({ display: "flex", alignItems: "center", gap: 12 });
-const STYLE_NFT_BUY_BTN = Object.freeze({ backgroundColor: "#fff", color: "#000", fontWeight: "bold", minWidth: 120 });
-const STYLE_NFT_NO_SALE = Object.freeze({ color: "#888" });
-const STYLE_NFT_OFFER_HINT = Object.freeze({ color: "#666" });
-const STYLE_NFT_OFFER_BTN = Object.freeze({ backgroundColor: "#ffffff", color: "#fff", fontWeight: "bold", minWidth: 120 });
-
-/* "Coming soon" treatment for the NFT tab — blurred inert preview + sticky overlay.
- * The wrapper must stay overflow:visible: an overflow value other than visible here
- * would hijack the sticky containing scrollport from the CardContent scroller and
- * pin the overlay card to the top instead of keeping it in view while scrolling. */
-const STYLE_NFT_COMING_SOON_WRAP = Object.freeze({ position: "relative" });
-const STYLE_NFT_BLURRED = Object.freeze({ filter: "blur(9px)", opacity: 0.55, pointerEvents: "none", userSelect: "none" });
-const STYLE_NFT_BAR_DISABLED = Object.freeze({ filter: "blur(5px)", opacity: 0.5, pointerEvents: "none", userSelect: "none" });
-const STYLE_NFT_OVERLAY = Object.freeze({ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 2, display: "flex", justifyContent: "center", alignItems: "flex-start", padding: "0px 16px", backgroundColor: "rgba(0, 0, 0, 0.25)" });
-const STYLE_NFT_OVERLAY_CARD = Object.freeze({ position: "sticky", top: 120, display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", maxWidth: 340, padding: "28px 24px", borderRadius: 16, backgroundColor: "rgba(15, 15, 15, 0.9)", backdropFilter: "blur(9px)" });
-const STYLE_NFT_OVERLAY_ICON_WRAP = Object.freeze({ width: 72, height: 72, borderRadius: "50%", backgroundColor: "#1a1a1a", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 16 });
-const STYLE_NFT_OVERLAY_ICON = Object.freeze({ fontSize: 36, color: "#fff" });
-const STYLE_NFT_OVERLAY_TITLE = Object.freeze({ color: "#fff", fontWeight: "bold", marginBottom: 8 });
-const STYLE_NFT_OVERLAY_CAPTION = Object.freeze({ color: "#888" });
 const FADE_TIMEOUT_BOTTOMBAR = 400;
 // Visibility is NOT declared here on purpose. If React owned the visibility
 // channel via this frozen style, every re-render would re-apply whichever
@@ -6106,6 +5570,10 @@ function PostDialog(props) {
 
     /* Post ownership — gates the Manage section + EditPostDialog */
     const isOwner = !!props.account && (data.author || {}).username === props.account;
+    /* A post minted as an NFT can no longer be edited or deleted (the chain
+     * refuses it from the mint on), so its owner gets no Manage section and
+     * no editor: the NFTs tab is where it is managed from then on. */
+    const canEditPost = isOwner && !isNftPost(data);
 
     /* ── Favorites (Details → Actions → Add to favorites) ────────────────
      * Bookmark status lives in the LacertaDB favorites store (utils/
@@ -6248,6 +5716,31 @@ function PostDialog(props) {
 
     /* PERF: Stable progress classes object for CircularProgress */
     const progressClasses = useMemo(() => ({ circle: classes.circle }), [classes.circle]);
+
+    /* ================================================================
+     * NFTS TAB (components/PostNft)
+     * ================================================================
+     * The NFT of the artwork on screen: nothing is read until the tab is
+     * first shown for a post, and everything is read again after an NFT
+     * action on it (usePostNft listens to the API's nft_* events). `nft` is
+     * what the tab and its bottom bar show; `nftDialogs` are the dialogs an
+     * action opens (mint, buy, sell, give, burn), mounted on first use.
+     *
+     * A mint restates the open post as minted at once — its Manage section
+     * goes with it — without waiting for the host page: the indexer says
+     * `nft_minted` on the post a block or two later. */
+    const handleNftMinted = useCallback((payload) => {
+        const st = stateRef.current;
+        if (!st.data || !payload || st.data.permlink !== payload.permlink || st.data.nft_minted === true) return;
+        dispatch({ data: { ...st.data, nft_minted: true } });
+    }, []);
+    const { nft, nftDialogs } = usePostNft({
+        api: props.api,
+        account: props.account,
+        data,
+        active: open && tab_value === 2,
+        onMinted: handleNftMinted,
+    });
 
     /* ================================================================
      * DELETED / UNAVAILABLE POST
@@ -6402,7 +5895,7 @@ function PostDialog(props) {
                             metadata={metadata} type={type} kb={kb} _copied={_copied}
                             handleTagClick={handleTagClick} handleDownloadArtwork={handleDownloadArtwork}
                             handleOpenLicenseDialog={handleOpenLicenseDialog} handleCopy={handleCopy}
-                            isOwner={isOwner} openEditPost={openEditPost}
+                            isOwner={canEditPost} openEditPost={openEditPost}
                             isFavorite={_is_favorite} onToggleFavorite={toggleFavorite}
                             nsfw={!!props.nsfw} openRelatedArtwork={openRelatedArtwork}
                             onInspirationShown={handleInspirationShown}
@@ -6415,6 +5908,7 @@ function PostDialog(props) {
                             startEditComment={startEditComment} requestDeleteComment={requestDeleteComment}
                             focusKey={_focusComment ? (_focusComment.author + "/" + _focusComment.permlink) : null}
                             focusPathKeys={_focusPathKeys}
+                            nft={nft}
                             authorsEntries={authorsEntries} votesRenderer={votesRenderer}
                             barStyle={barStyle} payout={payout}
                             upVotesNumber={upVotesNumber} downVotesNumber={downVotesNumber}
@@ -6434,8 +5928,8 @@ function PostDialog(props) {
                                            licenseBase={_license_base} customization={_license_customization} data={_data} />
                     </React.Suspense>
                 )}
-                {/* Post metadata editor — owner only (Manage → Edit post details) */}
-                {isOwner && (
+                {/* Post metadata editor — owner only (Manage → Edit post details), until the post is minted */}
+                {canEditPost && (
                     <EditPostDialogMemo
                         open={_edit_post_open}
                         onClose={closeEditPost}
@@ -6445,6 +5939,8 @@ function PostDialog(props) {
                         onUpdated={handlePostEdited}
                     />
                 )}
+                {/* NFTs tab: mint / buy / sell / give / burn dialogs (null until one is first opened) */}
+                {nftDialogs}
                 {/* Delete-own-comment confirmation (delete_comment broadcast) */}
                 <DeleteCommentModalMemo
                     open={Boolean(_delete_target)}

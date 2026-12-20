@@ -26,6 +26,8 @@ import PaperCardBlog, { paperCardBlogLayoutKey } from "../components/PaperCardBl
 import { enrichPostForBlogCard, isPortalBlogPost, isBlogCard, postUrlOf } from "../utils/blogCard";
 import { rebloggersFrom, leadRebloggerOf, withRebloggers } from "../utils/reblog";
 import { promotionFieldsOf } from "../utils/promotion";
+import { nftFieldsOf } from "../utils/nft";
+import { useMintNftDialog, useMintedCards } from "../hooks/useNftMint";
 import PaperCardMenuOption from "../components/PaperCardMenuOption";
 import { ProfileHoverCardLayer } from "../components/ProfileHoverCard";
 import CreateFab from "../components/CreateFab";
@@ -300,6 +302,8 @@ const enrichPostForCard = (post, account, voterProfiles) => {
         // menu's "Promote" reads them (utils/promotion). No "Promoted" line
         // in this feed: it lists who the reader follows, nothing else.
         ...promotionFieldsOf(post),
+        // Whether the post is minted as an NFT — see Feed.js.
+        ...nftFieldsOf(post),
     };
 };
 
@@ -533,6 +537,8 @@ const fetchAndEnrichPosts = async (api, loggedInUser, existingPosts, pagination,
 // ── useFeedPersonalData ────────────────────────────────────────────────
 const useFeedPersonalData = (api, pathname) => {
     const [posts, setPosts] = useState([]);
+    // A post minted as an NFT from here: its card is restated at once.
+    useMintedCards(api, setPosts);
     const [isLoading, setIsLoading] = useState(false);
     const [loadingMore, setLoadingMore] = useState(false);
     const [hasMore, setHasMore] = useState(true);
@@ -1723,6 +1729,9 @@ const FeedPersonal = ({ classes, settings, pathname, api }) => {
     const [promotePost, setPromotePost] = useState(PROMOTE_CLOSED);
     const onPromotePost = useCallback((data) => { setPromotePost({ open: true, data }); }, []);
     const closePromotePost = useCallback(() => { setPromotePost((s) => (s.open ? { open: false, data: s.data } : s)); }, []);
+    // "Mint NFTs" on the menu of one's own artwork opens MintNftDialog, which
+    // owns the form, the checks and the broadcast (hooks/useNftMint).
+    const { onMintNft, mintNftDialog } = useMintNftDialog({ api, account: loggedInUser, fallback: DIALOG_FALLBACK });
 
     // Mount the (now-lazy) edit/delete dialogs on first use and keep them
     // mounted (both come from one chunk). Warmed on idle for logged-in users
@@ -1930,7 +1939,7 @@ const FeedPersonal = ({ classes, settings, pathname, api }) => {
             <PaperCardMenuOption xy={menuCardXY} data={menuCardData} onClose={closeCardMenu}
                                  api={api}
                                  viewer={loggedInUser} onEditPost={onEditPost} onDeletePost={onDeletePost}
-                                 onPromotePost={onPromotePost} />
+                                 onPromotePost={onPromotePost} onMintNft={onMintNft} />
 
             {/* The one author hover card for every artwork and blog card on
                 this page — the cards' <ProfileHoverAnchor>s only carry
@@ -1969,6 +1978,8 @@ const FeedPersonal = ({ classes, settings, pathname, api }) => {
                     />
                 </React.Suspense>
             )}
+            {/* Mint one's own artwork as an NFT (card menu) */}
+            {mintNftDialog}
             {newPostMounted && (
                 <React.Suspense fallback={DIALOG_FALLBACK}>
                     <LazyNewPost keepMounted={true} open={postNav.createDialogOpen} onClose={closeCreateDialog} api={api} />
