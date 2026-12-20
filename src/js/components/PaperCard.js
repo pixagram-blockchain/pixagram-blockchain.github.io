@@ -24,6 +24,8 @@ import { ErrorBoundary } from './ErrorBoundary';
 import { t, tnode, useLanguage } from '../utils/text';
 import { isStoreBuild } from '../utils/store';
 import { isPromoted } from '../utils/promotion';
+import { isNftPost } from '../utils/nft';
+import NftPill from './NftPill';
 
 // ── Store builds (Google Play / App Store, utils/store.js) ──────────────
 // The store policies count a blurred nude as a nude, so there a mature
@@ -1073,6 +1075,11 @@ function PaperCardInner({
                     canvasRef={canvasRef} // NEW: Pass the ref down
                     active={hasBeenVisible}
                 />
+                {/* "Is a NFT", top right of the artwork, for a post minted as
+                    an NFT. Floats over the canvas inside the link (ButtonBase
+                    is the positioned parent): no room taken, so the card's
+                    height — what the masonry measured — is unchanged. */}
+                {isNftPost(data) && <NftPill />}
             </ButtonBase>
 
             <PaperCardActions

@@ -1,6 +1,7 @@
 import { COMMUNITY_TAG_REGEX, buildPostUrl } from "./constants";
 import { countUpvotes, countDownvotes } from "./voteValue";
 import { promotionFieldsOf } from "./promotion";
+import { nftFieldsOf } from "./nft";
 
 // ── Portal blog cards ───────────────────────────────────────────────────
 // A portal blog post is a top-level post whose category (parent_permlink) is
@@ -165,5 +166,7 @@ export const enrichPostForBlogCard = (post, account, voterProfiles) => {
         // What was burned for the post and when it is paid out: the
         // "Promoted" line of a Promoted listing, the menu's "Promote".
         ...promotionFieldsOf(post),
+        // Whether the post is minted as an NFT: the "Is a NFT" pill.
+        ...nftFieldsOf(post),
     };
 };

@@ -27,6 +27,7 @@ import TuneRounded from "@material-ui/icons/TuneRounded";
 import DeleteOutlineRounded from "@material-ui/icons/DeleteOutlineRounded";
 import RepeatRounded from "@material-ui/icons/RepeatRounded";
 import MonetizationOnRounded from "@material-ui/icons/MonetizationOnRounded";
+import LabelRounded from "@material-ui/icons/LabelRounded";
 import * as actions from "../actions/utils";
 import { buildCommentThreadUrl, isDeletedPost } from "../utils/constants";
 import { postUrlOf } from "../utils/blogCard";
@@ -34,6 +35,7 @@ import { pendingTab } from "../utils/link";
 import { resolveThreadUrl } from "../utils/threadRoot";
 import { fetchReblogState, recallReblog, setReblog } from "../utils/reblog";
 import { isPromotable } from "../utils/promotion";
+import { isMintable, isNftPost } from "../utils/nft";
 
 import { t, useLanguage } from "../utils/text";
 
@@ -91,10 +93,11 @@ const compareProps = (prevProps, nextProps) => {
     if (prevProps.onDeletePost !== nextProps.onDeletePost) return false;
     if (prevProps.onDeleteComment !== nextProps.onDeleteComment) return false;
     if (prevProps.onPromotePost !== nextProps.onPromotePost) return false;
+    if (prevProps.onMintNft !== nextProps.onMintNft) return false;
     return true;
 };
 
-const PaperCardMenuOption = React.memo(({ classes, data, xy = [], onClose, api, onModerate, viewerRole = null, viewer = null, onEditPost = null, onEditContent = null, onDeletePost = null, onDeleteComment = null, onPromotePost = null }) => {
+const PaperCardMenuOption = React.memo(({ classes, data, xy = [], onClose, api, onModerate, viewerRole = null, viewer = null, onEditPost = null, onEditContent = null, onDeletePost = null, onDeleteComment = null, onPromotePost = null, onMintNft = null }) => {
     useLanguage();
     const [isFavorited, setIsFavorited] = useState(false);
     const [isBookmarked, setIsBookmarked] = useState(false);
@@ -132,11 +135,22 @@ const PaperCardMenuOption = React.memo(({ classes, data, xy = [], onClose, api, 
     const isOwner = Boolean(viewer && authorUsername && viewer === authorUsername);
     const isComment = Boolean(data?.parent_author);
     const isBlogPost = (data?._content_type || '') === 'blog';
-    const ownerCanEditDetails = isOwner && !isComment && typeof onEditPost === 'function';
-    const ownerCanEditContent = isOwner && !isComment && isBlogPost && typeof onEditContent === 'function';
-    const ownerCanDeletePost = isOwner && !isComment && typeof onDeletePost === 'function';
+    // A post minted as an NFT can no longer be edited or deleted: the chain
+    // refuses both (its terms, and what they are the terms of, are fixed for
+    // good). Neither is offered then — and "delete" here is an edit too.
+    const isMinted = isNftPost(data);
+    const ownerCanEditDetails = isOwner && !isComment && !isMinted && typeof onEditPost === 'function';
+    const ownerCanEditContent = isOwner && !isComment && !isMinted && isBlogPost && typeof onEditContent === 'function';
+    const ownerCanDeletePost = isOwner && !isComment && !isMinted && typeof onDeletePost === 'function';
     const ownerCanDeleteComment = isOwner && isComment && typeof onDeleteComment === 'function';
-    const showOwnerSection = ownerCanEditDetails || ownerCanEditContent || ownerCanDeletePost || ownerCanDeleteComment;
+    // "Mint NFTs": the author turns their own artwork post into an NFT with
+    // numbered editions. Opens the page's MintNftDialog through `onMintNft`,
+    // as the entries below open the page's edit and delete dialogs. Offered
+    // on what can be minted from here (utils/nft isMintable: the viewer's own
+    // artwork post, not deleted, not minted yet); the dialog reads the post
+    // and the chain again before anything is signed.
+    const ownerCanMint = typeof onMintNft === 'function' && isMintable(data, viewer);
+    const showOwnerSection = ownerCanMint || ownerCanEditDetails || ownerCanEditContent || ownerCanDeletePost || ownerCanDeleteComment;
 
     const handleEditPost = useCallback(() => {
         if (typeof onEditPost === 'function') onEditPost(data);
@@ -157,6 +171,11 @@ const PaperCardMenuOption = React.memo(({ classes, data, xy = [], onClose, api, 
         if (typeof onDeleteComment === 'function') onDeleteComment(data);
         onClose();
     }, [onDeleteComment, data, onClose]);
+
+    const handleMintNft = useCallback(() => {
+        if (typeof onMintNft === 'function') onMintNft(data);
+        onClose();
+    }, [onMintNft, data, onClose]);
 
     // ── Reblog / Promote (posts) ───────────────────────────────────────
     // Both act on a post — never on a comment or a reply: the indexer lists
@@ -447,6 +466,14 @@ const PaperCardMenuOption = React.memo(({ classes, data, xy = [], onClose, api, 
                 {showOwnerSection && <Divider />}
 
                 {/* ── Owner section — own posts / comments only ── */}
+                {ownerCanMint && (
+                    <MenuItem onClick={handleMintNft} data-menu-item="mint-nfts">
+                        <ListItemIcon>
+                            <LabelRounded fontSize="small" />
+                        </ListItemIcon>
+                        <ListItemText primary={t("components.paper_card_menu_option.mint_nfts")} />
+                    </MenuItem>
+                )}
                 {ownerCanEditContent && (
                     <MenuItem onClick={handleEditContent}>
                         <ListItemIcon>

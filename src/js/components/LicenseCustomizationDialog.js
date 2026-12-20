@@ -189,7 +189,12 @@ const styles = theme => ({
     }
 });
 
-const LicenseCustomizationDialog = ({ classes, open, onClose, onSave, licenseBase, initialCustomization }) => {
+// `rightsOnly`: the rights and nothing else — no royalty, no governing law.
+// MintNftDialog opens the editor that way: the royalty of a mint is the
+// chain's (0 to 25 %, in basis points) and the governing-law fields are
+// required there, so that dialog owns both; `onSave` still hands back the
+// whole customization it was given, with the rights as edited.
+const LicenseCustomizationDialog = ({ classes, open, onClose, onSave, licenseBase, initialCustomization, rightsOnly = false }) => {
     useLanguage();
     const [customization, setCustomization] = useState(null);
     // Error values are tk() descriptors (rendered with tx()), so a language
@@ -297,9 +302,9 @@ const LicenseCustomizationDialog = ({ classes, open, onClose, onSave, licenseBas
     // Validate and save
     const handleSave = () => {
         // Validate royalty
-        if (customization.royaltyPercentage === '' ||
+        if (!rightsOnly && (customization.royaltyPercentage === '' ||
             customization.royaltyPercentage < 0 ||
-            customization.royaltyPercentage > 100) {
+            customization.royaltyPercentage > 100)) {
             setErrors(prev => ({ ...prev, royalty: tk("components.license_customization_dialog.royalty_percentage_is_required_and_must_be") }));
             return;
         }
@@ -486,6 +491,7 @@ const LicenseCustomizationDialog = ({ classes, open, onClose, onSave, licenseBas
                         renderRightsCategory(category)
                     )}
 
+                    {!rightsOnly && (<React.Fragment>
                     <Divider className={classes.divider} />
 
                     {/* Royalty Settings */}
@@ -557,6 +563,7 @@ const LicenseCustomizationDialog = ({ classes, open, onClose, onSave, licenseBas
                             />
                         </div>
                     </div>
+                    </React.Fragment>)}
 
                     {/* Error Messages */}
                     {errors.dependencies && errors.dependencies.length > 0 && (
@@ -572,7 +579,9 @@ const LicenseCustomizationDialog = ({ classes, open, onClose, onSave, licenseBas
                         {t("words.cancel")}
                     </Button>
                     <Button onClick={handleSave} color="primary" variant="contained" autoFocus>
-                        {t("components.license_customization_dialog.save_generate_license")}
+                        {rightsOnly
+                            ? t("components.license_customization_dialog.save_rights")
+                            : t("components.license_customization_dialog.save_generate_license")}
                     </Button>
                 </DialogActions>
             </div>
