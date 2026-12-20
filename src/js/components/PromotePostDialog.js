@@ -28,8 +28,9 @@ const { useState, useEffect, useCallback, useMemo, useRef } = React;
 /* ════════════════════════════════════════════════════════════════════════
  * PromotePostDialog — burn PXS for a post, from the card menu's "Promote".
  *
- * Promotion is Steem's, back on Pixa: PXS sent to `null` with the memo
- * `@author/permlink` is burned by the chain and added by the indexer to the
+ * Promotion is Steem's, back on Pixa: PXS sent to `null` with the post's
+ * address as memo — "/category/@author/permlink", the category being the one
+ * it was posted in — is burned by the chain and added by the indexer to the
  * post's promoted total, which ranks the Promoted listing while the post
  * awaits its payout (utils/promotion has the rules). Anyone logged in can
  * promote any post, their own or someone else's, and burns add up.
@@ -37,9 +38,12 @@ const { useState, useEffect, useCallback, useMemo, useRef } = React;
  * Two things cannot be undone here, so both are settled before the button
  * is enabled:
  *   · the target — the post is read back from the chain when the dialog
- *     opens (its payout time and what was already burned for it). A post
- *     that has been paid out takes the burn and is listed nowhere: the
- *     dialog says so and sends nothing.
+ *     opens (its payout time, what was already burned for it and the
+ *     category it was posted in). A post that has been paid out takes the
+ *     burn and is listed nowhere: the dialog says so and sends nothing. The
+ *     memo that will name the post is under its title, as the API will
+ *     write it (api.broadcast.promotionMemo): the address, or
+ *     "@author/permlink" where the node's indexer counts only that one.
  *   · the amount — exact to the thousandth, counted in integers from the
  *     digits typed (never through a float), and held to the account's PXS
  *     balance, read at the same time.
@@ -179,6 +183,15 @@ const AmountInput = React.memo(
 
 const amountText = (millis) => formatAmount(millisToNumber(millis), PROMOTION_SYMBOL, PROMOTION_DECIMALS);
 
+// The category a post was posted in, for its address: the chain's word when
+// the post was read back, the card's otherwise. Never a tag or a default in
+// its place (buildPostUrl's "general" would make the address of another post):
+// with none, the API writes the memo without a category.
+const categoryOf = (post, card) => {
+    const read = post && typeof post.category === "string" ? post.category : "";
+    return read || (card && typeof card.category === "string" ? card.category : "");
+};
+
 // Never rejects, never hangs: null when the read fails or takes too long.
 const settled = (read, ms) => new Promise((resolve) => {
     let done = false;
@@ -207,9 +220,10 @@ function PromotePostDialogInner({ classes, open, onClose, api, account, data, on
     // next opening — never by a success.
     const sentRef = useRef(false);
     // What the chain says, read when the dialog opens: the viewer's PXS
-    // balance (thousandths, null when it could not be read) and the post
-    // (null likewise). Tagged with what it was read for, so an answer for
-    // the previous post is never shown for this one.
+    // balance (thousandths, null when it could not be read), the post (null
+    // likewise) and the memo the API will write for it. Tagged with what it
+    // was read for, so an answer for the previous post is never shown for
+    // this one.
     const [chain, setChain] = useState(null);
 
     const subject = viewer && author && permlink ? `${viewer}|${author}/${permlink}` : "";
@@ -222,18 +236,30 @@ function PromotePostDialogInner({ classes, open, onClose, api, account, data, on
         setSending(false);
         setChain(null);
         sentRef.current = false;
+        // The memo the API will write for a post in `category`: it decides the form.
+        const askMemo = (category) => settled(() => (api && api.broadcast && typeof api.broadcast.promotionMemo === "function"
+            ? api.broadcast.promotionMemo(author, permlink, { category }) : null), READ_TIMEOUT_MS);
+        const cardCategory = categoryOf(null, data);
         Promise.all([
             settled(() => (api && api.accounts && typeof api.accounts.getAccounts === "function"
                 ? api.accounts.getAccounts([viewer], true) : null), READ_TIMEOUT_MS),
             settled(() => (api && api.content && typeof api.content.getContent === "function"
                 ? api.content.getContent(author, permlink) : null), READ_TIMEOUT_MS),
-        ]).then(([accounts, post]) => {
+            askMemo(cardCategory),
+        ]).then(async ([accounts, answer, cardMemo]) => {
             if (cancelled) return;
             const own = Array.isArray(accounts) ? accounts[0] : null;
+            const post = answer && answer.permlink ? answer : null;
+            // Asked with the card's category while the post was read; again
+            // only if the chain names another one.
+            const category = categoryOf(post, data);
+            const memo = category === cardCategory ? cardMemo : await askMemo(category);
+            if (cancelled) return;
             setChain({
                 key: subject,
                 balance: own && typeof own.pxs_balance === "string" ? toMillis(own.pxs_balance) : null,
-                post: post && post.permlink ? post : null,
+                post,
+                memo: typeof memo === "string" ? memo : "",
             });
         });
         return () => { cancelled = true; };
@@ -244,6 +270,9 @@ function PromotePostDialogInner({ classes, open, onClose, api, account, data, on
     // The chain's answer when there is one, the card otherwise.
     const post = (read && read.post) || data || null;
     const balance = read ? read.balance : null;
+    // What names the post under the title: the memo the API answered, and
+    // until then (or without an answer) the short reference.
+    const reference = (read && read.memo) || `@${author}/${permlink}`;
 
     // A total only ever grows: the highest of what the chain answered, what
     // the card states and what this session burned since (promotedMillisOf).
@@ -269,7 +298,9 @@ function PromotePostDialogInner({ classes, open, onClose, api, account, data, on
         sentRef.current = true;
         setSending(true);
         try {
-            await api.broadcast.promote(viewer, author, permlink, millisToAsset(millis));
+            await api.broadcast.promote(viewer, author, permlink, millisToAsset(millis), {
+                category: categoryOf(read && read.post, data),
+            });
         } catch (e) {
             console.warn("[PromotePostDialog] promote failed:", e && e.message);
             actions.trigger_snackbar((e && e.message) || t("components.promote_post_dialog.failed_to_promote_post"), 6000);
@@ -285,7 +316,7 @@ function PromotePostDialogInner({ classes, open, onClose, api, account, data, on
         setSending(false);
         try { if (typeof onPromoted === "function") onPromoted(data, millis, total); } catch (e) { console.warn("[PromotePostDialog] onPromoted failed:", e && e.message); }
         if (typeof onClose === "function") onClose();
-    }, [canSend, api, viewer, author, permlink, millis, promotedSoFar, data, onPromoted, onClose]);
+    }, [canSend, api, viewer, author, permlink, millis, promotedSoFar, read, data, onPromoted, onClose]);
 
     const handleKeyDown = useCallback((e) => {
         if (e && e.key === "Enter") { e.preventDefault(); handleConfirm(); }
@@ -322,7 +353,7 @@ function PromotePostDialogInner({ classes, open, onClose, api, account, data, on
             <DialogTitle className={classes.dialogTitle} disableTypography>
                 <Typography variant="h6">{t("components.promote_post_dialog.promote_this_post")}</Typography>
                 {data && data.title ? <Typography className={classes.postTitle}>{data.title}</Typography> : null}
-                <Typography className={classes.subtitle}>@{author}/{permlink}</Typography>
+                <Typography className={classes.subtitle}>{reference}</Typography>
             </DialogTitle>
             <DialogContent>
                 <Typography variant="body2" className={classes.intro}>
