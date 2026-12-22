@@ -180,6 +180,14 @@ const formatMoney = (value, currency) => {
     return formatFiat(v, currency, { min: 0, max: precisionFor(v) });
 };
 
+/**
+ * `data`: the slices, left to right — { color, name, value, … }. `value` (USD)
+ * is the slice's weight. Optional per slice:
+ *   shown       the USD amount the legend and the tooltip print, when it is not
+ *               the weight (an empty wallet's equal weights); null prints a dash
+ *               (not known yet)
+ *   labelColor  colour of the percentage on the slice, for a dark one
+ */
 const HalfGaugeChart = ({ classes, data, totalValue, delegationDeltaValue = 0, onSliceClick, currency = 'USD', fiatRate = 1 }) => {
     // Re-render on a language switch so number/percent formats follow it.
     useLanguage();
@@ -195,13 +203,17 @@ const HalfGaugeChart = ({ classes, data, totalValue, delegationDeltaValue = 0, o
     const cur = currency || 'USD';
 
     // Animated count-up for the center value. On every change of `totalValue`
-    // it steps from 0 -> totalValue across exactly 34 text updates in ~1 second,
-    // shaped by an ease-out cubic so the numbers move fast at first and glide to
-    // a stop as they approach the total.
+    // it steps from the figure on screen (0 at first) to the new total across
+    // exactly 34 text updates in ~1 second, shaped by an ease-out cubic so the
+    // numbers move fast at first and glide to a stop as they approach the
+    // total. Not from 0 each time: the balances and the NFTs arrive one after
+    // the other, and the count would start over halfway up.
     const [displayValue, setDisplayValue] = useState(0);
+    const onScreen = useRef(0);
 
     useEffect(() => {
         const target = parseFloat(totalValue) || 0;
+        const from = onScreen.current;
         const totalFrames = 34;              // number of text changes
         const duration = 1000;               // total animation time (ms)
         const frameInterval = duration / totalFrames;
@@ -210,13 +222,14 @@ const HalfGaugeChart = ({ classes, data, totalValue, delegationDeltaValue = 0, o
         const easeOut = (t) => 1 - Math.pow(1 - t, 3);
 
         let frame = 0;
-        setDisplayValue(0);
 
         const id = setInterval(() => {
             frame += 1;
             const t = frame / totalFrames;       // linear time progress, 0 -> 1
-            setDisplayValue(target * easeOut(t)); // eased value for this frame
-            if (frame >= totalFrames) clearInterval(id); // 34th frame lands on target
+            // Eased value for this frame; the 34th lands on the target.
+            onScreen.current = frame >= totalFrames ? target : from + (target - from) * easeOut(t);
+            setDisplayValue(onScreen.current);
+            if (frame >= totalFrames) clearInterval(id);
         }, frameInterval);
 
         return () => clearInterval(id);
@@ -234,7 +247,7 @@ const HalfGaugeChart = ({ classes, data, totalValue, delegationDeltaValue = 0, o
     const _delegationDelta = parseFloat(delegationDeltaValue) || 0;
     const _deltaAbs = Math.abs(_delegationDelta);
     const showDelegationDelta = formatValue(_deltaAbs * rate) !== formatValue(0);
-    const deltaDisplayAbs = _mainTotal > 0 ? _deltaAbs * (displayValue / _mainTotal) : _deltaAbs;
+    const deltaDisplayAbs = _mainTotal > 0 ? _deltaAbs * Math.min(1, displayValue / _mainTotal) : _deltaAbs;
 
     // Configuration for the gauge dimensions
     const GAUGE_CONFIG = {
@@ -270,6 +283,17 @@ const HalfGaugeChart = ({ classes, data, totalValue, delegationDeltaValue = 0, o
     });
 
     // Slices are computed; no further mutation needed.
+
+    // The gauge's rounded ends go to the first and the last slice that show:
+    // an empty one is not drawn at all — it would still draw its cap.
+    const drawn = slices.filter((slice) => slice.endAngle > slice.startAngle);
+    const firstDrawn = drawn.length ? drawn[0].index : -1;
+    const lastDrawn = drawn.length ? drawn[drawn.length - 1].index : -1;
+
+    // What the legend and the tooltip print for a slice.
+    const amountOf = (slice) => (slice.shown === null
+        ? "–"
+        : formatFiat((slice.shown === undefined ? slice.value : slice.shown) * rate, cur, { min: 0, max: 2 }));
 
     /**
      * Creates an SVG path definition for a gauge segment.
@@ -394,8 +418,9 @@ const HalfGaugeChart = ({ classes, data, totalValue, delegationDeltaValue = 0, o
                     />
 
                     {/* Slices */}
-                    {slices.map((slice, index) => {
+                    {drawn.map((slice) => {
 
+                        const index = slice.index;
                         const isHovered = hoveredIndex === index;
                         const isActive = activeIndex === index;
 
@@ -413,8 +438,8 @@ const HalfGaugeChart = ({ classes, data, totalValue, delegationDeltaValue = 0, o
                             : "drop-shadow(0px 0px 0px transparent)";
 
                         // Determine if this slice should have rounded ends
-                        const isFirst = index === 0;
-                        const isLast = index === slices.length - 1;
+                        const isFirst = index === firstDrawn;
+                        const isLast = index === lastDrawn;
 
                         return (
                             <g
@@ -473,11 +498,11 @@ const HalfGaugeChart = ({ classes, data, totalValue, delegationDeltaValue = 0, o
                                     y={y}
                                     textAnchor="middle"
                                     dominantBaseline="middle"
-                                    fill="rgba(0,0,0,0.8)"
+                                    fill={slice.labelColor || "rgba(0,0,0,0.8)"}
                                     fontSize="13"
                                     fontWeight="700"
                                     className={"monospace"}
-                                    style={{ textShadow: "0px 1px 2px rgba(255,255,255,0.5)" }}
+                                    style={{ textShadow: slice.labelColor ? "0px 1px 2px rgba(0,0,0,0.5)" : "0px 1px 2px rgba(255,255,255,0.5)" }}
                                 >
                                     {formatPercent(slice.percentage, 0)}
                                 </text>
@@ -525,7 +550,7 @@ const HalfGaugeChart = ({ classes, data, totalValue, delegationDeltaValue = 0, o
                             />
                             <div className={classes.legendText}>
                                 <strong>{slice.name}</strong>
-                                <span  className={"monospace"}>{formatFiat(slice.value * rate, cur, { min: 0, max: 2 })}</span>
+                                <span  className={"monospace"}>{amountOf(slice)}</span>
                             </div>
                         </div>
                     </Fade>
@@ -541,10 +566,10 @@ const HalfGaugeChart = ({ classes, data, totalValue, delegationDeltaValue = 0, o
                         opacity: tooltip.visible ? 1 : 0,
                     }}
                 >
-                    <h4 style={{ color: tooltip.data.color }}>
+                    <h4 style={{ color: tooltip.data.labelColor || tooltip.data.color }}>
                         {tooltip.data.name}
                     </h4>
-                    <div className="value">{formatFiat(tooltip.data.value * rate, cur, { min: 0, max: 2 })}</div>
+                    <div className="value">{amountOf(tooltip.data)}</div>
                     <div className="percentage"><T
                         k="components.half_gauge_chart.0_0_of_total"
                         vars={{

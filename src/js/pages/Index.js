@@ -2722,8 +2722,8 @@ const ToolbarComponent = React.memo(
                 </Button>
                 <div className={classes.toolbarMenuButtons}>
                     {/* Settings is all that is left here. Ask Help,
-                        Governance and Info are the three rows of "Help &
-                        info", the last section of the left menu (MenuContent
+                        Governance and Info are the first three rows of "Help
+                        & info", the last section of the left menu (MenuContent
                         — AskHelpTile, GovernanceTile, InfoTile). Portals is
                         gone too: the portal directory (+portals, §8e) opens
                         from that menu's "See all portals" row, and from the

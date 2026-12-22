@@ -725,6 +725,24 @@ export default {
             "pd_completes_on": "{{date}} তারিখে সম্পন্ন হবে",
             "pd_first_payment_snack": "{{amount}}-এর প্রথম পেমেন্ট {{date}} তারিখে।",
             "trade": "ট্রেড করুন",
+            "nfts": "NFT",
+            "nfts_estimated_at": "আনুমানিক মূল্য: {{amount}}",
+            "how_nfts_are_estimated": "একটি সংস্করণের মূল্য হলো সেটির জন্য শেষবার দেওয়া দাম, অথবা সর্বনিম্ন চাওয়া দাম, যদি তা কম হয়। যে NFT এখনও কেউ কেনেনি, তা মোটে ধরা হয় না: তার কার্ডে চাওয়া দাম দেখানো হয়।",
+            "nfts_owned": "মালিকানাধীন",
+            "nfts_created": "তৈরি করা",
+            "nft_creator": "স্রষ্টা",
+            "nft_editions": "সংস্করণ: {{held}} / {{editions}}",
+            "nft_asking_price": "চাওয়া দাম",
+            "nft_never_sold": "কখনও বিক্রি হয়নি",
+            "nfts_not_loaded": "NFT লোড করা যায়নি।",
+            "no_nfts_found": "কোনো NFT পাওয়া যায়নি",
+            "nth_edition": { "one": "{{n}}ম সংস্করণ", "two": "{{n}}য় সংস্করণ", "few": "{{n}}র্থ সংস্করণ", "many": "{{n}}ষ্ঠ সংস্করণ", "other": "{{n}}তম সংস্করণ" },
+            "nft_sold_you": "{{from}} আপনার কাছে {{edition}} বিক্রি করেছেন",
+            "nft_sold_account": "{{from}} {{account}}-এর কাছে {{edition}} বিক্রি করেছেন",
+            "nft_gave_you": "{{from}} আপনাকে {{edition}} দিয়েছেন",
+            "nft_gave_account": "{{from}} {{account}}-কে {{edition}} দিয়েছেন",
+            "nft_created_by_you": "আপনার তৈরি",
+            "nft_created_by": "{{account}}-এর তৈরি",
         },
         "login_dialog": {
             "master_password_works_too": "আপনার মাস্টার পাসওয়ার্ডও কাজ করবে।",
@@ -2592,7 +2610,9 @@ export default {
             "use_your_credits": "আপনার ক্রেডিট ব্যবহার করুন",
             "favorites": "পছন্দসমূহ",
             "your_saved_posts": "আপনার সংরক্ষিত পোস্ট",
-            "this_tool": "এই টুল"
+            "this_tool": "এই টুল",
+            "developers": "ডেভেলপার",
+            "build_on_pixa": "Pixa ব্লকচেইনে তৈরি করুন"
         },
         "settings_panel": {
             "60_authors_40_curators": "60% লেখক / 40% কিউরেটর",
@@ -3904,7 +3924,8 @@ export default {
             "pxs": "{{label}} (PXS)",
             "the_purchasing_power_token_oriented_toward_the": "ক্রয়ক্ষমতার টোকেন — এক oracle-নির্দেশিত সুপ্রাকয়েন, যার লক্ষ্য Big Mac সূচকের বিশ্বব্যাপী মধ্যক। স্থানান্তর, রূপান্তর আর সঞ্চয় — সব এই ভিউয়ে।",
             "every_confirmed_on_chain_transaction_for_this": "এই অ্যাকাউন্টের প্রতিটি নিশ্চিত অন-চেইন লেনদেন — স্থানান্তর, পুরস্কার আর Power-ক্রিয়া।",
-            "tour": "ট্যুর"
+            "tour": "ট্যুর",
+            "every_nft_you_own_or_created_with": "আপনার মালিকানাধীন বা আপনার তৈরি সব NFT, আপনারগুলোর আনুমানিক মূল্যসহ। পোস্ট খুলতে যেকোনো একটিতে ক্লিক করুন।"
         },
         "voting_list_modal": {
             "no_upvotes_yet": "এখনও কোনো আপভোট নেই",

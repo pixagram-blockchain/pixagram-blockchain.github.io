@@ -726,6 +726,24 @@ export default {
             "pd_completes_on": "Se încheie pe {{date}}",
             "pd_first_payment_snack": "Prima plată de {{amount}} pe {{date}}.",
             "trade": "Tranzacționează",
+            "nfts": "NFT-uri",
+            "nfts_estimated_at": "Valoare estimată: {{amount}}",
+            "how_nfts_are_estimated": "O ediție valorează ultimul preț plătit pentru una dintre ele sau cel mai mic preț cerut, dacă este mai mic. Un NFT pe care nu l-a cumpărat încă nimeni nu intră în total: cardul lui arată prețul cerut.",
+            "nfts_owned": "Deținute",
+            "nfts_created": "Create",
+            "nft_creator": "Creator",
+            "nft_editions": "Ediții: {{held}} / {{editions}}",
+            "nft_asking_price": "Preț cerut",
+            "nft_never_sold": "Niciodată vândut",
+            "nfts_not_loaded": "NFT-urile nu au putut fi încărcate.",
+            "no_nfts_found": "Niciun NFT găsit",
+            "nth_edition": { "one": "prima ediție", "other": "a {{n}}-a ediție" },
+            "nft_sold_you": "{{from}} ți-a vândut {{edition}}",
+            "nft_sold_account": "{{from}} i-a vândut lui {{account}} {{edition}}",
+            "nft_gave_you": "{{from}} ți-a dăruit {{edition}}",
+            "nft_gave_account": "{{from}} i-a dăruit lui {{account}} {{edition}}",
+            "nft_created_by_you": "Creat de tine",
+            "nft_created_by": "Creat de {{account}}",
         },
         "login_dialog": {
             "master_password_works_too": "Funcționează și parola ta master.",
@@ -2593,7 +2611,9 @@ export default {
             "use_your_credits": "Folosește-ți creditele",
             "favorites": "Favorite",
             "your_saved_posts": "Postările tale salvate",
-            "this_tool": "Acest instrument"
+            "this_tool": "Acest instrument",
+            "developers": "Dezvoltatori",
+            "build_on_pixa": "Construiește pe blockchainul Pixa"
         },
         "settings_panel": {
             "60_authors_40_curators": "60% autori / 40% curatori",
@@ -3905,7 +3925,8 @@ export default {
             "pxs": "{{label}} (PXS)",
             "the_purchasing_power_token_oriented_toward_the": "Tokenul puterii de cumpărare — o supracoin cu referință oracle, țintită spre mediana mondială a Indicelui Big Mac. Transferurile, conversiile și economiile se află în această vizualizare.",
             "every_confirmed_on_chain_transaction_for_this": "Fiecare tranzacție on-chain confirmată a acestui cont — transferuri, recompense și operațiuni de power.",
-            "tour": "Tur"
+            "tour": "Tur",
+            "every_nft_you_own_or_created_with": "Toate NFT-urile pe care le deții sau le-ai creat, cu o estimare a valorii alor tale. Apasă pe unul pentru a-i deschide postarea."
         },
         "voting_list_modal": {
             "no_upvotes_yet": "Niciun upvote încă",

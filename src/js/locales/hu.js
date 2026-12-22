@@ -723,6 +723,24 @@ export default {
             "pd_completes_on": "Befejeződik: {{date}}",
             "pd_first_payment_snack": "Az első, {{amount}} összegű kifizetés: {{date}}.",
             "trade": "Kereskedés",
+            "nfts": "NFT-k",
+            "nfts_estimated_at": "Becsült érték: {{amount}}",
+            "how_nfts_are_estimated": "Egy példány értéke a legutóbb fizetett ár, vagy a legalacsonyabb kért ár, ha az kevesebb. Az az NFT, amelyet még senki sem vett meg, nem számít bele az összegbe: a kártyája a kért árat mutatja.",
+            "nfts_owned": "Birtokolt",
+            "nfts_created": "Létrehozott",
+            "nft_creator": "Alkotó",
+            "nft_editions": "Példányok: {{held}} / {{editions}}",
+            "nft_asking_price": "Kért ár",
+            "nft_never_sold": "Még nem kelt el",
+            "nfts_not_loaded": "Az NFT-ket nem sikerült betölteni.",
+            "no_nfts_found": "Nem található NFT",
+            "nth_edition": { "one": "az {{n}}. példányt", "other": "a(z) {{n}}. példányt" },
+            "nft_sold_you": "{{from}} eladta neked {{edition}}",
+            "nft_sold_account": "{{from}} eladta {{edition}}, vevő: {{account}}",
+            "nft_gave_you": "{{from}} neked adta {{edition}}",
+            "nft_gave_account": "{{from}} elajándékozta {{edition}}, címzett: {{account}}",
+            "nft_created_by_you": "A te alkotásod",
+            "nft_created_by": "Alkotó: {{account}}",
         },
         "login_dialog": {
             "master_password_works_too": "A master jelszavad is működik.",
@@ -2590,7 +2608,9 @@ export default {
             "use_your_credits": "Használd a kreditjeidet",
             "favorites": "Kedvencek",
             "your_saved_posts": "A mentett bejegyzéseid",
-            "this_tool": "Ez az eszköz"
+            "this_tool": "Ez az eszköz",
+            "developers": "Fejlesztők",
+            "build_on_pixa": "Fejlessz a Pixa blokkláncon"
         },
         "settings_panel": {
             "60_authors_40_curators": "60% szerzők / 40% kurátorok",
@@ -3902,7 +3922,8 @@ export default {
             "pxs": "{{label}} (PXS)",
             "the_purchasing_power_token_oriented_toward_the": "A vásárlóerő-token — orákulum-referenciájú supracoin, amely a Big Mac-index világméretű mediánját célozza. Átutalások, átváltások és megtakarítások ebben a nézetben.",
             "every_confirmed_on_chain_transaction_for_this": "A fiók minden megerősített láncon lévő tranzakciója — átutalások, jutalmak és power-műveletek.",
-            "tour": "Bemutató"
+            "tour": "Bemutató",
+            "every_nft_you_own_or_created_with": "Minden NFT, amelyet birtokolsz vagy létrehoztál, a sajátjaid becsült értékével. Kattints egyre a bejegyzése megnyitásához."
         },
         "voting_list_modal": {
             "no_upvotes_yet": "Még nincsenek felszavazatok",

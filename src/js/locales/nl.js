@@ -723,6 +723,24 @@ export default {
             "pd_completes_on": "Voltooid op {{date}}",
             "pd_first_payment_snack": "Eerste betaling van {{amount}} op {{date}}.",
             "trade": "Handelen",
+            "nfts": "NFT’s",
+            "nfts_estimated_at": "Geschatte waarde: {{amount}}",
+            "how_nfts_are_estimated": "Een editie is de laatst betaalde prijs waard, of de laagste vraagprijs als die lager is. Een NFT die nog niemand heeft gekocht, telt niet mee in het totaal: de kaart toont de vraagprijs.",
+            "nfts_owned": "In bezit",
+            "nfts_created": "Gemaakt",
+            "nft_creator": "Maker",
+            "nft_editions": "Edities: {{held}} / {{editions}}",
+            "nft_asking_price": "Vraagprijs",
+            "nft_never_sold": "Nooit verkocht",
+            "nfts_not_loaded": "De NFT’s konden niet worden geladen.",
+            "no_nfts_found": "Geen NFT’s gevonden",
+            "nth_edition": { "other": "de {{n}}e editie" },
+            "nft_sold_you": "{{from}} verkocht je {{edition}}",
+            "nft_sold_account": "{{from}} verkocht {{edition}} aan {{account}}",
+            "nft_gave_you": "{{from}} gaf je {{edition}}",
+            "nft_gave_account": "{{from}} gaf {{edition}} aan {{account}}",
+            "nft_created_by_you": "Door jou gemaakt",
+            "nft_created_by": "Gemaakt door {{account}}",
         },
         "login_dialog": {
             "master_password_works_too": "Je masterwachtwoord werkt ook.",
@@ -2590,7 +2608,9 @@ export default {
             "use_your_credits": "Gebruik je tegoed",
             "favorites": "Favorieten",
             "your_saved_posts": "Je opgeslagen posts",
-            "this_tool": "Deze tool"
+            "this_tool": "Deze tool",
+            "developers": "Ontwikkelaars",
+            "build_on_pixa": "Bouw op de Pixa-blockchain"
         },
         "settings_panel": {
             "60_authors_40_curators": "60% auteurs / 40% curatoren",
@@ -3902,7 +3922,8 @@ export default {
             "pxs": "{{label}} (PXS)",
             "the_purchasing_power_token_oriented_toward_the": "Het koopkracht-token — een supracoin met oracle-referentie, gericht op de wereldwijde mediaan van de Big Mac-index. Overboekingen, conversies en sparen vind je in deze weergave.",
             "every_confirmed_on_chain_transaction_for_this": "Elke bevestigde on-chain transactie van dit account — overboekingen, beloningen en power-operaties.",
-            "tour": "Rondleiding"
+            "tour": "Rondleiding",
+            "every_nft_you_own_or_created_with": "Alle NFT’s die je bezit of hebt gemaakt, met een schatting van wat de jouwe waard zijn. Klik op een NFT om de post te openen."
         },
         "voting_list_modal": {
             "no_upvotes_yet": "Nog geen upvotes",

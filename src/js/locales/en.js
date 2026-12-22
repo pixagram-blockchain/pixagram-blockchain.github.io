@@ -2372,7 +2372,9 @@ export default {
             "use_your_credits": "Use your credits",
             "favorites": "Favorites",
             "your_saved_posts": "Your saved posts",
-            "this_tool": "This tool"
+            "this_tool": "This tool",
+            "developers": "Developers",
+            "build_on_pixa": "Build on the Pixa blockchain"
         },
         "new_post": {
             "pixifying": "Pixifying",
@@ -2930,6 +2932,24 @@ export default {
             "pd_completes_on": "Completes on {{date}}",
             "pd_first_payment_snack": "First payment of {{amount}} on {{date}}.",
             "trade": "Trade",
+            "nfts": "NFTs",
+            "nfts_estimated_at": "Estimated at {{amount}}",
+            "how_nfts_are_estimated": "An edition is worth the last price paid for one, or the lowest asking price if that is less. An NFT nobody has bought yet is not counted in the total: its card shows the asking price.",
+            "nfts_owned": "Owned",
+            "nfts_created": "Created",
+            "nft_creator": "Creator",
+            "nft_editions": "Editions: {{held}} / {{editions}}",
+            "nft_asking_price": "Asking Price",
+            "nft_never_sold": "Never Sold",
+            "nfts_not_loaded": "The NFTs could not be loaded.",
+            "no_nfts_found": "No NFTs found",
+            "nth_edition": { "one": "the {{n}}st edition", "two": "the {{n}}nd edition", "few": "the {{n}}rd edition", "other": "the {{n}}th edition" },
+            "nft_sold_you": "{{from}} sold you {{edition}}",
+            "nft_sold_account": "{{from}} sold {{account}} {{edition}}",
+            "nft_gave_you": "{{from}} gave you {{edition}}",
+            "nft_gave_account": "{{from}} gave {{account}} {{edition}}",
+            "nft_created_by_you": "Created by you",
+            "nft_created_by": "Created by {{account}}",
         },
         "apps_dialog": {
             "title": "Apps",
@@ -4263,7 +4283,8 @@ export default {
             "pxs": "{{label}} (PXS)",
             "the_purchasing_power_token_oriented_toward_the": "The purchasing-power token — an oracle-referenced supracoin, aimed at the worldwide median of the Big Mac Index. Transfers, conversions, and savings live in this view.",
             "every_confirmed_on_chain_transaction_for_this": "Every confirmed on-chain transaction for this account — transfers, rewards, and power operations.",
-            "tour": "Tour"
+            "tour": "Tour",
+            "every_nft_you_own_or_created_with": "Every NFT you own or created, with an estimate of what yours are worth. Click one to open its post."
         },
         "toxicity_hint": {
             "rated_likely_to_read_as_toxic_by": "Rated {{percent}}% likely to read as toxic by the on-device Toxic Comment Helper — nothing was sent to a server. You can still post it as-is, or turn the helper off in Settings.",

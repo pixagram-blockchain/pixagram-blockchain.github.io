@@ -726,6 +726,24 @@ export default {
             "pd_completes_on": "Завершится {{date}}",
             "pd_first_payment_snack": "Первая выплата {{amount}} — {{date}}.",
             "trade": "Торговать",
+            "nfts": "NFT",
+            "nfts_estimated_at": "Оценочная стоимость: {{amount}}",
+            "how_nfts_are_estimated": "Экземпляр оценивается по последней уплаченной цене или по самой низкой запрашиваемой, если она меньше. NFT, который ещё никто не купил, в сумму не входит: на его карточке указана запрашиваемая цена.",
+            "nfts_owned": "Во владении",
+            "nfts_created": "Созданные",
+            "nft_creator": "Автор",
+            "nft_editions": "Экземпляры: {{held}} / {{editions}}",
+            "nft_asking_price": "Запрашиваемая цена",
+            "nft_never_sold": "Ещё не продавался",
+            "nfts_not_loaded": "Не удалось загрузить NFT.",
+            "no_nfts_found": "NFT не найдены",
+            "nth_edition": { "other": "{{n}}-й экземпляр" },
+            "nft_sold_you": "Куплено у {{from}}: {{edition}}",
+            "nft_sold_account": "Куплено у {{from}}: {{edition}}",
+            "nft_gave_you": "Подарок от {{from}}: {{edition}}",
+            "nft_gave_account": "Подарок от {{from}}: {{edition}}",
+            "nft_created_by_you": "Создано вами",
+            "nft_created_by": "Автор: {{account}}",
         },
         "login_dialog": {
             "master_password_works_too": "Мастер-пароль тоже подойдёт.",
@@ -2594,7 +2612,9 @@ export default {
             "use_your_credits": "Используйте свои средства",
             "favorites": "Избранное",
             "your_saved_posts": "Ваши сохранённые посты",
-            "this_tool": "Этот инструмент"
+            "this_tool": "Этот инструмент",
+            "developers": "Разработчикам",
+            "build_on_pixa": "Создавайте на блокчейне Pixa"
         },
         "settings_panel": {
             "60_authors_40_curators": "60% авторам / 40% кураторам",
@@ -3908,7 +3928,8 @@ export default {
             "pxs": "{{label}} (PXS)",
             "the_purchasing_power_token_oriented_toward_the": "Токен покупательной способности — supracoin с ориентиром на оракул, нацеленный на общемировую медиану индекса бигмака. Переводы, конвертации и сбережения находятся в этом разделе.",
             "every_confirmed_on_chain_transaction_for_this": "Каждая подтверждённая ончейн-транзакция этого счёта — переводы, вознаграждения и операции с Power.",
-            "tour": "Тур"
+            "tour": "Тур",
+            "every_nft_you_own_or_created_with": "Все NFT, которыми вы владеете или которые вы создали, с оценкой стоимости ваших. Нажмите на любой, чтобы открыть его пост."
         },
         "voting_list_modal": {
             "no_upvotes_yet": "Голосов «за» пока нет",

@@ -723,6 +723,24 @@ export default {
             "pd_completes_on": "Valmis {{date}}",
             "pd_first_payment_snack": "Ensimmäinen maksu {{amount}} {{date}}.",
             "trade": "Käy kauppaa",
+            "nfts": "NFT:t",
+            "nfts_estimated_at": "Arvioitu arvo: {{amount}}",
+            "how_nfts_are_estimated": "Edition arvo on viimeksi maksettu hinta tai alin pyyntihinta, jos se on matalampi. NFT:tä, jota kukaan ei ole vielä ostanut, ei lasketa summaan: sen kortti näyttää pyyntihinnan.",
+            "nfts_owned": "Omistetut",
+            "nfts_created": "Luodut",
+            "nft_creator": "Tekijä",
+            "nft_editions": "Editiot: {{held}} / {{editions}}",
+            "nft_asking_price": "Pyyntihinta",
+            "nft_never_sold": "Ei koskaan myyty",
+            "nfts_not_loaded": "NFT:itä ei voitu ladata.",
+            "no_nfts_found": "NFT:itä ei löytynyt",
+            "nth_edition": { "other": "{{n}}. edition" },
+            "nft_sold_you": "{{from}} myi sinulle {{edition}}",
+            "nft_sold_account": "{{from}} myi {{edition}} käyttäjälle {{account}}",
+            "nft_gave_you": "{{from}} antoi sinulle {{edition}}",
+            "nft_gave_account": "{{from}} antoi {{edition}} käyttäjälle {{account}}",
+            "nft_created_by_you": "Sinun luomasi",
+            "nft_created_by": "Tekijä: {{account}}",
         },
         "login_dialog": {
             "master_password_works_too": "Myös master-salasanasi käy.",
@@ -2590,7 +2608,9 @@ export default {
             "use_your_credits": "Käytä krediittejäsi",
             "favorites": "Suosikit",
             "your_saved_posts": "Tallennetut julkaisusi",
-            "this_tool": "Tämä työkalu"
+            "this_tool": "Tämä työkalu",
+            "developers": "Kehittäjät",
+            "build_on_pixa": "Rakenna Pixa-lohkoketjuun"
         },
         "settings_panel": {
             "60_authors_40_curators": "60 % tekijät / 40 % kuraattorit",
@@ -3902,7 +3922,8 @@ export default {
             "pxs": "{{label}} (PXS)",
             "the_purchasing_power_token_oriented_toward_the": "Ostovoimatoken — oraakkeliviitteinen supracoin, joka on suunnattu Big Mac -indeksin maailmanlaajuiseen mediaaniin. Siirrot, muunnot ja säästöt löytyvät tästä näkymästä.",
             "every_confirmed_on_chain_transaction_for_this": "Jokainen tämän tilin vahvistettu ketjutapahtuma — siirrot, palkkiot ja power-operaatiot.",
-            "tour": "Esittely"
+            "tour": "Esittely",
+            "every_nft_you_own_or_created_with": "Kaikki NFT:t, jotka omistat tai olet luonut, sekä arvio omiesi arvosta. Avaa julkaisu napsauttamalla NFT:tä."
         },
         "voting_list_modal": {
             "no_upvotes_yet": "Ei vielä ääniä ylös",

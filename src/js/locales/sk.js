@@ -727,6 +727,24 @@ export default {
             "pd_completes_on": "Dokončené {{date}}",
             "pd_first_payment_snack": "Prvá platba {{amount}} dňa {{date}}.",
             "trade": "Obchodovať",
+            "nfts": "NFT",
+            "nfts_estimated_at": "Odhadovaná hodnota: {{amount}}",
+            "how_nfts_are_estimated": "Edícia má hodnotu poslednej zaplatenej ceny alebo najnižšej požadovanej ceny, ak je nižšia. NFT, ktoré si zatiaľ nikto nekúpil, sa do súčtu nepočíta: jeho karta ukazuje požadovanú cenu.",
+            "nfts_owned": "Vlastnené",
+            "nfts_created": "Vytvorené",
+            "nft_creator": "Tvorca",
+            "nft_editions": "Edície: {{held}} / {{editions}}",
+            "nft_asking_price": "Požadovaná cena",
+            "nft_never_sold": "Nikdy nepredané",
+            "nfts_not_loaded": "NFT sa nepodarilo načítať.",
+            "no_nfts_found": "Nenašli sa žiadne NFT",
+            "nth_edition": { "other": "{{n}}. edícia" },
+            "nft_sold_you": "Kúpené od {{from}}: {{edition}}",
+            "nft_sold_account": "Kúpené od {{from}}: {{edition}}",
+            "nft_gave_you": "Dar od {{from}}: {{edition}}",
+            "nft_gave_account": "Dar od {{from}}: {{edition}}",
+            "nft_created_by_you": "Vytvorené vami",
+            "nft_created_by": "Autor: {{account}}",
         },
         "login_dialog": {
             "master_password_works_too": "Funguje aj vaše hlavné heslo.",
@@ -2594,7 +2612,9 @@ export default {
             "use_your_credits": "Využite svoje kredity",
             "favorites": "Obľúbené",
             "your_saved_posts": "Vaše uložené príspevky",
-            "this_tool": "Tento nástroj"
+            "this_tool": "Tento nástroj",
+            "developers": "Vývojári",
+            "build_on_pixa": "Vyvíjajte na blockchaine Pixa"
         },
         "settings_panel": {
             "60_authors_40_curators": "60% autori / 40% kurátori",
@@ -3906,7 +3926,8 @@ export default {
             "pxs": "{{label}} (PXS)",
             "the_purchasing_power_token_oriented_toward_the": "Token kúpnej sily — supracoin s orákulovou referenciou, zameraný na celosvetový medián Big Mac indexu. Prevody, konverzie a úspory nájdete v tomto zobrazení.",
             "every_confirmed_on_chain_transaction_for_this": "Každá potvrdená on-chain transakcia tohto účtu — prevody, odmeny a operácie s power.",
-            "tour": "Prehliadka"
+            "tour": "Prehliadka",
+            "every_nft_you_own_or_created_with": "Všetky NFT, ktoré vlastníte alebo ste vytvorili, s odhadom hodnoty tých vašich. Kliknutím na NFT otvoríte jeho príspevok."
         },
         "voting_list_modal": {
             "no_upvotes_yet": "Zatiaľ žiadne hlasy za",

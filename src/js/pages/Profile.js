@@ -466,7 +466,8 @@ const styles = theme => ({
 // ╚══════════════════════════════════════════════════════════════════════╝
 
 const TAB_NAMES = ['posts', 'comments', 'replies', 'history'];
-const WALLET_VIEW_NAMES = ['power', 'pixa', 'supra', 'history'];
+// The wallet's tabs, in order: a view's place here is its tab's value.
+const WALLET_VIEW_NAMES = ['power', 'pixa', 'supra', 'nfts', 'history'];
 
 const parseProfilePathname = (pathname) => {
     let s = String(pathname || '').trim();
@@ -476,7 +477,7 @@ const parseProfilePathname = (pathname) => {
     const hi = s.indexOf('#'); if (hi !== -1) s = s.slice(0, hi);
     s = s.replace(/\/{2,}/g, '/');
     if (!s.startsWith('/')) s = '/' + s;
-    const m = s.match(/^\/@([a-z0-9\.\-]+)(\/(posts|comments|replies|history))?(\/(followers|following|wallet)(\/(overview|power|pixa|supra|history))?)?/);
+    const m = s.match(/^\/@([a-z0-9\.\-]+)(\/(posts|comments|replies|history))?(\/(followers|following|wallet)(\/(overview|power|pixa|supra|nfts|history))?)?/);
     if (m) return { username: m[1] || '', tab: m[3] || 'posts', modal: m[5] || '', walletView: m[7] || 'overview' };
     // The loose `/@<name>/` match is the source of truth for username
     // extraction on community-post URLs and any other URL that mentions an
@@ -495,8 +496,8 @@ const parseProfilePathname = (pathname) => {
     return { username: '', tab: 'posts', modal: '', walletView: 'overview' };
 };
 
-const walletViewToTabValue = (v) => ({ power: 0, pixa: 1, supra: 2, history: 3 }[v] ?? false);
-const tabValueToWalletView = (v) => ['power', 'pixa', 'supra', 'history'][v] || 'overview';
+const walletViewToTabValue = (v) => { const i = WALLET_VIEW_NAMES.indexOf(v); return i === -1 ? false : i; };
+const tabValueToWalletView = (v) => WALLET_VIEW_NAMES[v] || 'overview';
 
 const buildProfileUrl = (username, tab, modal, walletView) => {
     // No username → don't build a broken URL like `/@` or `/@/comments`.
@@ -2696,6 +2697,17 @@ const usePostNavigation = ({ api, posts, masonryRefs, scrollToIndex, setSelected
         [pushAndOpen],
     );
 
+    // Open a post by its address — an NFT clicked in the wallet. This page
+    // has no card of it, so the push alone does it: syncFromUrl above opens
+    // the right viewer and reads the post. The page's own address stays one
+    // entry below: closing the post goes back to it, to the wallet still
+    // open on its NFTs tab (without the depth, closePost would replace the
+    // entry with the bare profile and take the wallet down with it).
+    const openPostAddress = useCallback((address) => {
+        HISTORY.push(address);
+        historyDepthRef.current = 1;
+    }, []);
+
     const closePost = useCallback(() => {
         const depth = historyDepthRef.current;
         setArtworkOpen(false); setCurrentPost({}); setOriginRect(null); setIsOrphan(false); historyDepthRef.current = 0;
@@ -2874,12 +2886,12 @@ const usePostNavigation = ({ api, posts, masonryRefs, scrollToIndex, setSelected
     // props) recomputed on every Profile render — scroll ticks included.
     return useMemo(() => ({
         artworkOpen, currentPost, originRect, isOrphan, postKind,
-        openPost, openPostComments, closePost, onDrawerPush, onDrawerPop, getReturnRect,
+        openPost, openPostComments, openPostAddress, closePost, onDrawerPush, onDrawerPop, getReturnRect,
         nextPost: (isOrphan || !canGoNext) ? undefined : nextPost,
         previousPost: (isOrphan || !canGoPrev) ? undefined : previousPost,
         openCommentArtwork,
     }), [artworkOpen, currentPost, originRect, isOrphan, postKind,
-        openPost, openPostComments, closePost, onDrawerPush, onDrawerPop, getReturnRect,
+        openPost, openPostComments, openPostAddress, closePost, onDrawerPush, onDrawerPop, getReturnRect,
         nextPost, previousPost, canGoNext, canGoPrev, openCommentArtwork]);
 };
 
@@ -3967,7 +3979,7 @@ const Profile = ({ classes, settings, pathname, api }) => {
             {/* Deferred wallet: only loaded when first opened */}
             {walletOpen && (
                 <React.Suspense fallback={DIALOG_FALLBACK}>
-                    <LazyPixaWalletDialog api={api} account={profile.account} open={walletOpen} initialView={walletView} locales={locales} isOwnProfile={profile.isOwnProfile} loggedInUser={profile.loggedInUser} isLoggedOut={!profile.loggedInUser} onClose={handleWalletClose} onViewChange={handleWalletViewChange} />
+                    <LazyPixaWalletDialog api={api} account={profile.account} open={walletOpen} initialView={walletView} locales={locales} isOwnProfile={profile.isOwnProfile} loggedInUser={profile.loggedInUser} isLoggedOut={!profile.loggedInUser} onClose={handleWalletClose} onViewChange={handleWalletViewChange} onOpenPost={postNav.openPostAddress} />
                 </React.Suspense>
             )}
 

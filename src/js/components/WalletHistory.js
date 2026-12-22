@@ -277,9 +277,8 @@ function WalletHistory({ history, username, locales, vestToPixa, classes,
     );
 }
 
-const styles = (theme) => ({
-    wrap: { width: "100%" },
-
+/** The bar of checkboxes over a list of the wallet: this one's and the NFTs tab's (WalletNfts). */
+export const FILTER_BAR_STYLES = {
     filterBar: {
         width: "100%",
         backgroundColor: "#111111",
@@ -294,6 +293,12 @@ const styles = (theme) => ({
             "& .MuiTypography-body1": { fontSize: 14 },
         },
     },
+};
+
+const styles = (theme) => ({
+    wrap: { width: "100%" },
+
+    ...FILTER_BAR_STYLES,
 
     row: {
         height: 64,
