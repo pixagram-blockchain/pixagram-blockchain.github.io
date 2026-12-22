@@ -216,13 +216,18 @@ export class ConnectivityMonitor {
         let reachable;
 
         try {
-            // NOTE: mode 'no-cors' yields an opaque response, so this proves
-            // only that the request reached *something* — a captive portal's
-            // 200 login page counts as reachable. Point heartbeatUrl at a
-            // same-origin path and drop 'no-cors' if you want to read status.
+            // NOTE: a CORS request, not mode 'no-cors'. The page is
+            // cross-origin isolated (worker/src/isolation.js), and an
+            // isolated page is refused the answer to a no-cors request to
+            // another host unless that host sends
+            // Cross-Origin-Resource-Policy: every beat would read as
+            // "offline". So heartbeatUrl must be a same-origin path, or a
+            // host that answers HEAD with Access-Control-Allow-Origin, as
+            // every API node does. Any answer the page may read counts as
+            // reachable, whatever its status; a captive portal's login page
+            // on another host no longer does.
             await fetch(this.#heartbeatUrl, {
                 method:  'HEAD',
-                mode:    'no-cors',
                 cache:   'no-store',
                 signal:  controller.signal,
             });

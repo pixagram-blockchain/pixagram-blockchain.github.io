@@ -5,8 +5,9 @@
     <meta name="google" content="notranslate" />
     <meta charset="utf-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <meta http-equiv="Cross-Origin-Opener-Policy" content="same-origin" />
-    <meta http-equiv="Cross-Origin-Embedder-Policy" content="require-corp" />
+    <!-- Cross-origin isolation (SharedArrayBuffer, the threaded WebAssembly
+         paths) is switched on by two response headers, not from here:
+         browsers ignore <meta http-equiv> for them. worker/src/isolation.js. -->
     <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
     <!-- The UI is dark end to end: the browser's own form controls, autofill
          tints, scrollbars and field pop-ups follow it from the first paint

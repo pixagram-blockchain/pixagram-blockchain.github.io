@@ -342,7 +342,14 @@ const _ping_once = (url, timeout) => new Promise((resolve) => {
     const start = now();
     const controller = (typeof AbortController !== "undefined") ? new AbortController() : null;
     const timer = setTimeout(() => { if (controller) controller.abort(); resolve(-1); }, timeout);
-    fetch(url, { method: "HEAD", mode: "no-cors", cache: "no-store", signal: controller ? controller.signal : undefined })
+    // A CORS request, not `mode: "no-cors"`. The page is cross-origin isolated
+    // (worker/src/isolation.js), and an isolated page is refused the answer
+    // to a no-cors request unless the other host sends
+    // `Cross-Origin-Resource-Policy: cross-origin`. No node does, so with
+    // no-cors every node read as unreachable. A node has to send
+    // `Access-Control-Allow-Origin` anyway, or the app could not call it, and
+    // a HEAD without custom headers needs no preflight: still one round trip.
+    fetch(url, { method: "HEAD", cache: "no-store", signal: controller ? controller.signal : undefined })
         .then(() => { clearTimeout(timer); resolve(Math.round(now() - start)); })
         .catch(() => { clearTimeout(timer); resolve(-1); });
 });
@@ -359,8 +366,9 @@ export const measure_node_latency = async (url, attempts = NODE_LATENCY_ATTEMPTS
 };
 
 // ── Working-node probe: a real JSON-RPC round trip ──────────────────────────
-// The HEAD/no-cors ping above only proves that *something* answered at the
-// host — a reverse proxy serving a 502 page counts. The failover path
+// The HEAD ping above only proves that *something* answered at the host and
+// let this site read the answer — a reverse proxy serving a 502 page with
+// CORS headers counts. The failover path
 // (pages/Index.js, when the live endpoint stops answering) needs to know that
 // the node actually serves the chain API, so it asks for the dynamic global
 // properties and requires a head block number in the reply. One request per

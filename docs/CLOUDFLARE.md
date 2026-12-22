@@ -249,14 +249,88 @@ Keep Pages enabled until you are satisfied; then disable it and delete
 | `SITE_ORIGIN` | `https://pixagram.com` | written into canonical URLs, previews and sitemaps |
 | `API_NODES` | api.pixagram.com, pixarex.net, merlion.surf | tried in order |
 | `API_TIMEOUT_MS` | `2500` | per node; a page gives up after 5 s in all |
-| `IMAGE_PROXY_BASE` | the app's image proxy | `""` serves post images from their own address |
+| `IMAGE_PROXY_BASE` | the app's image proxy | `""` serves post images from their own address, which the page then blocks (see "Cross-origin isolation") |
 | `ART_UPSCALE` | `on` | `off`: pages use the original WebP (needed on the Free plan) |
 | `INDEX_NSFW` | `off` | `on`: NSFW posts are rendered, listed and marked `rating: adult` |
 | `SITEMAP_HEAD_PAGES` | `10` | pages of 20 new posts one Cron run reads |
 | `SITEMAP_BACKFILL_PAGES` | `20` | pages of 20 older posts per run until the chain has been read once |
 
+## Cross-origin isolation
+
+Every page and every static file is served with
+
+```
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Embedder-Policy: require-corp
+```
+
+That makes the page *cross-origin isolated*: `crossOriginIsolated` is `true`
+and `SharedArrayBuffer` exists, which is what WebAssembly threads are built
+on. The headers are set in two places that must agree,
+`worker/public/_headers` (static files) and `worker/src/isolation.js` (what
+the Worker answers itself). `worker/test/isolation.test.js` fails when they do
+not. The `<meta http-equiv>` form `template.html` used to carry does nothing
+in any browser and was removed.
+
+**The headers allow threads; they start none.** Today the app's WebAssembly
+runs on one thread whatever the page says. The bundle imports the
+single-threaded build of `@pixagram/upscaler` (the threaded one is
+`@pixagram/upscaler/wasm-threads`, to be called from a worker), and the ONNX
+models are loaded with `numThreads: 1` (`utils/nsfw.js`, `@pixagram/eve`,
+`@pixagram/toxicity`).
+
+**The rule that comes with it.** An isolated page loads from another host only
+what that host allows to be embedded:
+
+| Loaded with | Needs |
+|---|---|
+| `<img>`, CSS `url()`, `<script>`, `<video>`, `fetch(…, { mode: "no-cors" })` | `Cross-Origin-Resource-Policy: cross-origin` on the response |
+| `<iframe>` | that header, and an embedder policy on the framed document |
+| `fetch()` and XHR with CORS, WebSocket | nothing more |
+
+Anything else is blocked, and shows in the console as
+`net::ERR_BLOCKED_BY_RESPONSE.NotSameOriginAfterDefaultedToSameOriginByCoep`.
+
+Where the app stands (22 Dec 2026):
+
+| What | How it passes |
+|---|---|
+| Images in posts and comments | through the image proxy, which sends the header |
+| Artworks, profile pictures, covers | on chain (`data:`), or `/_art/…` on this site |
+| Turnstile | its script and its frame both send the header |
+| Cloudflare analytics beacon | sends the header |
+| Chain API and the app's other services | CORS requests |
+| Node latency probe (`utils/settings.js`) | a CORS `HEAD`. It was `no-cors`, which is blocked: every node read as unreachable |
+| Google / Apple pop-up of the sign-up | the link between the pop-up and the page is cut, so the answer arrives over the `BroadcastChannel` (`signin-callback.html` sends both ways) |
+
+Not covered: a profile, cover or portal picture given as an `https://` address
+on another host. No account has one (all 754 were read: 456 pictures and 180
+covers, every one on chain). One that did would show the empty tile unless its
+host sends the header; sending such pictures through the image proxy would
+lift that.
+
+So anything new the page loads from another host has to follow the rule: an
+image through the proxy, a script or frame only from a host that sends the
+header, everything else with CORS.
+
+To check a deployment: `crossOriginIsolated` in the browser console answers
+`true`, and
+
+```sh
+curl -sI https://pixagram.com/ | grep -i cross-origin
+```
+
+prints both headers.
+
+The softer value, `Cross-Origin-Embedder-Policy: credentialless`, lifts the
+rule for images, scripts and `no-cors` requests (they are then sent without
+the other host's cookies). Chrome, Edge and Firefox isolate the page with it.
+Safari does not know the value and serves the page without isolation.
+
 ## Keeping it in step with the app
 
+- `worker/public/_headers` and `worker/src/isolation.js` carry the same two
+  headers (see "Cross-origin isolation").
 - `worker/src/routes.js` mirrors `PAGE_ROUTES`, `POST_URL_REGEX` and
   `splitMetaPath` of `src/js/utils/constants.js`. An address the app knows and
   this file does not is answered with the app and a 404 status.
@@ -293,7 +367,21 @@ This used the delivered `package-lock.json`. Built in a folder with the same
 path as the committed build, all 349 files came out byte-identical to it; in
 another folder, 335 did, the rest differing by that path.
 
+**Cross-origin isolation** (22 Dec 2026), with the app built from source,
+served by `wrangler dev` and loaded in headless Chrome against the live chain
+API. `crossOriginIsolated` is true and no request is blocked on the landing
+page, a feed, an artwork, a written post with six pictures from the image
+proxy, a profile and a portal, at desktop and phone sizes, and in the Settings
+and sign-up dialogs. A `SharedArrayBuffer` is shared with a worker and written
+there. The node latencies show in Settings. Turnstile, on a test page with the
+same headers and Cloudflare's test key, gives a token. The answer of the
+sign-up pop-up arrives, through a stand-in provider on another site. A browser
+profile that holds the previous build's service worker updates by itself and
+is isolated after its one reload. Three unit tests keep the two places that
+set the headers in step.
+
 **Not tested:** the workflow on GitHub itself (it passes `actionlint`), a
 deploy to a real Cloudflare account, `cf-big-assets.mjs` against real R2 (its
 commands were checked with a stand-in), the custom-domain cut-over, and
-Google's own tools.
+Google's own tools. For cross-origin isolation: Safari and Firefox, the real
+Google and Apple sign-in pages, and the deployed site.

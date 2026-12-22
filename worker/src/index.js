@@ -22,6 +22,7 @@ import { buildPage, unavailablePage } from "./render.js";
 import { writePage } from "./shell.js";
 import { handleArt, isArtPath } from "./art.js";
 import { handleSitemap, isSitemapPath, syncPosts } from "./sitemap.js";
+import { isolate } from "./isolation.js";
 
 const DEFAULT_ORIGIN = "https://pixagram.com";
 const DEFAULT_IMAGE_PROXY = "https://pixa-image-service.p1x4.workers.dev/?url=";
@@ -146,6 +147,9 @@ function forVisitor(res, state) {
     out.headers.delete(FRESH_UNTIL);
     out.headers.set("cache-control", out.status === 503 ? "no-store" : PAGE_CACHE_CONTROL);
     out.headers.set("x-pxg-cache", state);
+    // Every page leaves cross-origin isolated (isolation.js). Set on the way
+    // out, so a kept copy never decides it.
+    isolate(out.headers);
     return out;
 }
 
@@ -224,7 +228,9 @@ export default {
                 // The browser's own headers go along, so an unchanged page
                 // is answered 304 as it would be without this script.
                 const res = await env.ASSETS.fetch(new Request(new URL("/index.html", url.origin), request));
-                const headers = new Headers(res.headers);
+                // On the 304 too: a browser adds a 304's headers to the copy
+                // it kept.
+                const headers = isolate(new Headers(res.headers));
                 headers.set("x-pxg-render", "home; body=no");
                 if (!onCanonicalHost) headers.set("x-robots-tag", "noindex");
                 return new Response(res.body, { status: res.status, headers });
@@ -234,7 +240,14 @@ export default {
 
             if (route.type === "unknown") {
                 if (pathname.startsWith("/client/")) {
-                    return await cached(ctx, key, async () => (await bigAsset(env, pathname)) || text(404, "Not found", { "cache-control": "public, max-age=60" }));
+                    const res = await cached(ctx, key, async () => (await bigAsset(env, pathname)) || text(404, "Not found", { "cache-control": "public, max-age=60" }));
+                    // The headers every other file of the build gets from
+                    // public/_headers: a script served from here may be a
+                    // worker's. Set on the way out, because the edge keeps
+                    // these files for a year: a copy it already holds must
+                    // leave with today's headers too.
+                    isolate(res.headers);
+                    return res;
                 }
                 // A missing file is a plain 404, not the app.
                 if (looksLikeFile(pathname) || pathname.startsWith("/src/") || pathname.startsWith("/.well-known/")) {
@@ -255,7 +268,7 @@ export default {
             // error page because of this script.
             try {
                 const res = await shell(env, url);
-                return new Response(res.body, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex", "x-pxg-render": "fallback" } });
+                return new Response(res.body, { status: 200, headers: isolate(new Headers({ "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex", "x-pxg-render": "fallback" })) });
             } catch {
                 return text(500, "Internal error", { "cache-control": "no-store" });
             }
