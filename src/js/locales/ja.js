@@ -724,6 +724,24 @@ export default {
             "pd_completes_on": "{{date}} に完了",
             "pd_first_payment_snack": "初回の払い出し {{amount}} は {{date}} です。",
             "trade": "取引",
+            "nfts": "NFT",
+            "nfts_estimated_at": "推定額 {{amount}}",
+            "how_nfts_are_estimated": "1 エディションの価値は直近の購入価格です。現在の最低売値がそれより低い場合は、その売値になります。まだ誰も購入していない NFT は合計に含まれず、カードには売値が表示されます。",
+            "nfts_owned": "所有",
+            "nfts_created": "作成",
+            "nft_creator": "作り手",
+            "nft_editions": "エディション：{{held}} / {{editions}}",
+            "nft_asking_price": "売値",
+            "nft_never_sold": "販売実績なし",
+            "nfts_not_loaded": "NFT を読み込めませんでした。",
+            "no_nfts_found": "NFT が見つかりません",
+            "nth_edition": { "other": "{{n}} 番目のエディション" },
+            "nft_sold_you": "{{from}} があなたに {{edition}}を販売",
+            "nft_sold_account": "{{from}} が {{account}} に {{edition}}を販売",
+            "nft_gave_you": "{{from}} があなたに {{edition}}を贈呈",
+            "nft_gave_account": "{{from}} が {{account}} に {{edition}}を贈呈",
+            "nft_created_by_you": "あなたの作品",
+            "nft_created_by": "作成者：{{account}}",
         },
         "login_dialog": {
             "master_password_works_too": "マスターパスワードでも使えます。",
@@ -2592,7 +2610,9 @@ export default {
             "use_your_credits": "クレジットを使う",
             "favorites": "お気に入り",
             "your_saved_posts": "保存した投稿",
-            "this_tool": "このツール"
+            "this_tool": "このツール",
+            "developers": "開発者向け",
+            "build_on_pixa": "Pixa ブロックチェーンで開発する"
         },
         "settings_panel": {
             "60_authors_40_curators": "作者 60% / キュレーター 40%",
@@ -3906,7 +3926,8 @@ export default {
             "pxs": "{{label}}（PXS）",
             "the_purchasing_power_token_oriented_toward_the": "購買力のトークンです — オラクルを参照する supracoin であり、ビッグマック指数の世界中央値を目指します。送付、変換、貯蓄はこの画面にまとまっています。",
             "every_confirmed_on_chain_transaction_for_this": "このアカウントの確定済みオンチェーン取引のすべて — 送付、報酬、パワー操作です。",
-            "tour": "ツアー"
+            "tour": "ツアー",
+            "every_nft_you_own_or_created_with": "あなたが所有または作成したすべての NFT と、所有分の推定額です。クリックすると投稿が開きます。"
         },
         "voting_list_modal": {
             "no_upvotes_yet": "アップボートはまだありません",

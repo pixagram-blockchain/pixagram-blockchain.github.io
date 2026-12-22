@@ -724,6 +724,24 @@ export default {
             "pd_completes_on": "于 {{date}} 完成",
             "pd_first_payment_snack": "首期 {{amount}} 将于 {{date}} 支付。",
             "trade": "交易",
+            "nfts": "NFT",
+            "nfts_estimated_at": "估值 {{amount}}",
+            "how_nfts_are_estimated": "每个版次按最近一次成交价估值；如果当前最低要价更低，则按最低要价。尚无人购买过的 NFT 不计入总额，其卡片显示要价。",
+            "nfts_owned": "持有",
+            "nfts_created": "已创建",
+            "nft_creator": "创作者",
+            "nft_editions": "版次：{{held}} / {{editions}}",
+            "nft_asking_price": "要价",
+            "nft_never_sold": "从未售出",
+            "nfts_not_loaded": "无法加载 NFT。",
+            "no_nfts_found": "未找到 NFT",
+            "nth_edition": { "other": "第 {{n}} 个版次" },
+            "nft_sold_you": "{{from}} 将{{edition}}卖给了你",
+            "nft_sold_account": "{{from}} 将{{edition}}卖给了 {{account}}",
+            "nft_gave_you": "{{from}} 将{{edition}}赠送给了你",
+            "nft_gave_account": "{{from}} 将{{edition}}赠送给了 {{account}}",
+            "nft_created_by_you": "由你创建",
+            "nft_created_by": "由 {{account}} 创建",
         },
         "login_dialog": {
             "master_password_works_too": "也可以使用你的主密码。",
@@ -2592,7 +2610,9 @@ export default {
             "use_your_credits": "使用你的额度",
             "favorites": "收藏",
             "your_saved_posts": "你收藏的帖子",
-            "this_tool": "此工具"
+            "this_tool": "此工具",
+            "developers": "开发者",
+            "build_on_pixa": "在 Pixa 区块链上开发"
         },
         "settings_panel": {
             "60_authors_40_curators": "作者 60% / 策展人 40%",
@@ -3906,7 +3926,8 @@ export default {
             "pxs": "{{label}}（PXS）",
             "the_purchasing_power_token_oriented_toward_the": "购买力代币 —— 一枚以预言机为参照的 supracoin，瞄准巨无霸指数的全球中位数。转账、转换和储蓄都在这个视图里。",
             "every_confirmed_on_chain_transaction_for_this": "该账户每一笔已确认的链上交易 —— 转账、奖励以及充能相关操作。",
-            "tour": "导览"
+            "tour": "导览",
+            "every_nft_you_own_or_created_with": "你持有或创建的所有 NFT，以及你所持 NFT 的估值。点击任意一个即可打开其帖子。"
         },
         "voting_list_modal": {
             "no_upvotes_yet": "还没有赞成票",

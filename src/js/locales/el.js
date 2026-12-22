@@ -733,6 +733,24 @@ export default {
             "pd_completes_on": "Ολοκληρώνεται στις {{date}}",
             "pd_first_payment_snack": "Πρώτη πληρωμή {{amount}} στις {{date}}.",
             "trade": "Συναλλαγές",
+            "nfts": "NFT",
+            "nfts_estimated_at": "Εκτιμώμενη αξία: {{amount}}",
+            "how_nfts_are_estimated": "Μια έκδοση αξίζει την τελευταία τιμή που πληρώθηκε για μία, ή τη χαμηλότερη ζητούμενη τιμή αν είναι μικρότερη. Ένα NFT που δεν έχει αγοράσει ακόμη κανείς δεν υπολογίζεται στο σύνολο: η κάρτα του δείχνει τη ζητούμενη τιμή.",
+            "nfts_owned": "Στην κατοχή",
+            "nfts_created": "Δημιουργημένα",
+            "nft_creator": "Δημιουργός",
+            "nft_editions": "Εκδόσεις: {{held}} / {{editions}}",
+            "nft_asking_price": "Ζητούμενη τιμή",
+            "nft_never_sold": "Δεν έχει πωληθεί ποτέ",
+            "nfts_not_loaded": "Δεν ήταν δυνατή η φόρτωση των NFT.",
+            "no_nfts_found": "Δεν βρέθηκαν NFT",
+            "nth_edition": { "other": "την {{n}}η έκδοση" },
+            "nft_sold_you": "{{from}} σας πούλησε {{edition}}",
+            "nft_sold_account": "{{from}} πούλησε {{edition}} στον χρήστη {{account}}",
+            "nft_gave_you": "{{from}} σας χάρισε {{edition}}",
+            "nft_gave_account": "{{from}} χάρισε {{edition}} στον χρήστη {{account}}",
+            "nft_created_by_you": "Δική σας δημιουργία",
+            "nft_created_by": "Δημιουργός: {{account}}",
         },
         "login_dialog": {
             "master_password_works_too": "Λειτουργεί και ο κύριος κωδικός σας.",
@@ -2600,7 +2618,9 @@ export default {
             "use_your_credits": "Χρησιμοποιήστε τις μονάδες σας",
             "favorites": "Αγαπημένα",
             "your_saved_posts": "Οι αποθηκευμένες δημοσιεύσεις σας",
-            "this_tool": "εργαλείο αυτό"
+            "this_tool": "εργαλείο αυτό",
+            "developers": "Προγραμματιστές",
+            "build_on_pixa": "Αναπτύξτε στο blockchain της Pixa"
         },
         "settings_panel": {
             "60_authors_40_curators": "60 % Συγγραφείς / 40 % Επιμελητές",
@@ -3912,7 +3932,8 @@ export default {
             "pxs": "{{label}} (PXS)",
             "the_purchasing_power_token_oriented_toward_the": "Το token αγοραστικής δύναμης — ένα supracoin με αναφορά σε oracle, προσανατολισμένο στην παγκόσμια διάμεσο του δείκτη Big Mac. Οι μεταφορές, οι μετατροπές και οι αποταμιεύσεις βρίσκονται σε αυτή την προβολή.",
             "every_confirmed_on_chain_transaction_for_this": "Κάθε επιβεβαιωμένη on-chain συναλλαγή αυτού του λογαριασμού — μεταφορές, ανταμοιβές και πράξεις power.",
-            "tour": "Περιήγηση"
+            "tour": "Περιήγηση",
+            "every_nft_you_own_or_created_with": "Όλα τα NFT που κατέχετε ή δημιουργήσατε, με εκτίμηση της αξίας των δικών σας. Κάντε κλικ σε ένα για να ανοίξετε τη δημοσίευσή του."
         },
         "voting_list_modal": {
             "no_upvotes_yet": "Δεν υπάρχουν ακόμη θετικές ψήφοι",

@@ -724,6 +724,24 @@ export default {
             "pd_completes_on": "Selesai pada {{date}}",
             "pd_first_payment_snack": "Pembayaran pertama sebesar {{amount}} pada {{date}}.",
             "trade": "Berdagang",
+            "nfts": "NFT",
+            "nfts_estimated_at": "Perkiraan nilai: {{amount}}",
+            "how_nfts_are_estimated": "Satu edisi bernilai sebesar harga terakhir yang dibayar, atau harga terendah yang diminta jika lebih rendah. NFT yang belum pernah dibeli siapa pun tidak dihitung dalam total: kartunya menampilkan harga yang diminta.",
+            "nfts_owned": "Dimiliki",
+            "nfts_created": "Dibuat",
+            "nft_creator": "Kreator",
+            "nft_editions": "Edisi: {{held}} / {{editions}}",
+            "nft_asking_price": "Harga yang diminta",
+            "nft_never_sold": "Belum pernah terjual",
+            "nfts_not_loaded": "NFT tidak dapat dimuat.",
+            "no_nfts_found": "Tidak ada NFT",
+            "nth_edition": { "other": "edisi ke-{{n}}" },
+            "nft_sold_you": "{{from}} menjual {{edition}} kepada Anda",
+            "nft_sold_account": "{{from}} menjual {{edition}} kepada {{account}}",
+            "nft_gave_you": "{{from}} memberi Anda {{edition}}",
+            "nft_gave_account": "{{from}} memberi {{account}} {{edition}}",
+            "nft_created_by_you": "Dibuat oleh Anda",
+            "nft_created_by": "Dibuat oleh {{account}}",
         },
         "login_dialog": {
             "master_password_works_too": "Kata sandi master Anda juga bisa dipakai.",
@@ -2592,7 +2610,9 @@ export default {
             "use_your_credits": "Gunakan kredit Anda",
             "favorites": "Favorit",
             "your_saved_posts": "Kiriman tersimpan Anda",
-            "this_tool": "Alat ini"
+            "this_tool": "Alat ini",
+            "developers": "Pengembang",
+            "build_on_pixa": "Bangun di blockchain Pixa"
         },
         "settings_panel": {
             "60_authors_40_curators": "60% penulis / 40% kurator",
@@ -3906,7 +3926,8 @@ export default {
             "pxs": "{{label}} (PXS)",
             "the_purchasing_power_token_oriented_toward_the": "Token daya beli — supracoin yang mengacu pada oracle, diarahkan pada median global Indeks Big Mac. Transfer, konversi, dan tabungan ada di tampilan ini.",
             "every_confirmed_on_chain_transaction_for_this": "Setiap transaksi on-chain terkonfirmasi untuk akun ini — transfer, imbalan, dan operasi Power.",
-            "tour": "Tur"
+            "tour": "Tur",
+            "every_nft_you_own_or_created_with": "Semua NFT yang Anda miliki atau buat, dengan perkiraan nilai milik Anda. Klik salah satu untuk membuka kirimannya."
         },
         "voting_list_modal": {
             "no_upvotes_yet": "Belum ada suara positif",

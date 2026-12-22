@@ -723,6 +723,24 @@ export default {
             "pd_completes_on": "{{date}} அன்று நிறைவடையும்",
             "pd_first_payment_snack": "{{amount}} முதல் பணம் {{date}} அன்று.",
             "trade": "வர்த்தகம் செய்",
+            "nfts": "NFT-கள்",
+            "nfts_estimated_at": "மதிப்பீடு: {{amount}}",
+            "how_nfts_are_estimated": "ஒரு பதிப்பின் மதிப்பு அதற்குக் கடைசியாகச் செலுத்தப்பட்ட விலை; கேட்கப்படும் மிகக் குறைந்த விலை அதைவிடக் குறைவாக இருந்தால் அந்த விலை. இதுவரை யாரும் வாங்காத NFT மொத்தத்தில் சேர்க்கப்படாது: அதன் அட்டை கேட்கப்படும் விலையைக் காட்டும்.",
+            "nfts_owned": "உரிமையுடையவை",
+            "nfts_created": "உருவாக்கியவை",
+            "nft_creator": "படைப்பாளர்",
+            "nft_editions": "பதிப்புகள்: {{held}} / {{editions}}",
+            "nft_asking_price": "கேட்கப்படும் விலை",
+            "nft_never_sold": "இதுவரை விற்கப்படவில்லை",
+            "nfts_not_loaded": "NFT-களை ஏற்ற முடியவில்லை.",
+            "no_nfts_found": "NFT-கள் எதுவும் இல்லை",
+            "nth_edition": { "other": "{{n}}வது பதிப்பு" },
+            "nft_sold_you": "{{from}} உங்களுக்கு விற்ற {{edition}}",
+            "nft_sold_account": "{{from}} விற்ற {{edition}}",
+            "nft_gave_you": "{{from}} உங்களுக்குப் பரிசளித்த {{edition}}",
+            "nft_gave_account": "{{from}} பரிசளித்த {{edition}}",
+            "nft_created_by_you": "நீங்கள் உருவாக்கியது",
+            "nft_created_by": "உருவாக்கியவர்: {{account}}",
         },
         "login_dialog": {
             "master_password_works_too": "உங்கள் மாஸ்டர் கடவுச்சொல்லும் வேலை செய்யும்.",
@@ -2590,7 +2608,9 @@ export default {
             "use_your_credits": "உங்கள் கிரெடிட்களைப் பயன்படுத்துங்கள்",
             "favorites": "பிடித்தவை",
             "your_saved_posts": "நீங்கள் சேமித்த இடுகைகள்",
-            "this_tool": "இந்தக் கருவி"
+            "this_tool": "இந்தக் கருவி",
+            "developers": "உருவாக்குநர்கள்",
+            "build_on_pixa": "Pixa பிளாக்செயினில் உருவாக்குங்கள்"
         },
         "settings_panel": {
             "60_authors_40_curators": "60% ஆசிரியர்கள் / 40% தொகுப்பாளர்கள்",
@@ -3902,7 +3922,8 @@ export default {
             "pxs": "{{label}} (PXS)",
             "the_purchasing_power_token_oriented_toward_the": "வாங்கும்-சக்தி டோக்கன் — பிக் மேக் குறியீட்டின் உலகளாவிய இடைநிலையை இலக்காகக் கொண்ட oracle-குறிப்பிடப்பட்ட supracoin. பரிமாற்றங்கள், மாற்றங்கள், சேமிப்புகள் இந்தக் காட்சியில்.",
             "every_confirmed_on_chain_transaction_for_this": "இந்தக் கணக்கின் ஒவ்வொரு உறுதிப்படுத்தப்பட்ட ஆன்-செயின் பரிவர்த்தனையும் — பரிமாற்றங்கள், வெகுமதிகள், power செயல்பாடுகள்.",
-            "tour": "சுற்றுப்பார்வை"
+            "tour": "சுற்றுப்பார்வை",
+            "every_nft_you_own_or_created_with": "உங்களிடம் உள்ள அல்லது நீங்கள் உருவாக்கிய அனைத்து NFT-களும், உங்களுடையவற்றின் மதிப்பீட்டுடன். இடுகையைத் திறக்க ஒன்றைக் கிளிக் செய்யுங்கள்."
         },
         "voting_list_modal": {
             "no_upvotes_yet": "இன்னும் மேல்வாக்குகள் இல்லை",

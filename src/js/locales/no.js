@@ -723,6 +723,24 @@ export default {
             "pd_completes_on": "Fullføres {{date}}",
             "pd_first_payment_snack": "Første utbetaling på {{amount}} den {{date}}.",
             "trade": "Handle",
+            "nfts": "NFT-er",
+            "nfts_estimated_at": "Estimert verdi: {{amount}}",
+            "how_nfts_are_estimated": "En utgave er verdt den sist betalte prisen, eller den laveste prisantydningen hvis den er lavere. En NFT som ingen har kjøpt ennå, teller ikke med i totalen: Kortet viser prisantydningen.",
+            "nfts_owned": "Eide",
+            "nfts_created": "Skapte",
+            "nft_creator": "Skaper",
+            "nft_editions": "Utgaver: {{held}} / {{editions}}",
+            "nft_asking_price": "Prisantydning",
+            "nft_never_sold": "Aldri solgt",
+            "nfts_not_loaded": "NFT-ene kunne ikke lastes inn.",
+            "no_nfts_found": "Ingen NFT-er funnet",
+            "nth_edition": { "other": "{{n}}. utgave" },
+            "nft_sold_you": "{{from}} solgte deg {{edition}}",
+            "nft_sold_account": "{{from}} solgte {{edition}} til {{account}}",
+            "nft_gave_you": "{{from}} ga deg {{edition}}",
+            "nft_gave_account": "{{from}} ga {{edition}} til {{account}}",
+            "nft_created_by_you": "Skapt av deg",
+            "nft_created_by": "Skapt av {{account}}",
         },
         "login_dialog": {
             "master_password_works_too": "Masterpassordet ditt fungerer også.",
@@ -2590,7 +2608,9 @@ export default {
             "use_your_credits": "Bruk kredittene dine",
             "favorites": "Favoritter",
             "your_saved_posts": "Dine lagrede innlegg",
-            "this_tool": "Dette verktøyet"
+            "this_tool": "Dette verktøyet",
+            "developers": "Utviklere",
+            "build_on_pixa": "Bygg på Pixa-blokkjeden"
         },
         "settings_panel": {
             "60_authors_40_curators": "60 % forfattere / 40 % kuratorer",
@@ -3902,7 +3922,8 @@ export default {
             "pxs": "{{label}} (PXS)",
             "the_purchasing_power_token_oriented_toward_the": "Kjøpekrafttokenet — en oracle-referert supracoin, rettet mot den verdensomspennende medianen av Big Mac-indeksen. Overføringer, konverteringer og sparing finner du i denne visningen.",
             "every_confirmed_on_chain_transaction_for_this": "Hver bekreftede transaksjon på kjeden for denne kontoen — overføringer, belønninger og power-operasjoner.",
-            "tour": "Omvisning"
+            "tour": "Omvisning",
+            "every_nft_you_own_or_created_with": "Alle NFT-er du eier eller har skapt, med et estimat av hva dine er verdt. Klikk på en for å åpne innlegget."
         },
         "voting_list_modal": {
             "no_upvotes_yet": "Ingen oppstemmer ennå",

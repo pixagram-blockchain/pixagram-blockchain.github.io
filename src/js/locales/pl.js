@@ -726,6 +726,24 @@ export default {
             "pd_completes_on": "Zakończenie {{date}}",
             "pd_first_payment_snack": "Pierwsza wypłata {{amount}} dnia {{date}}.",
             "trade": "Handluj",
+            "nfts": "NFT",
+            "nfts_estimated_at": "Szacowana wartość: {{amount}}",
+            "how_nfts_are_estimated": "Edycja jest warta tyle, ile ostatnio za nią zapłacono, albo tyle, ile wynosi najniższa cena ofertowa, jeśli jest niższa. NFT, którego nikt jeszcze nie kupił, nie wlicza się do sumy: jego karta pokazuje cenę ofertową.",
+            "nfts_owned": "Posiadane",
+            "nfts_created": "Utworzone",
+            "nft_creator": "Twórca",
+            "nft_editions": "Edycje: {{held}} / {{editions}}",
+            "nft_asking_price": "Cena ofertowa",
+            "nft_never_sold": "Nigdy nie sprzedano",
+            "nfts_not_loaded": "Nie udało się wczytać NFT.",
+            "no_nfts_found": "Nie znaleziono NFT",
+            "nth_edition": { "other": "{{n}}. edycja" },
+            "nft_sold_you": "Kupiono od {{from}}: {{edition}}",
+            "nft_sold_account": "Kupiono od {{from}}: {{edition}}",
+            "nft_gave_you": "Otrzymano od {{from}}: {{edition}}",
+            "nft_gave_account": "Otrzymano od {{from}}: {{edition}}",
+            "nft_created_by_you": "Twoje dzieło",
+            "nft_created_by": "Autor: {{account}}",
         },
         "login_dialog": {
             "master_password_works_too": "Twoje hasło główne też zadziała.",
@@ -2593,7 +2611,9 @@ export default {
             "use_your_credits": "Wykorzystaj swoje środki",
             "favorites": "Ulubione",
             "your_saved_posts": "Twoje zapisane posty",
-            "this_tool": "To narzędzie"
+            "this_tool": "To narzędzie",
+            "developers": "Deweloperzy",
+            "build_on_pixa": "Twórz na blockchainie Pixa"
         },
         "settings_panel": {
             "60_authors_40_curators": "60% autorzy / 40% kuratorzy",
@@ -3905,7 +3925,8 @@ export default {
             "pxs": "{{label}} (PXS)",
             "the_purchasing_power_token_oriented_toward_the": "Token siły nabywczej — supracoin z odniesieniem do oracle, nakierowany na światową medianę indeksu Big Maca. Transfery, konwersje i oszczędności znajdziesz w tym widoku.",
             "every_confirmed_on_chain_transaction_for_this": "Każda potwierdzona transakcja w łańcuchu dla tego konta — transfery, nagrody i operacje power.",
-            "tour": "Przewodnik"
+            "tour": "Przewodnik",
+            "every_nft_you_own_or_created_with": "Wszystkie Twoje NFT, posiadane i utworzone, z szacunkową wartością tych posiadanych. Kliknij jedno, aby otworzyć jego post."
         },
         "voting_list_modal": {
             "no_upvotes_yet": "Brak upvote’ów",

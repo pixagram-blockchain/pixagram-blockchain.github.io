@@ -723,6 +723,24 @@ export default {
             "pd_completes_on": "Conclui em {{date}}",
             "pd_first_payment_snack": "Primeiro pagamento de {{amount}} em {{date}}.",
             "trade": "Negociar",
+            "nfts": "NFT",
+            "nfts_estimated_at": "Valor estimado: {{amount}}",
+            "how_nfts_are_estimated": "Uma edição vale o último preço pago por uma delas, ou o preço pedido mais baixo se for inferior. Um NFT que ainda ninguém comprou não conta para o total: o seu cartão mostra o preço pedido.",
+            "nfts_owned": "Em carteira",
+            "nfts_created": "Criados",
+            "nft_creator": "Criador",
+            "nft_editions": "Edições: {{held}} / {{editions}}",
+            "nft_asking_price": "Preço pedido",
+            "nft_never_sold": "Nunca vendido",
+            "nfts_not_loaded": "Não foi possível carregar os NFT.",
+            "no_nfts_found": "Nenhum NFT encontrado",
+            "nth_edition": { "other": "a {{n}}.ª edição" },
+            "nft_sold_you": "{{from}} vendeu-lhe {{edition}}",
+            "nft_sold_account": "{{from}} vendeu {{edition}} a {{account}}",
+            "nft_gave_you": "{{from}} ofereceu-lhe {{edition}}",
+            "nft_gave_account": "{{from}} ofereceu {{edition}} a {{account}}",
+            "nft_created_by_you": "Criado por si",
+            "nft_created_by": "Criado por {{account}}",
         },
         "login_dialog": {
             "master_password_works_too": "A sua palavra-passe mestra também funciona.",
@@ -2591,7 +2609,9 @@ export default {
             "use_your_credits": "Use os seus créditos",
             "favorites": "Favoritos",
             "your_saved_posts": "As suas publicações guardadas",
-            "this_tool": "Esta ferramenta"
+            "this_tool": "Esta ferramenta",
+            "developers": "Programadores",
+            "build_on_pixa": "Desenvolver na blockchain Pixa"
         },
         "settings_panel": {
             "60_authors_40_curators": "60% autores / 40% curadores",
@@ -3905,7 +3925,8 @@ export default {
             "pxs": "{{label}} (PXS)",
             "the_purchasing_power_token_oriented_toward_the": "O token do poder de compra — um supracoin referenciado por oráculo, orientado para a mediana mundial do Índice Big Mac. Transferências, conversões e poupança encontram-se nesta vista.",
             "every_confirmed_on_chain_transaction_for_this": "Cada transação confirmada na cadeia desta conta — transferências, recompensas e operações de Power.",
-            "tour": "Visita guiada"
+            "tour": "Visita guiada",
+            "every_nft_you_own_or_created_with": "Todos os NFT que possui ou criou, com uma estimativa de quanto valem os seus. Clique num deles para abrir a sua publicação."
         },
         "voting_list_modal": {
             "no_upvotes_yet": "Ainda sem votos positivos",

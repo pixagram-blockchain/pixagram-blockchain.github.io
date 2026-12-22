@@ -724,6 +724,24 @@ export default {
             "pd_completes_on": "{{date}}에 완료",
             "pd_first_payment_snack": "첫 지급 {{amount}}은(는) {{date}}에 이루어집니다.",
             "trade": "거래",
+            "nfts": "NFT",
+            "nfts_estimated_at": "추정액 {{amount}}",
+            "how_nfts_are_estimated": "에디션 하나의 가치는 마지막으로 거래된 가격이며, 현재 최저 호가가 더 낮으면 그 호가입니다. 아직 아무도 구매하지 않은 NFT는 합계에 포함되지 않으며, 카드에 호가가 표시됩니다.",
+            "nfts_owned": "보유",
+            "nfts_created": "생성",
+            "nft_creator": "창작자",
+            "nft_editions": "에디션: {{held}} / {{editions}}",
+            "nft_asking_price": "호가",
+            "nft_never_sold": "판매된 적 없음",
+            "nfts_not_loaded": "NFT를 불러오지 못했습니다.",
+            "no_nfts_found": "NFT를 찾을 수 없습니다",
+            "nth_edition": { "other": "{{n}}번째 에디션" },
+            "nft_sold_you": "{{from}} 님에게서 {{edition}} 구매",
+            "nft_sold_account": "{{from}} 님에게서 {{edition}} 구매",
+            "nft_gave_you": "{{from}} 님에게서 {{edition}} 선물 받음",
+            "nft_gave_account": "{{from}} 님에게서 {{edition}} 선물 받음",
+            "nft_created_by_you": "회원님이 만든 작품",
+            "nft_created_by": "{{account}} 님이 만든 작품",
         },
         "login_dialog": {
             "master_password_works_too": "마스터 비밀번호도 사용할 수 있습니다.",
@@ -2592,7 +2610,9 @@ export default {
             "use_your_credits": "보유 크레딧 사용",
             "favorites": "즐겨찾기",
             "your_saved_posts": "저장한 게시물",
-            "this_tool": "이 도구"
+            "this_tool": "이 도구",
+            "developers": "개발자",
+            "build_on_pixa": "Pixa 블록체인에서 개발하기"
         },
         "settings_panel": {
             "60_authors_40_curators": "작성자 60% / 큐레이터 40%",
@@ -3906,7 +3926,8 @@ export default {
             "pxs": "{{label}} (PXS)",
             "the_purchasing_power_token_oriented_toward_the": "구매력의 토큰입니다 — 오라클을 참조하는 supracoin으로, 빅맥 지수의 전 세계 중앙값을 겨냥합니다. 전송, 전환, 저축이 이 화면에 있습니다.",
             "every_confirmed_on_chain_transaction_for_this": "이 계정의 확정된 온체인 거래 전부 — 전송, 보상, 파워 관련 작업입니다.",
-            "tour": "둘러보기"
+            "tour": "둘러보기",
+            "every_nft_you_own_or_created_with": "회원님이 보유하거나 만든 모든 NFT와 보유한 NFT의 추정액입니다. 하나를 클릭하면 게시물이 열립니다."
         },
         "voting_list_modal": {
             "no_upvotes_yet": "아직 추천이 없습니다",

@@ -727,6 +727,24 @@ export default {
             "pd_completes_on": "{{date}} tarihinde tamamlanır",
             "pd_first_payment_snack": "{{amount}} tutarındaki ilk ödeme {{date}} tarihinde.",
             "trade": "İşlem yap",
+            "nfts": "NFT'ler",
+            "nfts_estimated_at": "Tahmini değer: {{amount}}",
+            "how_nfts_are_estimated": "Bir edisyonun değeri, onun için ödenen son fiyattır; istenen en düşük fiyat daha azsa o fiyattır. Henüz kimsenin satın almadığı bir NFT toplama katılmaz: kartında istenen fiyat gösterilir.",
+            "nfts_owned": "Sahip olunan",
+            "nfts_created": "Oluşturulan",
+            "nft_creator": "Yaratıcı",
+            "nft_editions": "Edisyonlar: {{held}} / {{editions}}",
+            "nft_asking_price": "İstenen fiyat",
+            "nft_never_sold": "Hiç satılmadı",
+            "nfts_not_loaded": "NFT'ler yüklenemedi.",
+            "no_nfts_found": "NFT bulunamadı",
+            "nth_edition": { "other": "{{n}}. edisyonu" },
+            "nft_sold_you": "{{from}} sana {{edition}} sattı",
+            "nft_sold_account": "{{from}}, {{account}} kullanıcısına {{edition}} sattı",
+            "nft_gave_you": "{{from}} sana {{edition}} hediye etti",
+            "nft_gave_account": "{{from}}, {{account}} kullanıcısına {{edition}} hediye etti",
+            "nft_created_by_you": "Senin eserin",
+            "nft_created_by": "Yaratıcı: {{account}}",
         },
         "login_dialog": {
             "master_password_works_too": "Ana şifren de işe yarar.",
@@ -2594,7 +2612,9 @@ export default {
             "use_your_credits": "Kredilerini kullan",
             "favorites": "Favoriler",
             "your_saved_posts": "Kaydettiğin gönderiler",
-            "this_tool": "Bu araç"
+            "this_tool": "Bu araç",
+            "developers": "Geliştiriciler",
+            "build_on_pixa": "Pixa blokzinciri üzerinde geliştir"
         },
         "settings_panel": {
             "60_authors_40_curators": "%60 Yazarlar / %40 Küratörler",
@@ -3906,7 +3926,8 @@ export default {
             "pxs": "{{label}} (PXS)",
             "the_purchasing_power_token_oriented_toward_the": "Satın alma gücü tokenı — Big Mac Endeksi'nin dünya genelindeki medyanını hedefleyen, oracle referanslı bir supracoin. Transferler, dönüşümler ve birikimler bu görünümde.",
             "every_confirmed_on_chain_transaction_for_this": "Bu hesabın onaylanmış her zincir üstü işlemi — transferler, ödüller ve power operasyonları.",
-            "tour": "Tur"
+            "tour": "Tur",
+            "every_nft_you_own_or_created_with": "Sahip olduğun veya oluşturduğun tüm NFT'ler ve seninkilerin tahmini değeri. Gönderisini açmak için birine tıkla."
         },
         "voting_list_modal": {
             "no_upvotes_yet": "Henüz olumlu oy yok",

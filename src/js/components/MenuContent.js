@@ -13,6 +13,7 @@
 //        MainView, CommunityItem, TagChip, TagChipIcon, ProfileImage,
 //        ActionButtons, ProfileHeader, CTASection, ProposalsTile, PortalIconTile,
 //        SeeAllPortalsTile, FriendTile, FeedTile, AskHelpTile, InfoTile,
+//        DevelopersTile,
 //        LoginView, LoggedOutHeader, LoadingView, NotificationsLayer, AppsMenu,
 //        AppsMenuEntry, AccountsMenu, AccountsMenuEntry.
 //      Each one re-renders only when its own slice of state changes - chips,
@@ -46,9 +47,10 @@
 // Help & info (the toolbar's former Ask Help, Governance and Info buttons):
 //   - The main view closes on a "Help & info" section, shown logged in or
 //     out: "Ask Help", a link to the community's Telegram group;
-//     "Governance", which opens the governance overlay (+governance); and
-//     "Info", which opens the app-info overlay (+info). Each row keeps its
-//     button's icon, label and tooltip.
+//     "Governance", which opens the governance overlay (+governance);
+//     "Info", which opens the app-info overlay (+info); and "Developers", a
+//     link to pixa.org. The first three keep their button's icon, label and
+//     tooltip.
 //
 // Collapsing header (logged in):
 //   - The header (picture, the three buttons beside it, @username, log-out)
@@ -83,7 +85,7 @@ import AccountBalanceWallet from "@material-ui/icons/AccountBalanceWallet"; // e
 import ExitToApp from "@material-ui/icons/ExitToApp";
 import Tooltip from "@material-ui/core/Tooltip";
 import * as actions from "../actions/utils";
-import { HISTORY, PROPOSALS_PORTAL, COMMUNITY_PORTALS, buildFeedFocusHash, HELP_TELEGRAM_URL, profilePath, isDeletedPost } from "../utils/constants";
+import { HISTORY, PROPOSALS_PORTAL, COMMUNITY_PORTALS, buildFeedFocusHash, HELP_TELEGRAM_URL, DEVELOPERS_URL, profilePath, isDeletedPost } from "../utils/constants";
 import { feedTagPath, useFeedSort } from "../utils/feedSort";
 import { link, useLink, wantsNewTab, openInNewTab } from "../utils/link";
 import ChipLink from "./ChipLink";
@@ -116,6 +118,7 @@ import ExploreRounded from "@material-ui/icons/ExploreRounded";
 // The Help & info rows wear the icons their toolbar buttons had.
 import TelegramIcon from "@material-ui/icons/Telegram";
 import HelpIcon from "@material-ui/icons/Help";
+import DeveloperModeRounded from "@material-ui/icons/DeveloperModeRounded";
 import VoteIcon from "../icons/Vote";
 import Community from "../icons/Community";
 import Avatar from "@material-ui/core/Avatar";
@@ -419,9 +422,9 @@ const styles = theme => ({
     // tiles' 56px height and radius, and carries a label + one-line hint
     // beside the avatar square instead of hiding the name in a tooltip.
     // Also the shape of the Help & info rows. border-box is spelled out for
-    // the Ask Help row, which is a link: an <a> is sized by its content box
-    // unless told otherwise (a <button> is not), and width: 100% plus the
-    // right padding would then stick out of the grid.
+    // the Ask Help and Developers rows, which are links: an <a> is sized by
+    // its content box unless told otherwise (a <button> is not), and width:
+    // 100% plus the right padding would then stick out of the grid.
     discoverWideTile: {
         gridColumn: "1 / -1", justifySelf: "stretch", width: "100%", height: 56, boxSizing: "border-box",
         display: "flex", alignItems: "center", justifyContent: "flex-start", textAlign: "left",
@@ -1211,8 +1214,9 @@ const FeedTile = React.memo(({ classes, onGoToFeed, span }) => {
 FeedTile.displayName = "FeedTile";
 
 // ----- Help & info rows: the toolbar's former "Ask Help", "Governance" and
-// "Info" buttons, now the three rows of the section closing the main view,
-// in that order. Each keeps what its button had — icon, label, and the
+// "Info" buttons, now the first three rows of the section closing the main
+// view, in that order, and "Developers" (pixa.org) after them. Each of the
+// three keeps what its button had — icon, label, and the
 // tooltip saying where it leads — in the wide-tile anatomy (the proposals
 // row's icon square and label, without a hint line). The strings are the
 // buttons' own (words.ask_help, words.governance, components.index.*), so
@@ -1223,7 +1227,9 @@ FeedTile.displayName = "FeedTile";
 // Ask Help: the community's Telegram group. A real link (href → ButtonBase
 // renders an <a>) rather than a window.open handler, so it keeps link
 // behaviour — middle-click, copy link, and phones handing t.me to the
-// Telegram app. No prop drives it: it re-renders on a language switch only.
+// Telegram app. data-nav gives it the typeface of the buttons below it
+// (theme/overrides). No prop drives it: it re-renders on a language switch
+// only.
 const AskHelpTile = React.memo(({ classes }) => {
     useLanguage();
     return (
@@ -1233,6 +1239,7 @@ const AskHelpTile = React.memo(({ classes }) => {
                 href={HELP_TELEGRAM_URL}
                 target="_blank"
                 rel="noopener noreferrer"
+                data-nav=""
             >
                 <Avatar className={classes.discoverTileAvatar}>
                     <TelegramIcon />
@@ -1297,12 +1304,37 @@ const InfoTile = React.memo(({ classes, onClick }) => {
 }, cmpKeys(["onClick"]));
 InfoTile.displayName = "InfoTile";
 
+// Developers: pixa.org, the developer site of the chain behind the app. A
+// real link in a new tab, like Ask Help above and for the same reasons.
+const DevelopersTile = React.memo(({ classes }) => {
+    useLanguage();
+    return (
+        <Tooltip title={t("components.menu_content.build_on_pixa")} placement="right">
+            <ButtonBase
+                className={classes.discoverTile + " " + classes.discoverWideTile}
+                href={DEVELOPERS_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-nav=""
+            >
+                <Avatar className={classes.discoverTileAvatar}>
+                    <DeveloperModeRounded />
+                </Avatar>
+                <span className={classes.discoverWideText}>
+                    <span className={classes.discoverWideTitle}>{t("components.menu_content.developers")}</span>
+                </span>
+            </ButtonBase>
+        </Tooltip>
+    );
+}, cmpKeys([]));
+DevelopersTile.displayName = "DevelopersTile";
+
 // ----- The main view: Friends row (led by the feed tile), random trending
 // tags (led by the home chip), random trending portals (closed by the "See
 // all portals" row, `onSeeAllPortals`), then the Governance
 // grid (full-width proposals row, then the 2 × 4 portal icons), and Help &
 // info closing the view (Ask Help link, Governance row —
-// `onOpenGovernance`, Info row — `onOpenInfo`). Every
+// `onOpenGovernance`, Info row — `onOpenInfo`, Developers link). Every
 // section carries its own <Fade> — one shared duration, index-staggered
 // transitionDelay — so they appear TOP → BOTTOM once at startup. Sections
 // with no data (e.g. Governance while logged out) simply never render. The
@@ -1387,6 +1419,7 @@ const MainView = React.memo(({
                             <AskHelpTile classes={classes} />
                             <GovernanceTile classes={classes} onClick={onOpenGovernance} />
                             <InfoTile classes={classes} onClick={onOpenInfo} />
+                            <DevelopersTile classes={classes} />
                         </div>
                     </div>
                 </Fade>

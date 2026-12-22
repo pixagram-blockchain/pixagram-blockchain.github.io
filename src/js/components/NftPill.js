@@ -16,6 +16,9 @@ import { t, useLanguage } from "../utils/text";
  *   · `floating={false}`: an inline pill, for a blog card that has no cover
  *     to sit on.
  *
+ * `label`: other words in the same pill. The wallet's NFTs tab lists nothing
+ * but NFTs, so there it says "Creator" on the ones the account minted.
+ *
  * One static style object per variant and one text node: a card pays nothing
  * for it unless its post is an NFT.
  * ════════════════════════════════════════════════════════════════════════ */
@@ -48,11 +51,11 @@ const PILL_FLOATING = Object.freeze({
     pointerEvents: "none",
 });
 
-const NftPill = React.memo(function NftPill({ floating = true }) {
+const NftPill = React.memo(function NftPill({ floating = true, label = "" }) {
     useLanguage();
     return (
         <span style={floating ? PILL_FLOATING : PILL} data-nft-pill="">
-            {t("components.paper_card.is_a_nft")}
+            {label || t("components.paper_card.is_a_nft")}
         </span>
     );
 });

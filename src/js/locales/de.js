@@ -723,6 +723,24 @@ export default {
             "pd_completes_on": "Abgeschlossen am {{date}}",
             "pd_first_payment_snack": "Erste Zahlung von {{amount}} am {{date}}.",
             "trade": "Handeln",
+            "nfts": "NFTs",
+            "nfts_estimated_at": "Geschätzter Wert: {{amount}}",
+            "how_nfts_are_estimated": "Eine Edition ist so viel wert wie der zuletzt dafür bezahlte Preis oder wie der niedrigste Angebotspreis, falls dieser tiefer liegt. Ein NFT, das noch niemand gekauft hat, zählt nicht zur Summe: Seine Karte zeigt den Angebotspreis.",
+            "nfts_owned": "Im Besitz",
+            "nfts_created": "Erstellt",
+            "nft_creator": "Ersteller:in",
+            "nft_editions": "Editionen: {{held}} / {{editions}}",
+            "nft_asking_price": "Angebotspreis",
+            "nft_never_sold": "Nie verkauft",
+            "nfts_not_loaded": "Die NFTs konnten nicht geladen werden.",
+            "no_nfts_found": "Keine NFTs gefunden",
+            "nth_edition": { "other": "die {{n}}. Edition" },
+            "nft_sold_you": "{{from}} hat dir {{edition}} verkauft",
+            "nft_sold_account": "{{from}} hat {{account}} {{edition}} verkauft",
+            "nft_gave_you": "{{from}} hat dir {{edition}} geschenkt",
+            "nft_gave_account": "{{from}} hat {{account}} {{edition}} geschenkt",
+            "nft_created_by_you": "Von dir erstellt",
+            "nft_created_by": "Erstellt von {{account}}",
         },
         "login_dialog": {
             "master_password_works_too": "Dein Master-Passwort funktioniert auch.",
@@ -2591,7 +2609,9 @@ export default {
             "use_your_credits": "Nutze dein Guthaben",
             "favorites": "Favoriten",
             "your_saved_posts": "Deine gespeicherten Beiträge",
-            "this_tool": "Dieses Tool"
+            "this_tool": "Dieses Tool",
+            "developers": "Entwickler:innen",
+            "build_on_pixa": "Auf der Pixa-Blockchain entwickeln"
         },
         "settings_panel": {
             "60_authors_40_curators": "60 % Autor:innen / 40 % Kurator:innen",
@@ -3905,7 +3925,8 @@ export default {
             "pxs": "{{label}} (PXS)",
             "the_purchasing_power_token_oriented_toward_the": "Der Kaufkraft-Token — ein Supracoin mit Oracle-Referenz, ausgerichtet auf den weltweiten Median des Big-Mac-Index. Überweisungen, Umwandlungen und das Sparkonto liegen in dieser Ansicht.",
             "every_confirmed_on_chain_transaction_for_this": "Jede bestätigte On-Chain-Transaktion dieses Kontos — Überweisungen, Belohnungen und Power-Operationen.",
-            "tour": "Rundgang"
+            "tour": "Rundgang",
+            "every_nft_you_own_or_created_with": "Alle NFTs, die du besitzt oder erstellt hast, mit einer Schätzung, was deine wert sind. Klicke auf eines, um seinen Beitrag zu öffnen."
         },
         "voting_list_modal": {
             "no_upvotes_yet": "Noch keine Upvotes",

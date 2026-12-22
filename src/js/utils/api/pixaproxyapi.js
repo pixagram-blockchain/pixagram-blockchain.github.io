@@ -279,7 +279,17 @@
  *     A minted post can no longer be edited or deleted: the chain refuses
  *     both, so the UI stops offering them.
  *
- * @version 4.11.0
+ * v4.12.0: The NFTs of an account, for the wallet's NFTs tab.
+ *   - NftAPI#listOwned(account) and #listCreated(account): what an account
+ *     holds and what it minted, newest first, page by page (pixamind_nft).
+ *   - NftAPI#describe(posts): what a card needs of minted posts — title,
+ *     category, NSFW label, the artwork's size, and the NFT with its market
+ *     summary — in one read per 100 posts
+ *     (pixamind_content.get_content_metadata).
+ *   - NftAPI#getAccountHistory(account): every NFT event the account took part
+ *     in, newest first — who sold or gave it which edition.
+ *
+ * @version 4.12.0
  *
  * API Groups and Methods:
  *
@@ -630,6 +640,10 @@
  *   - listEditions(author, permlink, { sort, owner, limit, start })
  *   - getHistory(author, permlink, { edition, limit, start })
  *   - getLicense(author, permlink)                 // the full license text + its SHA-256
+ *   - listOwned(account, { limit, start })         // NFTs an account holds editions of: { nft, held, listed, acquired }
+ *   - listCreated(account, { limit, start })       // NFTs an account minted, with their market summary; `total`
+ *   - getAccountHistory(account, { limit, start }) // NFT events an account took part in, on either side; newest first
+ *   - describe(posts)                              // [{ author, permlink, title, category, nsfw, width, height, nft } | null], 100 posts a read
  *   - awaitIndexed(blockNum, options?)             // resolve once the indexer has processed an action's block
  *   — actions (active key) —
  *   - mint({ account, permlink, editions, royalty, license, fee?, price? })
@@ -1951,7 +1965,7 @@ export class PixaProxyAPI {
 
             this._wireSessionEvents();
 
-            console.log('[PixaProxyAPI] Initialized successfully v4.11.0');
+            console.log('[PixaProxyAPI] Initialized successfully v4.12.0');
             return this;
         } catch (error) {
             console.error('[PixaProxyAPI] Initialization failed:', error);
@@ -11428,6 +11442,19 @@ function sanitizeNft(raw) {
     };
 }
 
+/** An NFT an account holds editions of (pixamind_nft.list_owned). null when the row is not one. */
+function sanitizeOwnedNft(raw) {
+    const nft = sanitizeNftTerms(raw && raw.nft);
+    const held = NFT_SAFE.count(raw && raw.held);
+    if (!nft || held < 1) return null;
+    return {
+        nft,
+        held,                                                     // editions held, a creator's reserve included
+        listed: Math.min(held, NFT_SAFE.count(raw.listed)),       // of those, offered on their own
+        acquired: VALIDATORS.safe_timestamp(raw.acquired),        // the latest of them
+    };
+}
+
 /** One event of an NFT's history (pixamind_nft.get_history). null when the row is not one. */
 function sanitizeNftEvent(raw) {
     if (!raw || typeof raw !== 'object' || !NFT_HISTORY_TYPES.has(raw.type)) return null;
@@ -11459,7 +11486,7 @@ function sanitizeNftEvent(raw) {
 }
 
 /**
- * NFTs (`api.nft`, v4.11.0, chain hardfork 31).
+ * NFTs (`api.nft`, v4.12.0, chain hardfork 31).
  *
  * An author mints one of their root posts in 1 to 10,000 editions; each
  * edition has one owner at a time and is offered at a fixed price, bought,
@@ -11475,9 +11502,10 @@ function sanitizeNftEvent(raw) {
  *     isMinted(), getChainState(). Read it right before asking anyone to sign;
  *   - the INDEXER (pixamind_nft, through client.pixamind) says what a page
  *     shows — the market summary, the editions page by page, the history, the
- *     license text: getNft(), listEditions(), getHistory(), getLicense(). It
- *     trails the chain by a block or two: after an action, wait for its block
- *     (awaitIndexed) before reading it again.
+ *     license text: getNft(), listEditions(), getHistory(), getLicense(); and
+ *     what a wallet shows: listOwned(), listCreated(), getAccountHistory(),
+ *     describe(). It trails the chain by a block or two: after an action, wait
+ *     for its block (awaitIndexed) before reading it again.
  *
  * Every row either source answers is validated field by field (NFT_SAFE and
  * the sanitizeNft* functions above): names, permlinks, ids, amounts and
@@ -11809,6 +11837,135 @@ class NftAPI {
             license_size: NFT_SAFE.count(raw.license_size),
             license_sha256: NFT_SAFE.sha256(raw.license_sha256),
         };
+    }
+
+    /** An account name a list can be asked for; throws on anything else. @private */
+    _holder(account) {
+        const name = normalizeAccount(account);
+        if (!name || VALIDATORS.safe_username_js(name) !== name) {
+            throw new PixaAPIError('Invalid account', 'INVALID_ACCOUNT', { account });
+        }
+        return name;
+    }
+
+    /** { limit, start? } of a list of an account's NFTs. @private */
+    _page(options) {
+        const query = { limit: Math.max(1, Math.min(100, parseInt(options.limit, 10) || 100)) };
+        const start = NFT_SAFE.cursor(options.start);
+        if (start) query.start = start;
+        return query;
+    }
+
+    /**
+     * The NFTs an account holds editions of, latest acquisition first
+     * (pixamind_nft.list_owned): the terms (`nft`), how many editions it
+     * holds (`held`; a creator holds the ones that never left them), how many
+     * of those it offers on their own (`listed`) and when it got the latest
+     * (`acquired`). No price: describe() has the market summary.
+     *
+     * @param {string} account
+     * @param {object} [options]
+     * @param {number} [options.limit=100] — 1 to 100
+     * @param {string} [options.start] — `next_start` of the previous page
+     * @returns {Promise<{nfts: object[], next_start: (string|null), has_more: boolean}>}
+     */
+    async listOwned(account, options = {}) {
+        const raw = await this._indexer().listOwnedNfts(this._holder(account), this._page(options));
+        const nfts = Array.isArray(raw?.nfts) ? raw.nfts.map(sanitizeOwnedNft).filter(Boolean) : [];
+        const next = NFT_SAFE.cursor(raw?.next_start);
+        return { nfts, next_start: next, has_more: raw?.has_more === true && next !== null };
+    }
+
+    /**
+     * The NFTs an account minted, newest first, each with its market summary
+     * (as getNft() answers it), and how many there are in all (`total`) —
+     * whoever holds their editions today (pixamind_nft.list_created).
+     *
+     * @param {string} account
+     * @param {object} [options] — as listOwned()
+     * @returns {Promise<{nfts: object[], total: number, next_start: (string|null), has_more: boolean}>}
+     */
+    async listCreated(account, options = {}) {
+        const raw = await this._indexer().listCreatedNfts(this._holder(account), this._page(options));
+        const nfts = Array.isArray(raw?.nfts) ? raw.nfts.map(sanitizeNft).filter(Boolean) : [];
+        const next = NFT_SAFE.cursor(raw?.next_start);
+        return {
+            nfts,
+            total: Math.max(nfts.length, NFT_SAFE.count(raw?.total)),
+            next_start: next,
+            has_more: raw?.has_more === true && next !== null,
+        };
+    }
+
+    /**
+     * The NFT events an account took part in, on either side, newest first:
+     * what it minted, offered, bought, sold, gave and was given
+     * (pixamind_nft.get_history by account). Events as getHistory() answers
+     * them: a sale's `account` is the buyer and `seller` the previous owner, a
+     * gift's `account` the giver and `to` the receiver.
+     *
+     * @param {string} account
+     * @param {object} [options]
+     * @param {number} [options.limit=500] — 1 to 1,000
+     * @param {string} [options.start] — `next_start` of the previous page
+     * @returns {Promise<{history: object[], next_start: (string|null), has_more: boolean}>}
+     */
+    async getAccountHistory(account, options = {}) {
+        const query = {
+            account: this._holder(account),
+            limit: Math.max(1, Math.min(1000, parseInt(options.limit, 10) || 500)),
+        };
+        const start = NFT_SAFE.cursor(options.start);
+        if (start) query.start = start;
+
+        const raw = await this._indexer().getNftHistory(query);
+        const history = Array.isArray(raw?.history) ? raw.history.map(sanitizeNftEvent).filter(Boolean) : [];
+        const next = NFT_SAFE.cursor(raw?.next_start);
+        return { history, next_start: next, has_more: raw?.has_more === true && next !== null };
+    }
+
+    /**
+     * What a card needs of minted posts, without reading the posts
+     * themselves (a post carries its artwork): `title`, `category` — the
+     * segment of its address, "" when it is not one —, `nsfw` as its author
+     * labelled it, `width` and `height` of its artwork in pixels (0 when it
+     * has none), so a layout is known before a single picture is, and `nft`,
+     * the NFT with its market summary as getNft() answers it (null when the
+     * post is not minted). One read per 100 posts
+     * (pixamind_content.get_content_metadata).
+     *
+     * @param {Array<{author: string, permlink: string}>} posts
+     * @returns {Promise<Array<object|null>>} one answer per post, in the order
+     *          asked; null for a post the indexer does not know
+     */
+    async describe(posts) {
+        const wanted = (Array.isArray(posts) ? posts : []).map((post) => this._post(post?.author, post?.permlink));
+        const sanitizer = this.proxy.sanitizationPipeline?.sanitizer;
+        if (!sanitizer) throw new PixaAPIError('The sanitizer is not ready', 'NOT_INITIALIZED');
+        const reads = [];
+        for (let i = 0; i < wanted.length; i += 100) {
+            reads.push(this._indexer().getContentMetadataBatch(wanted.slice(i, i + 100).map((p) => [p.author, p.permlink])));
+        }
+        const rows = [];
+        for (const batch of await Promise.all(reads)) rows.push(...(Array.isArray(batch) ? batch : []));
+        return wanted.map(({ author, permlink }, i) => {
+            const raw = rows[i];
+            if (!raw || typeof raw !== 'object' || raw.author !== author || raw.permlink !== permlink) return null;
+            const content = raw.content && typeof raw.content === 'object' ? raw.content : {};
+            const image = content.image && typeof content.image === 'object' ? content.image : {};
+            const sized = [image.width, image.height].every((n) => Number.isInteger(n) && n > 0 && n <= 65535);
+            return {
+                author,
+                permlink,
+                title: sanitizer.safeString(typeof raw.title === 'string' ? raw.title : '', 256),
+                category: VALIDATORS.safe_category_segment(raw.category) || '',
+                nsfw: content.nsfw === true
+                    || (Array.isArray(content.tags) && content.tags.some((tag) => typeof tag === 'string' && tag.toLowerCase() === 'nsfw')),
+                width: sized ? image.width : 0,
+                height: sized ? image.height : 0,
+                nft: sanitizeNft(raw.nft),
+            };
+        });
     }
 
     /**

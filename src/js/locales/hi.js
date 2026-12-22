@@ -724,6 +724,24 @@ export default {
             "pd_completes_on": "{{date}} को पूरा होगा",
             "pd_first_payment_snack": "{{amount}} की पहली किश्त {{date}} को।",
             "trade": "ट्रेड करें",
+            "nfts": "NFT",
+            "nfts_estimated_at": "अनुमानित मूल्य: {{amount}}",
+            "how_nfts_are_estimated": "किसी संस्करण का मूल्य उसके लिए चुकाई गई पिछली कीमत है, या सबसे कम माँगी गई कीमत, यदि वह उससे कम हो। जिस NFT को अब तक किसी ने नहीं खरीदा, वह कुल में नहीं गिना जाता: उसके कार्ड पर माँगी गई कीमत दिखती है।",
+            "nfts_owned": "स्वामित्व में",
+            "nfts_created": "बनाए गए",
+            "nft_creator": "रचनाकार",
+            "nft_editions": "संस्करण: {{held}} / {{editions}}",
+            "nft_asking_price": "माँगी गई कीमत",
+            "nft_never_sold": "कभी नहीं बिका",
+            "nfts_not_loaded": "NFT लोड नहीं हो सके।",
+            "no_nfts_found": "कोई NFT नहीं मिला",
+            "nth_edition": { "one": "{{n}}ला संस्करण", "two": "{{n}}रा संस्करण", "few": "{{n}}था संस्करण", "many": "{{n}}ठा संस्करण", "other": "{{n}}वाँ संस्करण" },
+            "nft_sold_you": "{{from}} ने आपको {{edition}} बेचा",
+            "nft_sold_account": "{{from}} ने {{account}} को {{edition}} बेचा",
+            "nft_gave_you": "{{from}} ने आपको {{edition}} दिया",
+            "nft_gave_account": "{{from}} ने {{account}} को {{edition}} दिया",
+            "nft_created_by_you": "आपने बनाया",
+            "nft_created_by": "{{account}} ने बनाया",
         },
         "login_dialog": {
             "master_password_works_too": "आपका मास्टर पासवर्ड भी काम करता है।",
@@ -2592,7 +2610,9 @@ export default {
             "use_your_credits": "अपने क्रेडिट का उपयोग करें",
             "favorites": "पसंदीदा",
             "your_saved_posts": "आपकी सहेजी गई पोस्ट",
-            "this_tool": "यह टूल"
+            "this_tool": "यह टूल",
+            "developers": "डेवलपर",
+            "build_on_pixa": "Pixa ब्लॉकचेन पर बनाएँ"
         },
         "settings_panel": {
             "60_authors_40_curators": "60% लेखक / 40% क्यूरेटर",
@@ -3906,7 +3926,8 @@ export default {
             "pxs": "{{label}} (PXS)",
             "the_purchasing_power_token_oriented_toward_the": "क्रयशक्ति का टोकन — एक ओरैकल-संदर्भित supracoin, Big Mac सूचकांक की वैश्विक माध्यिका की ओर लक्षित। हस्तांतरण, रूपांतरण और बचत इसी दृश्य में हैं।",
             "every_confirmed_on_chain_transaction_for_this": "इस खाते का हर पुष्ट ऑन-चेन लेनदेन — हस्तांतरण, पुरस्कार और Power संबंधी संक्रियाएँ।",
-            "tour": "टूर"
+            "tour": "टूर",
+            "every_nft_you_own_or_created_with": "आपके स्वामित्व वाले या आपके बनाए सभी NFT, आपके NFT के अनुमानित मूल्य के साथ। किसी एक पर क्लिक करके उसकी पोस्ट खोलें।"
         },
         "voting_list_modal": {
             "no_upvotes_yet": "अभी कोई अपवोट नहीं",

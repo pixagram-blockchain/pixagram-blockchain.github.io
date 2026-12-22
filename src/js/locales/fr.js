@@ -900,6 +900,24 @@ export default {
             "pd_completes_on": "Se termine le {{date}}",
             "pd_first_payment_snack": "Premier versement de {{amount}} le {{date}}.",
             "trade": "Échanger",
+            "nfts": "NFT",
+            "nfts_estimated_at": "Valeur estimée : {{amount}}",
+            "how_nfts_are_estimated": "Une édition vaut le dernier prix payé pour l’une d’elles, ou le prix demandé le plus bas s’il est inférieur. Un NFT que personne n’a encore acheté n’est pas compté dans le total : sa carte affiche le prix demandé.",
+            "nfts_owned": "Possédés",
+            "nfts_created": "Créés",
+            "nft_creator": "Créateur",
+            "nft_editions": "Éditions : {{held}} / {{editions}}",
+            "nft_asking_price": "Prix demandé",
+            "nft_never_sold": "Jamais vendu",
+            "nfts_not_loaded": "Les NFT n’ont pas pu être chargés.",
+            "no_nfts_found": "Aucun NFT trouvé",
+            "nth_edition": { "one": "la {{n}}re édition", "other": "la {{n}}e édition" },
+            "nft_sold_you": "{{from}} vous a vendu {{edition}}",
+            "nft_sold_account": "{{from}} a vendu {{edition}} à {{account}}",
+            "nft_gave_you": "{{from}} vous a offert {{edition}}",
+            "nft_gave_account": "{{from}} a offert {{edition}} à {{account}}",
+            "nft_created_by_you": "Créé par vous",
+            "nft_created_by": "Créé par {{account}}",
         },
         "login_dialog": {
             "master_password_works_too": "Votre mot de passe maître fonctionne aussi.",
@@ -2771,7 +2789,9 @@ export default {
             "use_your_credits": "Utilisez vos crédits",
             "favorites": "Favoris",
             "your_saved_posts": "Vos publications enregistrées",
-            "this_tool": "Cet outil"
+            "this_tool": "Cet outil",
+            "developers": "Développeurs",
+            "build_on_pixa": "Développer sur la blockchain Pixa"
         },
         "settings_panel": {
             "60_authors_40_curators": "60 % auteurs / 40 % curateurs",
@@ -4085,7 +4105,8 @@ export default {
             "pxs": "{{label}} (PXS)",
             "the_purchasing_power_token_oriented_toward_the": "Le jeton du pouvoir d’achat — un supracoin référencé par oracle, qui vise la médiane mondiale de l’indice Big Mac. Transferts, conversions et épargne se trouvent dans cette vue.",
             "every_confirmed_on_chain_transaction_for_this": "Chaque transaction confirmée en chaîne pour ce compte — transferts, récompenses et opérations de Power.",
-            "tour": "Visite guidée"
+            "tour": "Visite guidée",
+            "every_nft_you_own_or_created_with": "Tous les NFT que vous possédez ou avez créés, avec une estimation de la valeur des vôtres. Cliquez sur l’un d’eux pour ouvrir sa publication."
         },
         "voting_list_modal": {
             "no_upvotes_yet": "Aucun vote positif pour l’instant",

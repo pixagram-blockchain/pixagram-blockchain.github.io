@@ -33,6 +33,7 @@ import CloseIcon from "@material-ui/icons/Close";
 import CallMadeRounded from "@material-ui/icons/CallMadeRounded";
 import CallReceivedRounded from "@material-ui/icons/CallReceivedRounded";
 import HistoryRounded from "@material-ui/icons/HistoryRounded";
+import LabelRounded from "@material-ui/icons/LabelRounded";
 import ListItemIcon from "@material-ui/core/ListItemIcon";
 import HandCoin from "../icons/HandCoin";
 import Transfer from "../icons/Transfer";
@@ -83,7 +84,7 @@ const PixaWalletExchangesDialog = lazyDialog(() => import("../components/PixaWal
 const TransactionInspector      = lazyDialog(() => import("../components/TransactionInspector"),      { name: "WalletTxInspector" });
 
 // ── First-open wallet tour ───────────────────────────────────────────────────
-// Walks the user through the wallet's views (main, PXP, PXA, PXS, history)
+// Walks the user through the wallet's views (main, PXP, PXA, PXS, NFTs, history)
 // the first time the wallet opens. Shares the app-wide tour storage entry
 // (same key Index.js uses) under the `wallet` flag, and the engine chunk is
 // only fetched when the tour actually fires.
@@ -120,11 +121,14 @@ import ExpandMoreRounded from "@material-ui/icons/ExpandMoreRounded";
 import DescriptionRounded from "@material-ui/icons/DescriptionRounded";
 import ShowChartRounded from "@material-ui/icons/ShowChartRounded";
 import WalletHistory from "./WalletHistory";
+import WalletNfts from "./WalletNfts";
 import { BalanceHistory } from "./AccountCharts";
 import { tr } from "./GDTowerKit";
 import RewardClaimAnimation from "./RewardClaimAnimation";
 import { cssBackgroundImage } from "../utils/safeUrl";
 import { normalizeHistoryOp, toHistoryRecord } from "../utils/chainOps";
+import { NFT_DECIMALS, NFT_SYMBOL, millisToNumber } from "../utils/nft";
+import { NO_HOLDINGS, createNftHoldings, holderOf } from "../utils/walletNfts";
 
 import { T } from "../utils/T";
 import { t } from "../utils/text";
@@ -327,12 +331,22 @@ const styles = theme => ({
         },
     },
     tabsDisactivated: {
+        // The tabs stand in a column, the last one, History, apart at its foot.
+        // In a window too short for all of them they get shorter.
+        "& .MuiTabs-flexContainer": {
+            height: "100%",
+            boxSizing: "border-box",
+            paddingBottom: "24px"
+        },
         "& .MuiTab-root": {
             minWidth: "88px",
+            height: "72px",
+            minHeight: "54px",
+            flexShrink: 1,
             borderRadius: "16px"
         },
         "& button:last-child": {
-            marginTop: "0px"
+            marginTop: "auto"
         },
         "& .MuiTab-labelIcon .MuiTab-wrapper > *:first-child": {
             width: "1.25em",
@@ -359,8 +373,6 @@ const styles = theme => ({
         "& span.MuiTabs-indicator": {
             zIndex: "-1",
             width: "100%",
-            height: "88px !important",
-            marginTop: -8,
             marginRight: 0,
             backgroundColor: "rgba(199,199,199,0)",
             borderRadius: "16px",
@@ -392,9 +404,23 @@ const styles = theme => ({
             marginTop: 8,
             marginBottom: 16,
             width: "calc(100% - 32px)",
+            // A row of 80px each, History at its end. Where five of them do
+            // not fit, they give way, none below the width of its label.
+            "& .MuiTabs-flexContainer": {
+                height: "auto",
+                paddingBottom: "0px",
+                paddingRight: "6px"
+            },
             "& .MuiTab-root": {
-                minWidth: "80px",
+                width: "80px",
+                minWidth: "min-content",
+                minHeight: "72px",
+                padding: "6px 4px",
                 borderRadius: "12px"
+            },
+            "& button:last-child": {
+                marginTop: "0px",
+                marginLeft: "auto"
             },
             "& .MuiTabs-horizontal": {
                 backgroundColor: "transparent",
@@ -418,15 +444,30 @@ const styles = theme => ({
                 borderRadius: "12px",
                 transition: "all 360ms cubic-bezier(0.4, 0, 0.2, 1) 0ms"
             },
-        }
+        },
+        "@media (max-width: 339.95px)": {
+            "& .MuiTab-root": {
+                fontSize: "0.75rem",
+            },
+        },
     },
     tabs: {
+        // The tabs stand in a column, the last one, History, apart at its foot.
+        // In a window too short for all of them they get shorter.
+        "& .MuiTabs-flexContainer": {
+            height: "100%",
+            boxSizing: "border-box",
+            paddingBottom: "24px"
+        },
         "& .MuiTab-root": {
             minWidth: "88px",
+            height: "72px",
+            minHeight: "54px",
+            flexShrink: 1,
             borderRadius: "16px"
         },
         "& button:last-child": {
-            marginTop: "0px"
+            marginTop: "auto"
         },
         "& .MuiTab-labelIcon .MuiTab-wrapper > *:first-child": {
             width: "1.25em",
@@ -453,12 +494,11 @@ const styles = theme => ({
         "& span.MuiTabs-indicator": {
             zIndex: "-1",
             width: "100%",
-            height: "88px !important",
-            marginTop: -8,
             marginRight: 0,
             backgroundColor: "#c7c7c7",
             borderRadius: "16px",
-            transform: "scale3d(0.875, 0.75, 1)",
+            // Inside the tab, whose height MUI gives it: 66px of 72.
+            transform: "scale3d(0.875, 0.917, 1)",
             transformOrigin: "50% 50%",
             transition: "all 360ms cubic-bezier(0.4, 0, 0.2, 1) 0ms"
         },
@@ -486,9 +526,23 @@ const styles = theme => ({
             marginTop: 8,
             marginBottom: 16,
             width: "calc(100% - 32px)",
+            // A row of 80px each, History at its end. Where five of them do
+            // not fit, they give way, none below the width of its label.
+            "& .MuiTabs-flexContainer": {
+                height: "auto",
+                paddingBottom: "0px",
+                paddingRight: "6px"
+            },
             "& .MuiTab-root": {
-                minWidth: "80px",
+                width: "80px",
+                minWidth: "min-content",
+                minHeight: "72px",
+                padding: "6px 4px",
                 borderRadius: "12px"
+            },
+            "& button:last-child": {
+                marginTop: "0px",
+                marginLeft: "auto"
             },
             "& .MuiTabs-horizontal": {
                 backgroundColor: "transparent",
@@ -507,11 +561,19 @@ const styles = theme => ({
                 marginBottom: -4,
                 marginRight: 0,
                 backgroundColor: "#c7c7c7",
+                // As wide as the tab: a narrow one is hardly wider than its label.
+                transform: "scale3d(1, 0.75, 1)",
                 transformOrigin: "50% 50%",
                 borderRadius: "12px",
                 transition: "all 360ms cubic-bezier(0.4, 0, 0.2, 1) 0ms"
             },
-        }
+        },
+        // The narrowest phones: five labels need a smaller print.
+        "@media (max-width: 339.95px)": {
+            "& .MuiTab-root": {
+                fontSize: "0.75rem",
+            },
+        },
     },
     flexColumn: {
         display: "flex",
@@ -1029,7 +1091,8 @@ const CustomTooltip = ({ active, payload, label, fiatRate = 1, currency = 'USD' 
     );
 };
 
-const COLORS = ['#ffffff', '#c7c7c7', '#888888'];
+// The overview gauge's slices: PXP, PXA, PXS, NFTs.
+const COLORS = ['#ffffff', '#c7c7c7', '#888888', '#4f4f4f'];
 
 // Scroll threshold in pixels for edge detection
 const SCROLL_EDGE_THRESHOLD = 10;
@@ -1299,7 +1362,7 @@ class PixaWalletDialog extends React.PureComponent {
             _selectedRange: 7,
             _data: PRICE_HISTORY_AVAILABLE ? [] : buildPlaceholderPriceSeries(7),
             _chartLoading: false,
-            _views: Array.of(<div className={props.classes.flexColumn}/>, <div className={props.classes.flexColumn}/>, <div className={props.classes.flexColumn}/>, <div className={props.classes.flexColumn}/>),
+            _views: Array.of(<div className={props.classes.flexColumn}/>, <div className={props.classes.flexColumn}/>, <div className={props.classes.flexColumn}/>, <div className={props.classes.flexColumn}/>, <div className={props.classes.flexColumn}/>),
             _bigmac: formatPriceChartData([
                 [1262304000000, 3.43],
                 [1277942400000, 3.53],
@@ -1419,6 +1482,9 @@ class PixaWalletDialog extends React.PureComponent {
             // Feeds the "people you've sent to before" quick-pick strip in
             // PixaWalletSendDialog. [{ username, image, name }]
             _recentRecipients: [],
+            // The NFTs the account holds and made, and what the ones it holds
+            // are worth (utils/walletNfts — a snapshot, replaced as a whole).
+            _nfts: NO_HOLDINGS,
             _walletLoaded: false,
             _LIQUID_SYMBOL: 'PXA',
             _DOLLAR_SYMBOL: 'PXS',
@@ -1440,11 +1506,49 @@ class PixaWalletDialog extends React.PureComponent {
     // every load and on unmount.
     _walletSeq = 0;
 
-    // Placeholders for the four detail views, as built in the constructor.
+    // Placeholders for the five detail views, as built in the constructor.
     _blank_views = () => {
         const cls = (this.state && this.state.classes || this.props.classes || {}).flexColumn;
-        return Array.of(<div className={cls}/>, <div className={cls}/>, <div className={cls}/>, <div className={cls}/>);
+        return Array.of(<div className={cls}/>, <div className={cls}/>, <div className={cls}/>, <div className={cls}/>, <div className={cls}/>);
     };
+
+    // ── NFTs ────────────────────────────────────────────────────────────────
+    // Read apart from the balances: they come from the indexer, a wallet can
+    // hold many of them, and their value moves with the PXS price alone, which
+    // is applied at render time.
+    _nft_source = null;
+
+    /** Read the NFTs of the wallet on screen, unless that was done moments ago. */
+    _load_nfts = () => {
+        const { api, account } = this.state;
+        const holder = holderOf(account);
+        if (!api || !api.nft || !holder) return;
+        if (!this._nft_source || this._nft_source.account !== holder || this._nft_source.api !== api) {
+            this._drop_nft_source();
+            const source = createNftHoldings({
+                api,
+                account: holder,
+                onChange: (_nfts) => { if (this._nft_source === source) this.setState({ _nfts }, () => this.forceUpdate()); },
+            });
+            this._nft_source = source;
+        }
+        this._nft_source.load();
+    };
+
+    _drop_nft_source = () => {
+        if (this._nft_source) this._nft_source.dispose();
+        this._nft_source = null;
+    };
+
+    /** USD value of the NFTs held: their estimate in PXS at the PXS price of the moment. */
+    _nfts_usd = () => millisToNumber(this.state._nfts.worth) * (Number(this.state._pxsUsdPrice) || 0);
+
+    /**
+     * The "estimated wealth" figure, in the header, at the centre of the
+     * overview's gauge and where a reward claim starts counting from: the
+     * tokens (`_totalUsd`) and the NFTs.
+     */
+    _headline_usd = () => (Number(this.state._totalUsd) || 0) + this._nfts_usd();
 
     componentWillReceiveProps(new_props) {
         const normalizedAccount = normalizeWalletAccount(new_props.account);
@@ -1467,7 +1571,11 @@ class PixaWalletDialog extends React.PureComponent {
         // The views cached for tabs not visited yet still hold the previous
         // wallet (its figures, its "you"/"it" wording) and slide into sight
         // during a swipe: start the new wallet from blank ones.
-        if (isNewAccount) merged._views = this._blank_views();
+        if (isNewAccount) {
+            merged._views = this._blank_views();
+            merged._nfts = NO_HOLDINGS;
+            this._drop_nft_source();
+        }
         this.setState(merged, () => {
             if (isNewlyClosed) {
                 if (this.state._tour_steps) this._finish_tour("closed");
@@ -1500,6 +1608,7 @@ class PixaWalletDialog extends React.PureComponent {
             }
             if (isNewlyOpened || isNewAccount) {
                 this._fetch_wallet_data();
+                this._load_nfts();
             }
         });
     }
@@ -1532,6 +1641,7 @@ class PixaWalletDialog extends React.PureComponent {
         window.addEventListener("resize", this._computeSize);
         this._recompute_chart();
         this._fetch_wallet_data();
+        this._load_nfts();
         this._refresh_fiat_rate();
         this._unsub_settings = subscribe_settings(() => this._refresh_fiat_rate());
         // Live prices: PXA is read from the market and PXS follows it, so both
@@ -1543,7 +1653,13 @@ class PixaWalletDialog extends React.PureComponent {
         if (emitter && typeof emitter.on === 'function') {
             this._prices_emitter = emitter;
             // A closed wallet catches up when it opens (it loads then anyway).
-            this._on_prices_updated = () => { if (this.state.open) this._fetch_wallet_data(); };
+            // The NFTs are read again along with the balances: one may have
+            // been bought, sold or received meanwhile.
+            this._on_prices_updated = () => {
+                if (!this.state.open) return;
+                this._fetch_wallet_data();
+                this._load_nfts();
+            };
             emitter.on('prices_updated', this._on_prices_updated);
         }
         if (this.state.open) this._maybe_start_tour();
@@ -2581,7 +2697,7 @@ class PixaWalletDialog extends React.PureComponent {
 
     /**
      * What a claim is about to pour into the wallet: the headline total before
-     * it (`_totalUsd`, the "estimated wealth" figure) and every pending reward
+     * it (the "estimated wealth" figure, NFTs included) and every pending reward
      * > 0 with its USD value, in filling order PXS → PXA → PXP (PXP is
      * PXA-denominated). null when nothing is pending.
      */
@@ -2596,7 +2712,7 @@ class PixaWalletDialog extends React.PureComponent {
         ]
             .filter((it) => it.amount > 0)
             .map((it) => ({ symbol: it.symbol, amount: it.amount, usd: it.amount * it.price }));
-        return items.length ? { startUsd: Number(s._totalUsd) || 0, items } : null;
+        return items.length ? { startUsd: this._headline_usd(), items } : null;
     };
 
     /**
@@ -2988,6 +3104,7 @@ class PixaWalletDialog extends React.PureComponent {
         // In-flight wallet loads and history pages land nowhere.
         this._walletSeq++;
         this._hist = null;
+        this._drop_nft_source();
         window.removeEventListener("resize", this._computeSize);
         if (this._unsub_settings) { this._unsub_settings(); this._unsub_settings = null; }
         if (this._prices_emitter && typeof this._prices_emitter.off === 'function') {
@@ -3007,7 +3124,7 @@ class PixaWalletDialog extends React.PureComponent {
     _computeSize = () => {
         const mobile = (window.innerWidth || document.documentElement.clientWidth || (document.body || document.getElementsByTagName('body')[0]).clientWidth) <= 960;
         if (this.state._view_right_mobile_enabled !== mobile) {
-            this.setState({_view_right_mobile_enabled: mobile}, () => { this._compute_tab_margin(); });
+            this.setState({_view_right_mobile_enabled: mobile}, () => { this.forceUpdate(); });
         }
     };
 
@@ -3132,7 +3249,7 @@ class PixaWalletDialog extends React.PureComponent {
         if (reason !== "closed") this._handle_tab_value_change({}, false);
     };
 
-    // Views in user order: main (overview), PXP, PXA, PXS, history. Each step
+    // Views in user order: main (overview), PXP, PXA, PXS, NFTs, history. Each step
     // switches the real view through _handle_tab_value_change, so the URL sync
     // via onViewChange behaves exactly as if the user tapped the tab.
     //
@@ -3176,9 +3293,16 @@ class PixaWalletDialog extends React.PureComponent {
             {
                 target: '[data-tour="wallet-tabs"] .MuiTab-root:nth-child(4)',
                 placement: sidePlacement,
+                title: t("components.pixa_wallet_dialog.nfts"),
+                content: t("components.tour.every_nft_you_own_or_created_with"),
+                onEnter: go(3),
+            },
+            {
+                target: '[data-tour="wallet-tabs"] .MuiTab-root:nth-child(5)',
+                placement: sidePlacement,
                 title: t("words.history"),
                 content: t("components.tour.every_confirmed_on_chain_transaction_for_this"),
-                onEnter: go(3),
+                onEnter: go(4),
             },
         ];
     };
@@ -3191,6 +3315,14 @@ class PixaWalletDialog extends React.PureComponent {
     // profile (utils/link): a plain click is _open_author, as before; a
     // Ctrl/Cmd or middle click opens the profile in another tab.
     _author_link = (username) => link(profilePath(username), () => this._open_author(username));
+
+    // An NFT of the NFTs tab: its post, on the post's own NFTs tab. The page
+    // under the wallet opens it when it can (Profile: closing the post then
+    // comes back to this tab); the address alone does it everywhere else.
+    _open_nft_post = (address) => {
+        if (typeof this.props.onOpenPost === 'function') this.props.onOpenPost(address);
+        else this.state._history.push(address);
+    }
 
     // A History row's round icon: open the one inspector on that record. The
     // icon's rect lets the inspector's own icon fly out of it.
@@ -3668,28 +3800,6 @@ class PixaWalletDialog extends React.PureComponent {
         this.setState({_keys_dialog_opened: ""}, () => { this.forceUpdate(); });
     }
 
-    setTabsRef = (el) => {
-        if(!el){return;}
-        this.setState({_tabs_el: el}, () => {
-            this._compute_tab_margin();
-        })
-    };
-
-    _compute_tab_margin = () => {
-        // A resize can land before the Tabs ref is set.
-        const el = this.state._tabs_el;
-        if (!el || typeof el.getBoundingClientRect !== 'function') return;
-        if(this.state._view_right_mobile_enabled){
-            const {width} = el.getBoundingClientRect();
-            this.setState({_margin_last_tab: Math.max(0, width-326)}, () => { this.forceUpdate(); });
-        }else {
-            // Clamped like the mobile branch: in a window too short for the
-            // column, a negative margin pulled History up over the PXS tab.
-            const {height} = el.getBoundingClientRect();
-            this.setState({_margin_last_tab: Math.max(0, height-312)}, () => { this.forceUpdate(); });
-        }
-    }
-
     // ── Reusable wallet sub-sections (PXA / PXS views) ───────────────────────
     // These mirror the "Delegations" / "Powering Down" sub-sections of the PXP
     // view: a `subTitle` heading, a short descriptive line, and a list styled
@@ -3951,7 +4061,6 @@ class PixaWalletDialog extends React.PureComponent {
             _savingsPxs,
             _pendingPixa,
             _pendingPxs,
-            _margin_last_tab,
             _bigmac,
             _data,
             _selectedRange,
@@ -3983,7 +4092,7 @@ class PixaWalletDialog extends React.PureComponent {
             _pxpUsd,
             _pixaUsd,
             _pxsUsd,
-            _totalUsd,
+            _nfts,
             _outgoingDelegations,
             _incomingDelegations,
             _walletHistory,
@@ -4022,14 +4131,17 @@ class PixaWalletDialog extends React.PureComponent {
         // from the PXP component — borrowed (delegated-in) stake never adds
         // value and lent (delegated-out) stake never removes it, so PXP
         // enters at its RAW owned figure. PXA/PXS keep full holdings (liquid
-        // + savings + in-flight). This drives the distribution arcs and the
-        // "% of wealth" splits. It is still intentionally LARGER than the
-        // headline _totalUsd (owned PXP + liquid/in-flight PXA/PXS): the gap
-        // is exactly savings, shown on the cards but not totalled.
+        // + savings + in-flight), and the NFTs held enter at their estimate.
+        // This drives the distribution arcs and the "% of wealth" splits. It
+        // is still intentionally LARGER than the headline (owned PXP +
+        // liquid/in-flight PXA/PXS + NFTs): the gap is exactly savings, shown
+        // on the cards but not totalled.
         // (_pxpUsd — the usable/effective valuation — keeps driving the
         // POWER view's usage story below.)
         const _pxpRawUsd = (Number(_ownPxp) || 0) * (Number(_pixaUsdPrice) || 0);
-        const _tokenTotalUsd = _pxpRawUsd + (Number(_pixaUsd) || 0) + (Number(_pxsUsd) || 0);
+        const _nftsUsd = this._nfts_usd();
+        const _holdingsUsd = _pxpRawUsd + (Number(_pixaUsd) || 0) + (Number(_pxsUsd) || 0) + _nftsUsd;
+        const _headlineUsd = this._headline_usd();
         // Total holdings per token = liquid + savings + pending (in-flight). Used
         // for the big number on each token tab and in the distribution legend.
         // The liquid-only _pixaBalance / _pxsBalance are still what gate
@@ -4057,21 +4169,26 @@ class PixaWalletDialog extends React.PureComponent {
         const fiatRate = Number.isFinite(Number(_fiatRate)) && Number(_fiatRate) > 0 ? Number(_fiatRate) : 1;
         const cur = _currency || 'USD';
         const fmtFiat = (usd, d = 0) => formatFiatFromUsd(usd, fiatRate, cur, d);
-        const totalFiatDisplay = fmtFiat(_totalUsd, 0);
+        const totalFiatDisplay = fmtFiat(_headlineUsd, 0);
         // Raw-valued (_pxpRawUsd) to match the raw pxpDisplay beside it —
         // the same basis the gauge arcs and % splits already run on.
         const pxpFiatDisplay = fmtFiat(_pxpRawUsd, 0);
         const pixaFiatDisplay = fmtFiat(_pixaUsd, 0);
         const pxsFiatDisplay = fmtFiat(_pxsUsd, 0);
-        const pxpPctDisplay = formatPercent(_tokenTotalUsd > 0 ? (_pxpRawUsd / _tokenTotalUsd) * 100 : 0, 1);
-        const pixaPctDisplay = formatPercent(_tokenTotalUsd > 0 ? (_pixaUsd / _tokenTotalUsd) * 100 : 0, 1);
-        const pxsPctDisplay = formatPercent(_tokenTotalUsd > 0 ? (_pxsUsd / _tokenTotalUsd) * 100 : 0, 1);
+        const pctOfHoldings = (usd) => formatPercent(_holdingsUsd > 0 ? (usd / _holdingsUsd) * 100 : 0, 1);
+        const pxpPctDisplay = pctOfHoldings(_pxpRawUsd);
+        const pixaPctDisplay = pctOfHoldings(_pixaUsd);
+        const pxsPctDisplay = pctOfHoldings(_pxsUsd);
+        const nftsPctDisplay = pctOfHoldings(_nftsUsd);
+        // Nothing is said of the NFTs' value, not even 0, before they are read.
+        const _nftsReady = _nfts.phase === "ready";
+        const nftsFiatDisplay = _nftsReady ? fmtFiat(_nftsUsd, 0) : "–";
         const hasRewards = _rewardPixa > 0 || _rewardPxs > 0 || _rewardPxp > 0;
         // White outline on the overview's "Rewards pending" card: only when
         // the viewer can claim them, i.e. their own wallet (on someone else's
         // the claim button is greyed out, so the card stays plain too).
         const rewardsCardLive = hasRewards && !!_itsOwnProfile;
-        const _hasAnyFunds = _totalUsd > 0 || _pxpBalance > 0 || _pixaHoldings > 0 || _pxsHoldings > 0;
+        const _hasAnyFunds = _headlineUsd > 0 || _pxpBalance > 0 || _pixaHoldings > 0 || _pxsHoldings > 0;
 
         // Live power-down schedule from the account's own withdraw fields
         // (to_withdraw / withdrawn are micro-VESTS, 1e6 = 1 VESTS): next
@@ -4103,27 +4220,27 @@ class PixaWalletDialog extends React.PureComponent {
         // When the account holds nothing the chart would otherwise compute
         // (0 / 0) * 360 for each arc, emitting NaN into SVG `d` attributes
         // (broken paths, NaN% labels). Substitute equal sentinel weights so
-        // each token shows ~33.3% in an evenly-divided empty gauge.
+        // the empty gauge is evenly divided; `shown` keeps the legend at 0.
+        // The NFTs' legend shows a dash until they have been read.
         const _emptyWallet = !_hasAnyFunds;
-        const _pxpSlice = _emptyWallet ? 1 : Math.round(_pxpRawUsd);
-        const _pixaSlice = _emptyWallet ? 1 : Math.round(_pixaUsd);
-        const _pxsSlice = _emptyWallet ? 1 : Math.round(_pxsUsd);
+        const _slice = (usd) => ({ value: _emptyWallet ? 1 : Math.round(usd), shown: Math.round(usd) || 0 });
         const portfolioData = [
-            { color: COLORS[0], name: 'PXP', icon: <PixaPower style={{transform: "scale(1.35)"}}/>, value: _pxpSlice, amount: Math.round(_ownPxp), symbol: 'PXP', val: 1},
-            { color: COLORS[1], name: 'PXA', icon: <PixaLiquid style={{transform: "scale(1.1)"}}/>,value: _pixaSlice, amount: Math.round(_pixaHoldings), symbol: 'PXA', val: 2 },
-            { color: COLORS[2], name: 'PXS', icon: <PixaSupra style={{transform: "scale(0.85)"}}/>,value: _pxsSlice, amount: Math.round(_pxsHoldings), symbol: 'PXS', val: 3 }
+            { color: COLORS[0], name: 'PXP', icon: <PixaPower style={{transform: "scale(1.35)"}}/>, ..._slice(_pxpRawUsd), amount: Math.round(_ownPxp), symbol: 'PXP', val: 1},
+            { color: COLORS[1], name: 'PXA', icon: <PixaLiquid style={{transform: "scale(1.1)"}}/>, ..._slice(_pixaUsd), amount: Math.round(_pixaHoldings), symbol: 'PXA', val: 2 },
+            { color: COLORS[2], name: 'PXS', icon: <PixaSupra style={{transform: "scale(0.85)"}}/>, ..._slice(_pxsUsd), amount: Math.round(_pxsHoldings), symbol: 'PXS', val: 3 },
+            { color: COLORS[3], labelColor: "rgba(255,255,255,0.95)", name: t("components.pixa_wallet_dialog.nfts"), icon: <LabelRounded/>, ..._slice(_nftsUsd), ...(_nftsReady ? null : { shown: null }), amount: _nfts.owned.length, symbol: 'NFT', val: 4 }
         ];
         // Centre figure of the overview gauge: the SAME value as the header
-        // "estimated wealth" button (_totalUsd), so the two can never
+        // "estimated wealth" button (_headline_usd), so the two can never
         // disagree. Account value counts what the account OWNS — own PXP
-        // (lent-out stake stays yours), plus liquid (+ in-flight) PXA/PXS —
-        // while borrowed (delegated-in) PXP is ignored (lent to the account,
-        // never yours) and savings stay off the headline. Passed as a Number
-        // so the chart's count-up math stays in number-space. The ARCS run on
-        // the same raw-PXP account-value basis (portfolioData /
-        // _tokenTotalUsd, savings included); totalValue only drives the
-        // centre number.
-        const _gaugeTotal = Number(_totalUsd) || 0;
+        // (lent-out stake stays yours), plus liquid (+ in-flight) PXA/PXS,
+        // plus the NFTs' estimate — while borrowed (delegated-in) PXP is
+        // ignored (lent to the account, never yours) and savings stay off the
+        // headline. Passed as a Number so the chart's count-up math stays in
+        // number-space. The ARCS run on the same raw-PXP account-value basis
+        // (portfolioData / _holdingsUsd, savings included); totalValue only
+        // drives the centre number.
+        const _gaugeTotal = _headlineUsd;
         // Net delegation effect printed under the centre figure: borrowed
         // (delegated-in) PXP is usable by the account without being owned
         // ("+ X {cur} (usable due to delegations)"), lent (delegated-out) PXP
@@ -4158,15 +4275,16 @@ class PixaWalletDialog extends React.PureComponent {
                                     currency={cur}
                                     fiatRate={fiatRate}
                                     onSliceClick={(slice) => {
-                                        // Navigate to the corresponding token tab. portfolioData
+                                        // Navigate to the corresponding tab. portfolioData
                                         // tags each slice with val: 1 (PXP), 2 (PXA), 3 (PXS),
-                                        // matching the Power/Pixa/Supra tabs at indices 0/1/2.
+                                        // 4 (NFTs), matching the Power/Pixa/Supra/NFTs tabs at
+                                        // indices 0/1/2/3.
                                         // (The previous switch on slice.name tested literals like
                                         // "Pixa" / "Supra" that never matched the real names
                                         // "PXP" / "PXA" / "PXS" — the legend was effectively
                                         // a no-op.)
                                         const tabIndex = (slice && slice.val) ? slice.val - 1 : -1;
-                                        if (tabIndex >= 0 && tabIndex <= 2) {
+                                        if (tabIndex >= 0 && tabIndex <= 3) {
                                             this._handle_tab_value_change({}, tabIndex);
                                         }
                                     }}
@@ -4177,7 +4295,7 @@ class PixaWalletDialog extends React.PureComponent {
 
                     {/* Quick Stats */}
                     <div style={{display: "flex", gap: "12px", flexWrap: "wrap"}}>
-                        <div className={rewardsCardLive ? `${classes.portfolioCard} ${classes.rewardsCardLive}` : classes.portfolioCard} onClick={() => {this._handle_tab_value_change({}, 3)}} style={{flex: "1 1 calc(50% - 6px)", backgroundImage: "url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MDAgNTAwIj4KICA8cGF0aCBkPSJNIDM3NC4wOTQgMzQzLjQyOSBDIDM2OC4wOTEgMzM3LjI3MiAzNjAuNTQ3IDMzNC4xOTQgMzUxLjc3MiAzMzQuMTk0IEwgMjQ0LjAxMiAzMzQuMTk0IEwgMjExLjk5MiAzMjIuOTU2IEwgMjE3LjA3MSAzMDguNDg2IEwgMjQ0LjAxMiAzMTguNzk5IEwgMjg3LjExNyAzMTguNzk5IEMgMjkyLjUwMyAzMTguNzk5IDI5Ni44MTUgMzE2LjY0MiAzMDAuMzU1IDMxMy4xMDMgQyAzMDMuODk2IDMwOS41NjIgMzA1LjU5IDMwNS4yNTMgMzA1LjU5IDMwMC40OCBDIDMwNS41OSAyOTIuMTY2IDMwMS41ODggMjg2LjQ3IDI5My41ODIgMjgzLjIzNyBMIDE4MS42NjYgMjQxLjgyNyBMIDE1MS42NDcgMjQxLjgyNyBMIDE1MS42NDcgMzgwLjM3NiBMIDI1OS40MDYgNDExLjE2NCBMIDM4My4wMjIgMzY0Ljk4MSBDIDM4My4xNzcgMzU2LjgyMSAzODAuMDk4IDM0OS41ODggMzc0LjA5NCAzNDMuNDI5IE0gMTIwLjg1OSAyNDEuODI3IEwgNTkuMDM0IDI0MS44MjcgTCA1OS4wMzQgNDExLjE2NCBMIDEyMC44NTkgNDExLjE2NCBMIDEyMC44NTkgMjQxLjgyNyBaIiBzdHlsZT0ic3Ryb2tlLXdpZHRoOiAxOyB0cmFuc2Zvcm0tYm94OiBmaWxsLWJveDsgdHJhbnNmb3JtLW9yaWdpbjogNTAlIDUwJTsgZmlsbDogcmdiKDI1NSwgMjU1LCAyNTUpOyBmaWxsLW9wYWNpdHk6IDAuMDU7IiB0cmFuc2Zvcm09Im1hdHJpeCgwLjgzODY3MSwgLTAuNTQ0NjM5LCAwLjU0NDYzOSwgMC44Mzg2NzEsIC0wLjAwMDAwNiwgLTAuMDAwMDA3KSI+PC9wYXRoPgogIDxwYXRoIGQ9Ik0gMzA5LjQyIDIzLjcyNCBDIDI5Mi45MTIgMjMuNjM2IDI3Ni44NDQgMzkuNTMxIDI4NC4xOCA1OS4yNzEgTCAyNTYuNDkzIDU5LjI3MSBDIDI0Ni44NDMgNTkuMjcxIDIzOS4wMjcgNjcuMDg3IDIzOS4wMjcgNzYuNzM5IEwgMjM5LjAyNyA5NC4yMDYgQyAyMzkuMDI3IDk5LjAyNyAyNDIuOTM4IDEwMi45MzkgMjQ3Ljc2IDEwMi45MzkgTCAzMjYuMzY0IDEwMi45MzkgTCAzMjYuMzY0IDc2LjczOSBMIDM0My44MyA3Ni43MzkgTCAzNDMuODMgMTAyLjkzOSBMIDQyMi40MzUgMTAyLjkzOSBDIDQyNy4yNTggMTAyLjkzOSA0MzEuMTcgOTkuMDI3IDQzMS4xNyA5NC4yMDYgTCA0MzEuMTcgNzYuNzM5IEMgNDMxLjE3IDY3LjA4NyA0MjMuMzQ0IDU5LjI3MSA0MTMuNzAzIDU5LjI3MSBMIDM4Ni4wMTYgNTkuMjcxIEMgMzk2LjIzNCAzMC43MTEgMzU3LjgwNiAxMC41MzYgMzQwLjA3NSAzNS4xNjQgTCAzMzUuMDk3IDQxLjgwMiBMIDMzMC4xMTkgMzQuOTkxIEMgMzI0LjYxNSAyNy4yMTggMzE3LjAxOCAyMy44MTIgMzA5LjQyIDIzLjcyNCBNIDMwOC44OTcgNDEuODAyIEMgMzE2LjY2OSA0MS44MDIgMzIwLjYgNTEuMjM1IDMxNS4wOTcgNTYuNzM4IEMgMzA5LjU5NiA2Mi4yNCAzMDAuMTYzIDU4LjMwOSAzMDAuMTYzIDUwLjUzNiBDIDMwMC4xNjMgNDUuNzA3IDMwNC4wNzUgNDEuODAyIDMwOC44OTcgNDEuODAyIE0gMzYxLjMgNDEuODAyIEMgMzY5LjA3MyA0MS44MDIgMzczLjAwNCA1MS4yMzUgMzY3LjUwMiA1Ni43MzggQyAzNjEuOTk4IDYyLjI0IDM1Mi41NjUgNTguMzA5IDM1Mi41NjUgNTAuNTM2IEMgMzUyLjU2NSA0NS43MDcgMzU2LjQ3OCA0MS44MDIgMzYxLjMgNDEuODAyIE0gMjQ3Ljc2IDExMS42NzIgTCAyNDcuNzYgMTgxLjU0NSBDIDI0Ny43NiAxOTEuMTg2IDI1NS41NzUgMTk5LjAxMiAyNjUuMjI3IDE5OS4wMTIgTCA0MDQuOTY5IDE5OS4wMTIgQyA0MTQuNjExIDE5OS4wMTIgNDIyLjQzNSAxOTEuMTg2IDQyMi40MzUgMTgxLjU0NSBMIDQyMi40MzUgMTExLjY3MiBMIDM0My44MyAxMTEuNjcyIEwgMzQzLjgzIDE4MS41NDUgTCAzMjYuMzY0IDE4MS41NDUgTCAzMjYuMzY0IDExMS42NzIgTCAyNDcuNzYgMTExLjY3MiBaIiBzdHlsZT0ic3Ryb2tlLXdpZHRoOiAxOyB0cmFuc2Zvcm0tYm94OiBmaWxsLWJveDsgdHJhbnNmb3JtLW9yaWdpbjogNTAlIDUwJTsgZmlsbDogcmdiKDI1NSwgMjU1LCAyNTUpOyBmaWxsLW9wYWNpdHk6IDAuMDU7IiB0cmFuc2Zvcm09Im1hdHJpeCgwLjgzODY3MSwgLTAuNTQ0NjM5LCAwLjU0NDYzOSwgMC44Mzg2NzEsIC0wLjAwMDAwNCwgLTAuMDAwMDEzKSI+PC9wYXRoPgo8L3N2Zz4K)", backgroundRepeat: "no-repeat", backgroundPosition: "90% 50%", backgroundSize: "30%", minWidth: "140px", padding: "16px"}}>
+                        <div className={rewardsCardLive ? `${classes.portfolioCard} ${classes.rewardsCardLive}` : classes.portfolioCard} onClick={() => {this._handle_tab_value_change({}, 4)}} style={{flex: "1 1 calc(50% - 6px)", backgroundImage: "url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MDAgNTAwIj4KICA8cGF0aCBkPSJNIDM3NC4wOTQgMzQzLjQyOSBDIDM2OC4wOTEgMzM3LjI3MiAzNjAuNTQ3IDMzNC4xOTQgMzUxLjc3MiAzMzQuMTk0IEwgMjQ0LjAxMiAzMzQuMTk0IEwgMjExLjk5MiAzMjIuOTU2IEwgMjE3LjA3MSAzMDguNDg2IEwgMjQ0LjAxMiAzMTguNzk5IEwgMjg3LjExNyAzMTguNzk5IEMgMjkyLjUwMyAzMTguNzk5IDI5Ni44MTUgMzE2LjY0MiAzMDAuMzU1IDMxMy4xMDMgQyAzMDMuODk2IDMwOS41NjIgMzA1LjU5IDMwNS4yNTMgMzA1LjU5IDMwMC40OCBDIDMwNS41OSAyOTIuMTY2IDMwMS41ODggMjg2LjQ3IDI5My41ODIgMjgzLjIzNyBMIDE4MS42NjYgMjQxLjgyNyBMIDE1MS42NDcgMjQxLjgyNyBMIDE1MS42NDcgMzgwLjM3NiBMIDI1OS40MDYgNDExLjE2NCBMIDM4My4wMjIgMzY0Ljk4MSBDIDM4My4xNzcgMzU2LjgyMSAzODAuMDk4IDM0OS41ODggMzc0LjA5NCAzNDMuNDI5IE0gMTIwLjg1OSAyNDEuODI3IEwgNTkuMDM0IDI0MS44MjcgTCA1OS4wMzQgNDExLjE2NCBMIDEyMC44NTkgNDExLjE2NCBMIDEyMC44NTkgMjQxLjgyNyBaIiBzdHlsZT0ic3Ryb2tlLXdpZHRoOiAxOyB0cmFuc2Zvcm0tYm94OiBmaWxsLWJveDsgdHJhbnNmb3JtLW9yaWdpbjogNTAlIDUwJTsgZmlsbDogcmdiKDI1NSwgMjU1LCAyNTUpOyBmaWxsLW9wYWNpdHk6IDAuMDU7IiB0cmFuc2Zvcm09Im1hdHJpeCgwLjgzODY3MSwgLTAuNTQ0NjM5LCAwLjU0NDYzOSwgMC44Mzg2NzEsIC0wLjAwMDAwNiwgLTAuMDAwMDA3KSI+PC9wYXRoPgogIDxwYXRoIGQ9Ik0gMzA5LjQyIDIzLjcyNCBDIDI5Mi45MTIgMjMuNjM2IDI3Ni44NDQgMzkuNTMxIDI4NC4xOCA1OS4yNzEgTCAyNTYuNDkzIDU5LjI3MSBDIDI0Ni44NDMgNTkuMjcxIDIzOS4wMjcgNjcuMDg3IDIzOS4wMjcgNzYuNzM5IEwgMjM5LjAyNyA5NC4yMDYgQyAyMzkuMDI3IDk5LjAyNyAyNDIuOTM4IDEwMi45MzkgMjQ3Ljc2IDEwMi45MzkgTCAzMjYuMzY0IDEwMi45MzkgTCAzMjYuMzY0IDc2LjczOSBMIDM0My44MyA3Ni43MzkgTCAzNDMuODMgMTAyLjkzOSBMIDQyMi40MzUgMTAyLjkzOSBDIDQyNy4yNTggMTAyLjkzOSA0MzEuMTcgOTkuMDI3IDQzMS4xNyA5NC4yMDYgTCA0MzEuMTcgNzYuNzM5IEMgNDMxLjE3IDY3LjA4NyA0MjMuMzQ0IDU5LjI3MSA0MTMuNzAzIDU5LjI3MSBMIDM4Ni4wMTYgNTkuMjcxIEMgMzk2LjIzNCAzMC43MTEgMzU3LjgwNiAxMC41MzYgMzQwLjA3NSAzNS4xNjQgTCAzMzUuMDk3IDQxLjgwMiBMIDMzMC4xMTkgMzQuOTkxIEMgMzI0LjYxNSAyNy4yMTggMzE3LjAxOCAyMy44MTIgMzA5LjQyIDIzLjcyNCBNIDMwOC44OTcgNDEuODAyIEMgMzE2LjY2OSA0MS44MDIgMzIwLjYgNTEuMjM1IDMxNS4wOTcgNTYuNzM4IEMgMzA5LjU5NiA2Mi4yNCAzMDAuMTYzIDU4LjMwOSAzMDAuMTYzIDUwLjUzNiBDIDMwMC4xNjMgNDUuNzA3IDMwNC4wNzUgNDEuODAyIDMwOC44OTcgNDEuODAyIE0gMzYxLjMgNDEuODAyIEMgMzY5LjA3MyA0MS44MDIgMzczLjAwNCA1MS4yMzUgMzY3LjUwMiA1Ni43MzggQyAzNjEuOTk4IDYyLjI0IDM1Mi41NjUgNTguMzA5IDM1Mi41NjUgNTAuNTM2IEMgMzUyLjU2NSA0NS43MDcgMzU2LjQ3OCA0MS44MDIgMzYxLjMgNDEuODAyIE0gMjQ3Ljc2IDExMS42NzIgTCAyNDcuNzYgMTgxLjU0NSBDIDI0Ny43NiAxOTEuMTg2IDI1NS41NzUgMTk5LjAxMiAyNjUuMjI3IDE5OS4wMTIgTCA0MDQuOTY5IDE5OS4wMTIgQyA0MTQuNjExIDE5OS4wMTIgNDIyLjQzNSAxOTEuMTg2IDQyMi40MzUgMTgxLjU0NSBMIDQyMi40MzUgMTExLjY3MiBMIDM0My44MyAxMTEuNjcyIEwgMzQzLjgzIDE4MS41NDUgTCAzMjYuMzY0IDE4MS41NDUgTCAzMjYuMzY0IDExMS42NzIgTCAyNDcuNzYgMTExLjY3MiBaIiBzdHlsZT0ic3Ryb2tlLXdpZHRoOiAxOyB0cmFuc2Zvcm0tYm94OiBmaWxsLWJveDsgdHJhbnNmb3JtLW9yaWdpbjogNTAlIDUwJTsgZmlsbDogcmdiKDI1NSwgMjU1LCAyNTUpOyBmaWxsLW9wYWNpdHk6IDAuMDU7IiB0cmFuc2Zvcm09Im1hdHJpeCgwLjgzODY3MSwgLTAuNTQ0NjM5LCAwLjU0NDYzOSwgMC44Mzg2NzEsIC0wLjAwMDAwNCwgLTAuMDAwMDEzKSI+PC9wYXRoPgo8L3N2Zz4K)", backgroundRepeat: "no-repeat", backgroundPosition: "90% 50%", backgroundSize: "30%", minWidth: "140px", padding: "16px"}}>
                             <Typography variant="body2" style={{color: "#999", marginBottom: "4px"}}>{t("components.pixa_wallet_dialog.rewards_pending")}</Typography>
                             <Typography variant="h6" className="monospace" style={{color: "#ffffff"}}>{fmtFiat(_rewardPixa * _pixaUsdPrice + _rewardPxs * _pxsUsdPrice + _rewardPxpInPixa * _pixaUsdPrice, 2)}</Typography>
                             <Typography variant="caption" style={{color: "#666"}}>{t("components.pixa_wallet_dialog.pxa_pxs_pxp", {
@@ -4579,6 +4697,39 @@ class PixaWalletDialog extends React.PureComponent {
                 break;
             case 3:
                 view = (
+                    <div className={classes.flexColumn2} key={"view-nfts"}>
+                        <div>
+                            <Typography component={"h2"} variant={"h6"} className={classes.subTitle}>
+                                <span>
+                                    <span className={classes.glowText + " monospace "}>{t("components.pixa_wallet_dialog.nfts")}{_nftsReady ? " " + formatInteger(_nfts.owned.length) + (_nfts.capped ? "+" : "") : ""}</span>
+                                    <Tooltip interactive enterTouchDelay={200} leaveTouchDelay={4000} classes={{ tooltip: classes.tooltipRoot }} title={<span className={classes.tooltip}>{t("components.pixa_wallet_dialog.how_nfts_are_estimated")}</span>}>
+                                        <IconButton aria-label={t("components.pixa_wallet_dialog.how_nfts_are_estimated")}><InfoOutlined/></IconButton>
+                                    </Tooltip>
+                                </span>
+                                <span>
+                                    <span className={"monospace"}>~ {nftsFiatDisplay}</span>
+                                    <span>{_nftsReady ? wealthShare(nftsPctDisplay) : "\u00a0"}</span>
+                                </span>
+                            </Typography>
+                            <Typography className={classes.pricedAt} variant="body2" color="textPrimary" component="p">{_nftsReady ? t("components.pixa_wallet_dialog.nfts_estimated_at", {
+                                amount: formatAmount(millisToNumber(_nfts.worth), NFT_SYMBOL, NFT_DECIMALS)
+                            }) : "\u00a0"}</Typography>
+                            <WalletNfts
+                                source={this._nft_source}
+                                holdings={_nfts}
+                                pxsUsd={Number(_pxsUsdPrice) || 0}
+                                fiatRate={fiatRate}
+                                currency={cur}
+                                own={!!_itsOwnProfile}
+                                onOpenPost={this._open_nft_post}
+                                onOpenAuthor={this._open_author}
+                            />
+                        </div>
+                    </div>
+                );
+                break;
+            case 4:
+                view = (
                     <div className={classes.flexColumn2} key={"view-four"}>
                         <div>
                             <Typography component={"h2"} variant={"h5"} style={{fontWeight: "600", color: "#ffffff"}} className={classes.subTitle}>
@@ -4643,7 +4794,6 @@ class PixaWalletDialog extends React.PureComponent {
                     </DialogTitle>
                     <Fade in={open} timeout={500}>
                         <Tabs
-                            ref={this.setTabsRef}
                             orientation="horizontal"
                             data-tour="wallet-tabs"
                             value={_tab_value}
@@ -4662,7 +4812,10 @@ class PixaWalletDialog extends React.PureComponent {
                                 <Tab label={t("components.pixa_wallet_dialog.supra")} icon={<PixaSupra style={{transform: "scale(1.125)"}} />} />
                             </Fade>
                             <Fade in={open} timeout={1200}>
-                                <Tab label={t("words.history")} icon={<HistoryRounded/>}  style={{marginLeft: _margin_last_tab}}/>
+                                <Tab label={t("components.pixa_wallet_dialog.nfts")} icon={<LabelRounded/>} />
+                            </Fade>
+                            <Fade in={open} timeout={1400}>
+                                <Tab label={t("words.history")} icon={<HistoryRounded/>}/>
                             </Fade>
                         </Tabs>
                     </Fade>
@@ -4715,7 +4868,6 @@ class PixaWalletDialog extends React.PureComponent {
             (<Card className={classes.dialogCard}>
                 <div style={{width: "128px"}}>
                     <Tabs
-                        ref={this.setTabsRef}
                         orientation="vertical"
                         data-tour="wallet-tabs"
                         value={_tab_value}
@@ -4734,7 +4886,10 @@ class PixaWalletDialog extends React.PureComponent {
                             <Tab label={t("components.pixa_wallet_dialog.supra")} icon={<PixaSupra style={{transform: "scale(1.125)"}} />} />
                         </Fade>
                         <Fade in={open} timeout={1200}>
-                            <Tab label={t("words.history")} icon={<HistoryRounded/>}  style={{marginTop: _margin_last_tab}}/>
+                            <Tab label={t("components.pixa_wallet_dialog.nfts")} icon={<LabelRounded/>} />
+                        </Fade>
+                        <Fade in={open} timeout={1400}>
+                            <Tab label={t("words.history")} icon={<HistoryRounded/>}/>
                         </Fade>
                     </Tabs>
                     <div style={{backgroundImage: cssBackgroundImage(account._profile?.profile_image), backgroundSize: "cover", backgroundPosition: "center", borderRadius: "21px", width: "88px", height: "88px", position: "absolute", top: "20px", left: "20px", cursor: "pointer", backgroundColor: "#000"}} className={"pixelated"}/>

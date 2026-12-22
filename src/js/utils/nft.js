@@ -20,9 +20,10 @@
 //
 // Everything a dialog checks before it lets anyone sign is here, shared by
 // the card menu ("Mint NFTs"), MintNftDialog, NftActionDialog and the NFTs tab
-// of PostDialog. Amounts are counted in thousandths of a PXS — integers — from
-// the digits themselves (utils/promotion's toMillis): nothing goes through a
-// float on its way to the chain.
+// of PostDialog. So is what an edition is estimated at (estimateOf), for the
+// NFTs tab of the wallet. Amounts are counted in thousandths of a PXS —
+// integers — from the digits themselves (utils/promotion's toMillis): nothing
+// goes through a float on its way to the chain.
 
 import { accountNameOf } from "./reblog";
 import { toMillis, millisToAsset, millisToNumber } from "./promotion";
@@ -205,6 +206,32 @@ export const saleSplitMillis = (priceMillis, royaltyBps, sellerIsCreator = false
     const bps = Math.max(0, Math.min(10000, Math.floor(Number(royaltyBps) || 0)));
     const royalty = sellerIsCreator ? 0 : Number((BigInt(price) * BigInt(bps)) / 10000n);
     return { royalty, seller: price - royalty };
+};
+
+// ── What an edition is worth ───────────────────────────────────────────────
+
+const NO_ESTIMATE = Object.freeze({ millis: 0, basis: "none" });
+
+/**
+ * What one edition of an NFT is worth, in thousandths of a PXS, as far as its
+ * market tells: the last price someone paid for one, or the lowest price one
+ * can be bought at right now when that is less (nobody pays more than the
+ * cheapest on offer). `basis` says which of the two: "last_sale" or "floor".
+ *
+ * An NFT nobody has bought an edition of has no estimate (0, "none"),
+ * whatever it is offered at. An asking price is the seller's alone to set and
+ * a wallet is a public page: counting it would let anyone print the wealth
+ * they like on theirs for the price of one mint.
+ *
+ * @param {object|null} nft - an NFT with its market summary, as api.nft's
+ *        getNft(), listCreated() and describe() answer it
+ * @returns {{millis: number, basis: ("last_sale"|"floor"|"none")}}
+ */
+export const estimateOf = (nft) => {
+    const last = nft && nft.last_sale ? toMillis(nft.last_sale.price) : 0;
+    if (last < 1) return NO_ESTIMATE;
+    const floor = nft.floor ? toMillis(nft.floor.price) : 0;
+    return floor > 0 && floor < last ? { millis: floor, basis: "floor" } : { millis: last, basis: "last_sale" };
 };
 
 // ── What a card knows ──────────────────────────────────────────────────────

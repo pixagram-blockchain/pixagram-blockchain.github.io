@@ -726,6 +726,24 @@ export default {
             "pd_completes_on": "Завершиться {{date}}",
             "pd_first_payment_snack": "Перша виплата {{amount}} — {{date}}.",
             "trade": "Торгувати",
+            "nfts": "NFT",
+            "nfts_estimated_at": "Орієнтовна вартість: {{amount}}",
+            "how_nfts_are_estimated": "Видання оцінюється за останньою сплаченою ціною або за найнижчою запитуваною, якщо вона менша. NFT, який ще ніхто не купив, до суми не входить: на його картці вказано запитувану ціну.",
+            "nfts_owned": "У власності",
+            "nfts_created": "Створені",
+            "nft_creator": "Автор",
+            "nft_editions": "Видання: {{held}} / {{editions}}",
+            "nft_asking_price": "Запитувана ціна",
+            "nft_never_sold": "Ще не продавався",
+            "nfts_not_loaded": "Не вдалося завантажити NFT.",
+            "no_nfts_found": "NFT не знайдено",
+            "nth_edition": { "other": "видання № {{n}}" },
+            "nft_sold_you": "Куплено в {{from}}: {{edition}}",
+            "nft_sold_account": "Куплено в {{from}}: {{edition}}",
+            "nft_gave_you": "Подарунок від {{from}}: {{edition}}",
+            "nft_gave_account": "Подарунок від {{from}}: {{edition}}",
+            "nft_created_by_you": "Створено вами",
+            "nft_created_by": "Автор: {{account}}",
         },
         "login_dialog": {
             "master_password_works_too": "Майстер-пароль теж підійде.",
@@ -2593,7 +2611,9 @@ export default {
             "use_your_credits": "Використайте свої кредити",
             "favorites": "Обране",
             "your_saved_posts": "Ваші збережені дописи",
-            "this_tool": "Цей інструмент"
+            "this_tool": "Цей інструмент",
+            "developers": "Розробникам",
+            "build_on_pixa": "Створюйте на блокчейні Pixa"
         },
         "settings_panel": {
             "60_authors_40_curators": "60% авторам / 40% кураторам",
@@ -3905,7 +3925,8 @@ export default {
             "pxs": "{{label}} (PXS)",
             "the_purchasing_power_token_oriented_toward_the": "Токен купівельної спроможності — supracoin з оракульним орієнтиром, націлений на світову медіану індексу Біг-Мака. Перекази, конвертації й заощадження — у цьому розділі.",
             "every_confirmed_on_chain_transaction_for_this": "Кожна підтверджена транзакція цього акаунта в блокчейні — перекази, винагороди й операції з power.",
-            "tour": "Тур"
+            "tour": "Тур",
+            "every_nft_you_own_or_created_with": "Усі NFT, якими ви володієте або які ви створили, з оцінкою вартості ваших. Натисніть на будь-який, щоб відкрити його допис."
         },
         "voting_list_modal": {
             "no_upvotes_yet": "Голосів «за» поки немає",

@@ -32,7 +32,7 @@ export const PAGE_ROUTES = [
         tabs: ""
     },
     {
-        page_regex: /^\/@([a-z0-9\.\-]+)(\/(posts|comments|replies|history))?(\/(followers|following|wallet)(\/(overview|power|pixa|supra|history))?)?/,
+        page_regex: /^\/@([a-z0-9\.\-]+)(\/(posts|comments|replies|history))?(\/(followers|following|wallet)(\/(overview|power|pixa|supra|nfts|history))?)?/,
         page_name: "profile",
         tabs: ""
     },
@@ -673,6 +673,11 @@ export const COMMUNITY_PORTALS = Object.freeze([
 // ⋮ menu (ToolbarMenuOption). Both read it from here, like the portal ids
 // above, so the two entry points cannot drift apart.
 export const HELP_TELEGRAM_URL = "https://t.me/omnibus_pixagram/1";
+
+// ── Developer site ─────────────────────────────────────────────────────
+// Where the left menu's "Developers" row leads (MenuContent): the site of
+// the Pixa chain — repositories, libraries, node software, wiki, explorer.
+export const DEVELOPERS_URL = "https://pixa.org/";
 
 // ── Reward beneficiary ─────────────────────────────────────────────────
 // Every post (blog and artwork) and every comment published from the app
