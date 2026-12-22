@@ -27,6 +27,10 @@
 // sanitize-html is deliberately NOT imported here: loadSanitizeHtml() fetches
 // it on demand, only where the native HTML Sanitizer API is missing.
 import { marked } from 'marked';
+import {
+    DEFAULT_IMAGE_PROXY_BASE, setImageProxyBase, getImageProxyBase,
+    throughImageProxy, fromImageProxy,
+} from './image-proxy';
 
 // ═══════════════════════════════════════════════════════════
 // Marked configuration (module-level, set once)
@@ -621,44 +625,14 @@ class ImageUtils {
 // Image Proxy
 // ═══════════════════════════════════════════════════════════
 
-/**
- * Default image proxy prefix — the deployed pixa-image-service worker.
- * @type {string}
- */
-export const DEFAULT_IMAGE_PROXY_BASE = 'https://pixa-image-service.p1x4.workers.dev/?url=';
-
-/**
- * Base URL of the image proxy worker. Every non-base64 image is rewritten to
- * sit behind it, so the browser never fetches a third-party origin directly.
- *
- * Module-level rather than per-call because safeHTML() — the component-side
- * guard — has no access to the api instance and must apply the same rule.
- * Defaults to the deployed worker, so proxying is on even if nothing calls
- * setImageProxyBase(); pass null to that to turn it off.
- *
- * @type {string|null} null disables proxying (images are emitted direct).
- */
-let IMAGE_PROXY_BASE = DEFAULT_IMAGE_PROXY_BASE;
-
-/**
- * Configure the image proxy prefix.
- *
- * The whole prefix is yours, so either URL shape works:
- *   'https://img.example.com/?url='   → query style
- *   'https://img.example.com/p/'      → path style
- * The original URL is appended encodeURIComponent'd, so query strings and
- * fragments in the source URL survive intact.
- *
- * @param {string|null} base — prefix, or null/'' to disable proxying
- */
-export function setImageProxyBase(base) {
-    IMAGE_PROXY_BASE = (typeof base === 'string' && base) ? base : null;
-}
-
-/** @returns {string|null} the configured prefix */
-export function getImageProxyBase() {
-    return IMAGE_PROXY_BASE;
-}
+// The proxy's address, and the rule for a bare picture address, live in
+// ./image-proxy.js: the first bundle the page loads needs them (through
+// utils/safeUrl.js) and must not bring this file along. They are exported
+// from here as before, and there is one address for both.
+export {
+    DEFAULT_IMAGE_PROXY_BASE, setImageProxyBase, getImageProxyBase,
+    throughImageProxy, fromImageProxy,
+};
 
 /**
  * sanitize-html `transformTags` handler for `<img>`.
@@ -688,7 +662,7 @@ function makeImgTransform(proxyBase) {
         // Resolved per call, not per factory call: SanitizeConfigs is built at
         // module load, before setImageProxyBase() runs. Capturing here would
         // freeze the base at null forever.
-        const base = proxyBase === undefined ? IMAGE_PROXY_BASE : proxyBase;
+        const base = proxyBase === undefined ? getImageProxyBase() : proxyBase;
 
         const drop = { tagName: 'img', attribs: {} };
         let src = (attribs.src || '').trim();

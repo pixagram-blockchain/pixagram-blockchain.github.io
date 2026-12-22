@@ -15,9 +15,16 @@
  * The <img> is draggable; ImageMovePlugin turns that drag into a move of
  * the node within the document (and keeps the browser's own copy-flavoured
  * handling, plus Chrome's implicit-File upload path, out of it).
+ *
+ * The node keeps the address its author gave (`__src`: what is saved, exported
+ * and written as markdown). The <img> shows it through the image proxy, as
+ * the published post will: the page is cross-origin isolated and would be
+ * refused the picture from its own host, an upload on the Arweave gateway
+ * included (utils/api/image-proxy.js).
  */
 
 import { DecoratorNode, $createTextNode } from 'lexical';
+import { throughImageProxy, fromImageProxy } from './api/image-proxy';
 
 /**
  * Single source of truth for "does this src get to render as an image?".
@@ -50,7 +57,10 @@ export class ImageNode extends DecoratorNode {
         return {
             img: () => ({
                 conversion: (domNode) => {
-                    const src = domNode.getAttribute('src') || '';
+                    // A picture copied out of the editor's own view carries
+                    // the proxied address it is shown with: take the one
+                    // behind it.
+                    const src = fromImageProxy(domNode.getAttribute('src') || '');
                     if (!src) return null;
                     const altText = domNode.getAttribute('alt') || '';
                     if (isRenderableImageSrc(src)) {
@@ -96,7 +106,7 @@ export class ImageNode extends DecoratorNode {
         const className = config && config.theme && config.theme.image;
         span.className = className || 'lexical-image';
         const img = document.createElement('img');
-        img.src = this.__src;
+        img.src = throughImageProxy(this.__src);
         img.alt = this.__altText;
         // Dragging the picture moves the node — ImageMovePlugin owns the
         // drag; without it a drag falls back to the browser's contenteditable
@@ -109,7 +119,7 @@ export class ImageNode extends DecoratorNode {
     updateDOM(prevNode, dom) {
         const img = dom.firstChild;
         if (img) {
-            if (prevNode.__src !== this.__src) img.src = this.__src;
+            if (prevNode.__src !== this.__src) img.src = throughImageProxy(this.__src);
             if (prevNode.__altText !== this.__altText) img.alt = this.__altText;
         }
         return false; // keep the existing DOM

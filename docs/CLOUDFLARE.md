@@ -268,9 +268,10 @@ That makes the page *cross-origin isolated*: `crossOriginIsolated` is `true`
 and `SharedArrayBuffer` exists, which is what WebAssembly threads are built
 on. The headers are set in two places that must agree,
 `worker/public/_headers` (static files) and `worker/src/isolation.js` (what
-the Worker answers itself). `worker/test/isolation.test.js` fails when they do
-not. The `<meta http-equiv>` form `template.html` used to carry does nothing
-in any browser and was removed.
+the Worker answers itself), and the development server sends them as well
+(`devServer.headers` in `webpack.config.js`). `worker/test/isolation.test.js`
+fails when the three do not agree. The `<meta http-equiv>` form
+`template.html` used to carry does nothing in any browser and was removed.
 
 **The headers allow threads; they start none.** Today the app's WebAssembly
 runs on one thread whatever the page says. The bundle imports the
@@ -295,23 +296,44 @@ Where the app stands (22 Dec 2026):
 
 | What | How it passes |
 |---|---|
-| Images in posts and comments | through the image proxy, which sends the header |
-| Artworks, profile pictures, covers | on chain (`data:`), or `/_art/…` on this site |
+| Pictures in posts and comments | through the image proxy, which sends the header: the sanitizer rewrites every `<img>` |
+| The cover of a written post: on its card, behind the open article, in the favourites list | through the image proxy (`throughImageProxy`, `utils/api/image-proxy.js`). A post written with another front end gives its cover as an address on another host |
+| A picture address from chain data in a CSS background | through the image proxy: `cssBackgroundImage` (`utils/safeUrl.js`) does it for every caller |
+| Pictures in the post editor, uploads to Arweave included | shown through the image proxy; the post keeps the address its author gave (`utils/ImageNode.js`) |
+| Pictures of the search service: results, suggestions, the originality check | asked for with CORS, which the service allows: `searchImage` (`components/search/searchApi.js`) puts `crossOrigin` on the `<img>` |
+| Guide videos of Governance → Methods (Arweave gateway) | asked for with CORS, which the gateway allows: `crossOrigin` on the `<video>` |
+| Artworks, profile pictures, profile covers | on chain (`data:`), or `/_art/…` on this site |
 | Turnstile | its script and its frame both send the header |
 | Cloudflare analytics beacon | sends the header |
 | Chain API and the app's other services | CORS requests |
 | Node latency probe (`utils/settings.js`) | a CORS `HEAD`. It was `no-cors`, which is blocked: every node read as unreachable |
 | Google / Apple pop-up of the sign-up | the link between the pop-up and the page is cut, so the answer arrives over the `BroadcastChannel` (`signin-callback.html` sends both ways) |
 
-Not covered: a profile, cover or portal picture given as an `https://` address
-on another host. No account has one (all 754 were read: 456 pictures and 180
-covers, every one on chain). One that did would show the empty tile unless its
-host sends the header; sending such pictures through the image proxy would
-lift that.
+The covers are the case to remember. Of the 147 latest written posts, 57 have
+their cover on another host (10 hosts, among them pixtopia.net,
+shape.pixtopia.net and files.peakd.com), and one of those hosts sends the
+header. Loaded as they are, nearly all of these covers would show nothing.
 
-So anything new the page loads from another host has to follow the rule: an
-image through the proxy, a script or frame only from a host that sends the
-header, everything else with CORS.
+Not covered: the picture of an account or a portal given as an `https://`
+address on another host and shown as an avatar (an `<img>`). No account has
+one (all 755 were read: 458 pictures and 181 covers, every one on chain). One
+that did would show its placeholder in the avatars, and its picture wherever
+it is a background.
+
+So anything new the page loads from another host has to follow the rule:
+
+- a picture whose address comes from the chain or from a user:
+  `throughImageProxy(address)` in an `<img>`, `cssBackgroundImage(address)`
+  in a style;
+- a picture, a video or a sound from a host that sends
+  `Access-Control-Allow-Origin`: `crossOrigin="anonymous"` on the element.
+  The image proxy only carries pictures;
+- a script or a frame: only from a host that sends the header;
+- everything else: `fetch` with CORS.
+
+`npm run dev` sends the two headers too (`devServer.headers` in
+`webpack.config.js`), so what the live site would refuse is refused on the
+developer's machine first.
 
 To check a deployment: `crossOriginIsolated` in the browser console answers
 `true`, and
@@ -329,8 +351,11 @@ Safari does not know the value and serves the page without isolation.
 
 ## Keeping it in step with the app
 
-- `worker/public/_headers` and `worker/src/isolation.js` carry the same two
-  headers (see "Cross-origin isolation").
+- `worker/public/_headers`, `worker/src/isolation.js` and `devServer.headers`
+  in `webpack.config.js` carry the same two headers (see "Cross-origin
+  isolation").
+- `DEFAULT_IMAGE_PROXY` in `worker/src/index.js` and `DEFAULT_IMAGE_PROXY_BASE`
+  in `src/js/utils/api/image-proxy.js` are the same address.
 - `worker/src/routes.js` mirrors `PAGE_ROUTES`, `POST_URL_REGEX` and
   `splitMetaPath` of `src/js/utils/constants.js`. An address the app knows and
   this file does not is answered with the app and a 404 status.
@@ -368,20 +393,33 @@ path as the committed build, all 349 files came out byte-identical to it; in
 another folder, 335 did, the rest differing by that path.
 
 **Cross-origin isolation** (22 Dec 2026), with the app built from source,
-served by `wrangler dev` and loaded in headless Chrome against the live chain
-API. `crossOriginIsolated` is true and no request is blocked on the landing
-page, a feed, an artwork, a written post with six pictures from the image
-proxy, a profile and a portal, at desktop and phone sizes, and in the Settings
-and sign-up dialogs. A `SharedArrayBuffer` is shared with a worker and written
-there. The node latencies show in Settings. Turnstile, on a test page with the
-same headers and Cloudflare's test key, gives a token. The answer of the
-sign-up pop-up arrives, through a stand-in provider on another site. A browser
-profile that holds the previous build's service worker updates by itself and
-is isolated after its one reload. Three unit tests keep the two places that
-set the headers in step.
+served by `wrangler dev` and loaded headless against the live chain API, in
+Chrome 159, Firefox 155 and WebKit 26.6 (Playwright's build of Safari's
+engine, on Linux). `crossOriginIsolated` is true and isolation refuses no
+request on 73 pages in Chrome and in Firefox, and on 41 of them in WebKit: the
+landing page, the feeds, all 29 portals, 15 written posts with their cover on
+another host (every host found), an artwork, profiles, four searches, six
+Governance tabs, and the Settings, sign-up, log-in, portals and team dialogs.
+In all three, covers show on the cards and behind the article through the
+image proxy, the search pictures load with one CORS request each, and a guide
+video of Governance → Methods plays. Three covers do not show, with or without
+isolation: their address is not a picture (a web page, a post, an expired
+link). In Chrome, at desktop and phone sizes: a `SharedArrayBuffer` is shared
+with a worker and written there, the node latencies show in Settings,
+Turnstile gives a token on a test page with the same headers and Cloudflare's
+test key, the answer of the sign-up pop-up arrives through a stand-in provider
+on another site, and a browser profile that holds the previous build's service
+worker updates by itself and is isolated after its one reload. The
+development server, started with the repository's configuration (file
+watching switched off, which the test machine could not provide), sends the
+two headers and serves an isolated app that shows the same covers. Eleven unit
+tests: four keep the three places that set the headers in step, seven hold
+the rule for a picture address (`worker/test/image-proxy.test.js`).
 
 **Not tested:** the workflow on GitHub itself (it passes `actionlint`), a
 deploy to a real Cloudflare account, `cf-big-assets.mjs` against real R2 (its
 commands were checked with a stand-in), the custom-domain cut-over, and
-Google's own tools. For cross-origin isolation: Safari and Firefox, the real
-Google and Apple sign-in pages, and the deployed site.
+Google's own tools. For cross-origin isolation: Safari itself on a Mac or an
+iPhone, what needs a signed-in account (the post editor, the favourites list,
+the wallet: their pictures were changed by reading the code), the real Google
+and Apple sign-in pages, and the deployed site.

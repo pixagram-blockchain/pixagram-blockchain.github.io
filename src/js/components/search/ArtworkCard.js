@@ -6,7 +6,7 @@ import withStyles from "@material-ui/core/styles/withStyles";
 import { link } from "../../utils/link";
 
 import { ARTWORK_RADIUS } from "./config";
-import { artworkPath } from "./searchApi";
+import { artworkPath, searchImage } from "./searchApi";
 
 // ── ArtworkCard ───────────────────────────────────────────────────────────────
 // The simplest possible card: the image, rounded corners, nothing else — no
@@ -86,7 +86,7 @@ export const ArtworkCard = React.memo(
                     }}
                 >
                     <img
-                        src={item.src}
+                        {...searchImage(item.src)}
                         alt={item.title || ""}
                         width={item.width || undefined}
                         height={item.height || undefined}

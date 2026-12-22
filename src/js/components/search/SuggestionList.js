@@ -14,6 +14,7 @@ import { t, useLanguage } from "../../utils/text";
 
 import { tr } from "./highlight";
 import { fold, splitSuggestion } from "./intent";
+import { searchImage } from "./searchApi";
 
 // ── SuggestionList ────────────────────────────────────────────────────────────
 // What the v3 Worker proposes for the text typed, at the top of the dropdown:
@@ -113,7 +114,7 @@ function Thumb({ classes, src, fallback: Fallback }) {
     const [failed, setFailed] = useState(false);
     const onError = useCallback(() => setFailed(true), []);
     if (!src || failed) return <Fallback />;
-    return <img className={classes.sugThumb} src={src} alt="" loading="lazy" decoding="async" draggable={false} onError={onError} />;
+    return <img className={classes.sugThumb} {...searchImage(src)} alt="" loading="lazy" decoding="async" draggable={false} onError={onError} />;
 }
 
 const SuggestionRow = React.memo(

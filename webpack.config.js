@@ -242,6 +242,15 @@ module.exports = {
         },
         hot: false,
         liveReload: false,
+        // The two headers production sends (worker/src/isolation.js), so that
+        // the page is cross-origin isolated here as well: a picture, a video
+        // or a script that production would refuse is refused in development
+        // too, where it is seen before it ships. Keep the values in step;
+        // worker/test/isolation.test.js checks them.
+        headers: {
+            "Cross-Origin-Opener-Policy": "same-origin",
+            "Cross-Origin-Embedder-Policy": "require-corp",
+        },
     },
     performance: {
         hints: process.env.NODE_ENV === "development" ? false: 'warning',

@@ -15,6 +15,7 @@ import DateLabel from './DateLabel';
 import usePostPortal from '../hooks/usePostPortal';
 import { HISTORY, POST_DRAWER_TAB_HASHES, profilePath } from '../utils/constants';
 import { postUrlOf } from '../utils/blogCard';
+import { throughImageProxy } from '../utils/api/image-proxy';
 import { link } from '../utils/link';
 import * as actions from '../actions/utils';
 import { voteSign } from '../utils/voteValue';
@@ -636,8 +637,11 @@ function PaperCardBlog({
 
     const renderImageContent = (isMobile = false) => (
         <>
+            {/* The cover of a post written elsewhere is an address on another
+                host: it is loaded through the image proxy, like the pictures
+                inside the post (utils/api/image-proxy.js). */}
             <img
-                src={data.image}
+                src={throughImageProxy(data.image)}
                 alt={data.title}
                 className={isMobile ? classes.cardImageMobile : classes.cardImage}
                 loading="lazy"

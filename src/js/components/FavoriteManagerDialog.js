@@ -27,6 +27,7 @@ import { HISTORY } from "../utils/constants";
 import { link } from "../utils/link";
 import * as actions from "../actions/utils";
 import * as favorites from "../utils/favorites";
+import { throughImageProxy } from "../utils/api/image-proxy";
 
 import { T } from "../utils/T";
 import { t, tk, tx, useLanguage } from "../utils/text";
@@ -514,7 +515,10 @@ const FavoriteRow = React.memo(function FavoriteRow({ classes, item, square, pix
             <ListItemIcon className={classes.thumbWrap}>
                 {item.image ? (
                     <img
-                        src={item.image}
+                        // An artwork is base64; the cover of a written post can
+                        // be an address on another host, loaded through the
+                        // image proxy (utils/api/image-proxy.js).
+                        src={throughImageProxy(item.image)}
                         alt=""
                         loading="lazy"
                         decoding="async"

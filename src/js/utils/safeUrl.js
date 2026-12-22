@@ -15,6 +15,8 @@
  * must go through here rather than rolling its own check.
  */
 
+import { throughImageProxy } from './api/image-proxy';
+
 // Characters a browser silently discards while parsing a URL, plus the
 // zero-width and bidi controls used to smuggle them past string comparisons.
 // Stripped BEFORE any scheme test — otherwise "java\tscript:" survives the
@@ -86,8 +88,19 @@ export function safeCssImageUrl(value) {
  * Build a CSS background-image value, falling back when the source is unusable.
  * Always emits the quoted form; combined with the allowlist above the quotes
  * cannot be closed early.
+ *
+ * An https address is loaded through the image proxy, as the pictures of a
+ * post are: the page is cross-origin isolated, and would be refused a
+ * background fetched straight from a host that does not allow embedding
+ * (see utils/api/image-proxy.js). A base64 image is used as it is.
  */
 export function cssBackgroundImage(value, fallback) {
     const safe = safeCssImageUrl(value) || safeCssImageUrl(fallback);
-    return safe ? `url("${safe}")` : 'none';
+    if (!safe) return 'none';
+    const proxied = throughImageProxy(safe);
+    if (proxied === safe) return `url("${safe}")`;
+    // Checked again: what goes into url() is the proxied address. Percent-
+    // encoding cannot add a character the allowlist forbids, but the prefix
+    // is configuration, and a prefix that did would otherwise end up here.
+    return `url("${safeCssImageUrl(proxied) || safe}")`;
 }

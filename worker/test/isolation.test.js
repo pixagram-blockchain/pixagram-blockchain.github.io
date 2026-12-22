@@ -45,3 +45,16 @@ test("every static file gets the same two headers as the pages (public/_headers)
         assert.equal(everyFile[name], value, `public/_headers, rule "/*": ${name}`);
     }
 });
+
+// `npm run dev` serves the app without the Worker. Its server has to isolate
+// the page as production does: otherwise a picture or a video that production
+// refuses loads in development, and the first place it is seen missing is the
+// live site. The file is read as text: loading it needs the app's dependencies.
+test("the development server sends the same two headers (webpack.config.js)", () => {
+    const config = readFileSync(new URL("../../webpack.config.js", import.meta.url), "utf8");
+    const block = /devServer:\s*\{[\s\S]*?headers:\s*\{([\s\S]*?)\}/.exec(config);
+    assert.ok(block, "webpack.config.js: devServer has no headers");
+    const sent = {};
+    for (const [, name, value] of block[1].matchAll(/["']([^"']+)["']\s*:\s*["']([^"']+)["']/g)) sent[name.toLowerCase()] = value;
+    assert.deepEqual(sent, { ...ISOLATION_HEADERS });
+});
