@@ -249,14 +249,156 @@ Keep Pages enabled until you are satisfied; then disable it and delete
 | `SITE_ORIGIN` | `https://pixagram.com` | written into canonical URLs, previews and sitemaps |
 | `API_NODES` | api.pixagram.com, pixarex.net, merlion.surf | tried in order |
 | `API_TIMEOUT_MS` | `2500` | per node; a page gives up after 5 s in all |
-| `IMAGE_PROXY_BASE` | the app's image proxy | `""` serves post images from their own address |
+| `IMAGE_PROXY_BASE` | the app's image proxy | `""` serves post images from their own address, which the page then blocks (see "Cross-origin isolation") |
 | `ART_UPSCALE` | `on` | `off`: pages use the original WebP (needed on the Free plan) |
 | `INDEX_NSFW` | `off` | `on`: NSFW posts are rendered, listed and marked `rating: adult` |
 | `SITEMAP_HEAD_PAGES` | `10` | pages of 20 new posts one Cron run reads |
 | `SITEMAP_BACKFILL_PAGES` | `20` | pages of 20 older posts per run until the chain has been read once |
 
+## Cross-origin isolation
+
+Every page and every static file is served with
+
+```
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Embedder-Policy: require-corp
+```
+
+That makes the page *cross-origin isolated*: `crossOriginIsolated` is `true`
+and `SharedArrayBuffer` exists, which is what WebAssembly threads are built
+on. The headers are set in two places that must agree,
+`worker/public/_headers` (static files) and `worker/src/isolation.js` (what
+the Worker answers itself), and the development server sends them as well
+(`devServer.headers` in `webpack.config.js`). `worker/test/isolation.test.js`
+fails when the three do not agree. The `<meta http-equiv>` form
+`template.html` used to carry does nothing in any browser and was removed.
+
+**What uses the threads: the upscaler's CPU renders.** xBRZ, CRT and hexagon
+are rendered on the CPU by default (`mode` in Settings), and in GPU mode too
+for CRT from 6x and hexagon from 8x. On an isolated page
+`src/js/utils/upscale-threads.js` starts one worker,
+`upscale-threads.worker.js`, which runs the package's threaded build
+(`@pixagram/upscaler/wasm-threads`) on two to four threads that share one
+memory. The pictures are byte for byte those of the single-threaded build.
+What changes is where they are made:
+
+- CRT and hexagon were rendered on the main thread, which stood still for the
+  length of the render. They are now rendered in the worker.
+- xBRZ was already rendered off the main thread, in `WasmXbrzPool`, whose
+  workers each have a memory of their own and copy their rows in and out. The
+  threaded build does that work in one shared memory.
+
+Every render the worker does not take goes the way it went before
+(`WasmXbrzPool` for xBRZ, the main thread for CRT and hexagon):
+
+| When | What happens |
+|---|---|
+| The page is not isolated (Safari with the softer header, a browser without `SharedArrayBuffer`) | no worker; every render the old way |
+| The worker's file or the threaded build does not load | off for that page, tried again on the next |
+| The worker is still starting 2.5 seconds after it was asked for | the renders waiting for it go the old way; the worker is used once it is up |
+| The start never answers (20 seconds) | off, and remembered on the device for a day (`pixa_upscale_threads_off` in `localStorage`), so the next visits do not wait |
+| The worker dies or stops answering | the renders it held go the old way; the next render starts a new worker, once per page |
+| No render for 30 seconds | the worker and its threads are ended; the next render starts them again (about a tenth of a second) |
+
+To see what a page does, in the browser console:
+
+```js
+__PIXA_RENDER_POOL_STATS__().cpuThreads
+// { supported: true, state: "running", threads: 3, renders: 15, failures: 0, lastError: "" }
+```
+
+`state` is `running`, `starting`, `idle` (ended for being idle, or not needed
+yet), `off` or `unsupported`.
+
+webpack emits the worker file and the threaded build by itself, from
+`new Worker(new URL(…))`. One rule in `webpack.config.js` is there for it: the
+script that starts the threads (wasm-bindgen-rayon) imports its own package
+folder, which webpack cannot resolve.
+
+**The ONNX models stay on one thread** (`numThreads: 1` in `utils/nsfw.js`,
+`@pixagram/eve`, `@pixagram/toxicity`). Threads were measured and gained
+nothing: in Chrome on two cores the picture classifier takes 5 to 7 ms a
+picture with one thread and 4 to 8 ms with two, and the text classifier is
+two to three times slower with two (7.8, 7.1 and 18.9 ms against 2.2, 4.0 and
+9.0 ms for three lengths of text). Models this small spend more on handing
+work to threads than they get back.
+
+**The rule that comes with it.** An isolated page loads from another host only
+what that host allows to be embedded:
+
+| Loaded with | Needs |
+|---|---|
+| `<img>`, CSS `url()`, `<script>`, `<video>`, `fetch(…, { mode: "no-cors" })` | `Cross-Origin-Resource-Policy: cross-origin` on the response |
+| `<iframe>` | that header, and an embedder policy on the framed document |
+| `fetch()` and XHR with CORS, WebSocket | nothing more |
+
+Anything else is blocked, and shows in the console as
+`net::ERR_BLOCKED_BY_RESPONSE.NotSameOriginAfterDefaultedToSameOriginByCoep`.
+
+Where the app stands (22 Dec 2026):
+
+| What | How it passes |
+|---|---|
+| Pictures in posts and comments | through the image proxy, which sends the header: the sanitizer rewrites every `<img>` |
+| The cover of a written post: on its card, behind the open article, in the favourites list | through the image proxy (`throughImageProxy`, `utils/api/image-proxy.js`). A post written with another front end gives its cover as an address on another host |
+| A picture address from chain data in a CSS background | through the image proxy: `cssBackgroundImage` (`utils/safeUrl.js`) does it for every caller |
+| Pictures in the post editor, uploads to Arweave included | shown through the image proxy; the post keeps the address its author gave (`utils/ImageNode.js`) |
+| Pictures of the search service: results, suggestions, the originality check | asked for with CORS, which the service allows: `searchImage` (`components/search/searchApi.js`) puts `crossOrigin` on the `<img>` |
+| Guide videos of Governance → Methods (Arweave gateway) | asked for with CORS, which the gateway allows: `crossOrigin` on the `<video>` |
+| Artworks, profile pictures, profile covers | on chain (`data:`), or `/_art/…` on this site |
+| Turnstile | its script and its frame both send the header |
+| Cloudflare analytics beacon | sends the header |
+| Chain API and the app's other services | CORS requests |
+| Node latency probe (`utils/settings.js`) | a CORS `HEAD`. It was `no-cors`, which is blocked: every node read as unreachable |
+| Google / Apple pop-up of the sign-up | the link between the pop-up and the page is cut, so the answer arrives over the `BroadcastChannel` (`signin-callback.html` sends both ways) |
+
+The covers are the case to remember. Of the 147 latest written posts, 57 have
+their cover on another host (10 hosts, among them pixtopia.net,
+shape.pixtopia.net and files.peakd.com), and one of those hosts sends the
+header. Loaded as they are, nearly all of these covers would show nothing.
+
+Not covered: the picture of an account or a portal given as an `https://`
+address on another host and shown as an avatar (an `<img>`). No account has
+one (all 755 were read: 458 pictures and 181 covers, every one on chain). One
+that did would show its placeholder in the avatars, and its picture wherever
+it is a background.
+
+So anything new the page loads from another host has to follow the rule:
+
+- a picture whose address comes from the chain or from a user:
+  `throughImageProxy(address)` in an `<img>`, `cssBackgroundImage(address)`
+  in a style;
+- a picture, a video or a sound from a host that sends
+  `Access-Control-Allow-Origin`: `crossOrigin="anonymous"` on the element.
+  The image proxy only carries pictures;
+- a script or a frame: only from a host that sends the header;
+- everything else: `fetch` with CORS.
+
+`npm run dev` sends the two headers too (`devServer.headers` in
+`webpack.config.js`), so what the live site would refuse is refused on the
+developer's machine first.
+
+To check a deployment: `crossOriginIsolated` in the browser console answers
+`true`, and
+
+```sh
+curl -sI https://pixagram.com/ | grep -i cross-origin
+```
+
+prints both headers.
+
+The softer value, `Cross-Origin-Embedder-Policy: credentialless`, lifts the
+rule for images, scripts and `no-cors` requests (they are then sent without
+the other host's cookies). Chrome, Edge and Firefox isolate the page with it.
+Safari does not know the value and serves the page without isolation.
+
 ## Keeping it in step with the app
 
+- `worker/public/_headers`, `worker/src/isolation.js` and `devServer.headers`
+  in `webpack.config.js` carry the same two headers (see "Cross-origin
+  isolation").
+- `DEFAULT_IMAGE_PROXY` in `worker/src/index.js` and `DEFAULT_IMAGE_PROXY_BASE`
+  in `src/js/utils/api/image-proxy.js` are the same address.
 - `worker/src/routes.js` mirrors `PAGE_ROUTES`, `POST_URL_REGEX` and
   `splitMetaPath` of `src/js/utils/constants.js`. An address the app knows and
   this file does not is answered with the app and a 404 status.
@@ -293,7 +435,60 @@ This used the delivered `package-lock.json`. Built in a folder with the same
 path as the committed build, all 349 files came out byte-identical to it; in
 another folder, 335 did, the rest differing by that path.
 
+**Cross-origin isolation** (22 Dec 2026), with the app built from source,
+served by `wrangler dev` and loaded headless against the live chain API, in
+Chrome 159, Firefox 155 and WebKit 26.6 (Playwright's build of Safari's
+engine, on Linux). `crossOriginIsolated` is true and isolation refuses no
+request on 73 pages in Chrome and in Firefox, and on 41 of them in WebKit: the
+landing page, the feeds, all 29 portals, 15 written posts with their cover on
+another host (every host found), an artwork, profiles, four searches, six
+Governance tabs, and the Settings, sign-up, log-in, portals and team dialogs.
+In all three, covers show on the cards and behind the article through the
+image proxy, the search pictures load with one CORS request each, and a guide
+video of Governance → Methods plays. Three covers do not show, with or without
+isolation: their address is not a picture (a web page, a post, an expired
+link). In Chrome, at desktop and phone sizes: a `SharedArrayBuffer` is shared
+with a worker and written there, the node latencies show in Settings,
+Turnstile gives a token on a test page with the same headers and Cloudflare's
+test key, the answer of the sign-up pop-up arrives through a stand-in provider
+on another site, and a browser profile that holds the previous build's service
+worker updates by itself and is isolated after its one reload. The
+development server, started with the repository's configuration (file
+watching switched off, which the test machine could not provide), sends the
+two headers and serves an isolated app that shows the same covers. Eleven unit
+tests: four keep the three places that set the headers in step, seven hold
+the rule for a picture address (`worker/test/image-proxy.test.js`).
+
+**Threaded upscaler** (22 Dec 2026), on a machine with two cores, in the same
+three browsers. The worker file the build ships was given 1074 renders (the
+three renderers, 13 scales from 1x to 32x, 11 sizes from 1 × 1 to 512 × 512,
+three kinds of picture) with 2, 3 and 4 threads: every output has the size
+and the SHA-256 of the single-threaded build's, in each browser and across
+the three. In the app, every CPU render of a feed goes through the worker in
+all three browsers, with xBRZ, CRT and hexagon, and the canvases of a feed
+are the same pixels as on a copy of the site served without the two headers
+(Chrome: 18 of 18 with xBRZ, 37 of 37 with hexagon, 36 of 37 with CRT, the
+last one an animation that also differs between two runs of the same copy).
+The worker starts in 100 to 170 ms. Opening an artwork with the CRT renderer
+kept the main thread still for 310 to 550 ms at a time; with the worker, for
+80 to 230 ms. An artwork that needs no new render keeps it still for 140 to
+190 ms, which is the dialog's own share. With hexagon the dialog's renders
+are small and the change is within the noise.
+The rows of the fallback table above were produced in Chrome through a
+stand-in edge that strips the two headers, or withholds or delays one file:
+the pictures were all rendered the old way, the first ones at most 2.5 seconds
+late in the cases that wait, and the next visit did not wait. One row was not:
+a worker that dies after it started is only covered by the unit tests. The
+development server runs the worker too. Fifteen unit tests drive
+`upscale-threads.js` against a stand-in worker, with the real waiting times
+on a mocked clock.
+
 **Not tested:** the workflow on GitHub itself (it passes `actionlint`), a
 deploy to a real Cloudflare account, `cf-big-assets.mjs` against real R2 (its
 commands were checked with a stand-in), the custom-domain cut-over, and
-Google's own tools.
+Google's own tools. For cross-origin isolation: Safari itself on a Mac or an
+iPhone, what needs a signed-in account (the post editor, the favourites list,
+the wallet: their pictures were changed by reading the code), the real Google
+and Apple sign-in pages, and the deployed site. For the threaded upscaler:
+Safari itself, a phone, and a machine with more than two cores (three and four
+threads were only checked for identical output, not for speed).

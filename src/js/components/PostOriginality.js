@@ -19,6 +19,7 @@ import CollectionsRounded from "@material-ui/icons/CollectionsRounded";
 import EmojiObjectsRounded from "@material-ui/icons/EmojiObjectsRounded";
 
 import { ORIGINALITY, MATCH, fetchOriginality, fetchSimilar, timeline } from "./search/originalityApi";
+import { searchImage } from "./search/searchApi";
 import timeAgo from "../utils/TimeAgo";
 import { t, useLanguage } from "../utils/text";
 import { T } from "../utils/T";
@@ -257,7 +258,7 @@ const MatchTile = React.memo(function MatchTile({ item, index, classes, reveal, 
             >
                 <ButtonBase component={openable ? "span" : undefined} tabIndex={openable ? -1 : undefined} className={classes.tileBox} style={{ height: TILE_H }}>
                     {reveal && item.src ? (
-                        <img src={item.src} alt={item.title || ""} decoding="async" draggable={false}
+                        <img {...searchImage(item.src)} alt={item.title || ""} decoding="async" draggable={false}
                              onLoad={done} onError={done} className={imgClass} style={delay} />
                     ) : null}
                     {reveal && !item.src ? <BrokenImageRounded className={classes.noImage} /> : null}
@@ -320,7 +321,7 @@ const IdeaTile = React.memo(function IdeaTile({ item, index, classes, reveal, ns
                             ? { role: "link", tabIndex: 0, onClick: open, onKeyDown: activateOnKey(open) }
                             : link(relatedHref(item), open))}>
                 {reveal ? (
-                    <img src={item.src} alt={item.title || ""} decoding="async" draggable={false}
+                    <img {...searchImage(item.src)} alt={item.title || ""} decoding="async" draggable={false}
                          onLoad={done} onError={done} className={imgClass} style={{ animationDelay: stagger(index) }} />
                 ) : null}
             </ButtonBase>

@@ -3,6 +3,7 @@
 import { COMMUNITY_ACCOUNT_RE, DEFAULT_COLORS, LIMITS, SEARCH_API_URL, SUGGEST_ROWS } from "./config";
 import { filtersToParams, hasFilters } from "./filters";
 import { wikiUrl } from "./wiki";
+import { throughImageProxy } from "../../utils/api/image-proxy";
 
 // ── pixagram-search Worker client ─────────────────────────────────────────────
 // GET /search?q=…&<filters> returns artworks and posts. Two Workers answer in two shapes:
@@ -63,6 +64,30 @@ function workerImage(v) {
     if (typeof v !== "string" || !v) return null;
     if (/^\/img\/[A-Za-z0-9._/-]+$/.test(v) && !v.includes("..")) return SEARCH_API_URL + v;
     return httpsUrl(v);
+}
+
+/**
+ * What an <img> needs to show a picture of a search result: spread it on the
+ * element, `<img {...searchImage(item.src)} … />`.
+ *
+ * The page is cross-origin isolated (worker/src/isolation.js), and is refused
+ * a picture from another host unless the answer allows it to be embedded
+ * (docs/CLOUDFLARE.md, "Cross-origin isolation").
+ *   - The search service sends its own pictures (/img/…) with
+ *     `Access-Control-Allow-Origin: *` and no `Cross-Origin-Resource-Policy`,
+ *     so they have to be asked for with CORS: that is `crossOrigin`. They are
+ *     not sent through the image proxy: they are the artwork's exact pixels,
+ *     and one hop is enough.
+ *   - Any other address (the cover of a written post) goes through the image
+ *     proxy, like the pictures inside a post.
+ */
+export function searchImage(src) {
+    if (typeof src !== "string" || !src) return { src: undefined };
+    // crossOrigin first: attributes are set in this order, and Safari starts
+    // loading as soon as it has the address. Set after it, the picture is
+    // asked for once without CORS (refused), then again with it.
+    if (src.startsWith(SEARCH_API_URL + "/")) return { crossOrigin: "anonymous", src };
+    return { src: throughImageProxy(src) };
 }
 
 /** App route of a post: /<category>/@<author>/<permlink> (what the feed/profile pages push). */

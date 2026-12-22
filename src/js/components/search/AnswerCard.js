@@ -14,7 +14,7 @@ import { link } from "../../utils/link";
 import { BODY_FOLD_CHARS, FOLLOW_UPS_SHOWN, SEARCHES_SHOWN } from "./config";
 import { tr } from "./highlight";
 import { citationNumbers, renderBlocks, renderInline, withMentions } from "./AnswerMarkdown";
-import { answerVote, artworkPath, modelLabel } from "./searchApi";
+import { answerVote, artworkPath, modelLabel, searchImage } from "./searchApi";
 
 // ── AnswerCard ────────────────────────────────────────────────────────────────
 // The answer to the question typed, above the results (useSearch.answer):
@@ -59,7 +59,7 @@ function AnswerThumb({ classes, item, onOpen }) {
     // (theme/overrides).
     return (
         <a className={classes.answerThumb} {...link(artworkPath(item), onClick)} data-nav="button" title={item.title ? item.title + " · @" + item.author : "@" + item.author}>
-            <img src={item.src} alt={item.title || ""} loading="lazy" decoding="async" draggable={false} onError={onError} />
+            <img {...searchImage(item.src)} alt={item.title || ""} loading="lazy" decoding="async" draggable={false} onError={onError} />
         </a>
     );
 }

@@ -178,8 +178,11 @@ const ProfileMobileCard = React.memo(({
     const username = account?.name || '';
     const customDisplayName = account?._profile?.display_name || null;
     const displayName = customDisplayName || username || t("components.profile_mobile_card.unknown");
-    const fallbackAvatar = `https://images.hive.blog/u/${username}/avatar`;
-    const profileBg = cssBackgroundImage(account?._profile?.profile_image, fallbackAvatar);
+    // No picture: the plain tile, as on desktop (ProfileSidebar). Not another
+    // chain's avatar for the same name, and nothing from a third-party host,
+    // which a cross-origin isolated page may not load.
+    const profileBg = cssBackgroundImage(account?._profile?.profile_image);
+    const profileTile = profileBg === "none" ? { backgroundColor: "#1e1e1e" } : { backgroundImage: profileBg };
     const description = account?._profile?.about || '';
 
     const mobileTitle = customDisplayName
@@ -203,7 +206,7 @@ const ProfileMobileCard = React.memo(({
                                here so the CardHeader's expand toggle doesn't fire too. */
                             <ButtonBase onClick={onOpenPicture} style={expanded ? PICTURE_BUTTON_OPENED : PICTURE_BUTTON_COLLAPSED}>
                                 <div className={(expanded ? classes.profileImageMobileOpened : classes.profileImageMobile) + " pixelated"}
-                                     style={{backgroundImage: profileBg}}
+                                     style={profileTile}
                                      alt={displayName + " (@" + username + ")"}>
                                 </div>
                             </ButtonBase>
@@ -224,7 +227,7 @@ const ProfileMobileCard = React.memo(({
                                     <Fade in={expanded} timeout={450}>
                                         <ButtonBase onClick={onOpenPicture} style={PICTURE_BUTTON_BIG}>
                                             <div className={classes.profileImageMobileBig + " pixelated"}
-                                                 style={{backgroundImage: profileBg}}
+                                                 style={profileTile}
                                                  alt={displayName + " (@" + username + ")"}>
                                                 {isOwnProfile && (
                                                     <IconButton onClick={handleEditClick} className={classes.menuButtonEdit}><Edit/></IconButton>

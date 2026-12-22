@@ -524,6 +524,14 @@ class GDMethods extends React.PureComponent {
                 {videoGuide &&
                     <video
                         className={classes.videoPlayer}
+                        // The page is cross-origin isolated: a video from
+                        // another host has to be asked for with CORS, which
+                        // the gateway allows (Access-Control-Allow-Origin: *).
+                        // Without this attribute it is refused, as the gateway
+                        // sends no Cross-Origin-Resource-Policy. It stays
+                        // above `src`: attributes are set in this order, and
+                        // Safari starts loading as soon as it has the address.
+                        crossOrigin="anonymous"
                         src={videoGuide.video}
                         controls
                         autoPlay

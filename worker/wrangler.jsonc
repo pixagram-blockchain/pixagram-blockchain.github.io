@@ -50,7 +50,9 @@
         // Per node. A page gives up after 5 s in all (PAGE_BUDGET_MS).
         "API_TIMEOUT_MS": "2500",
         // Same proxy as the app (utils/api/sanitizer.js). "" serves post
-        // images from their original address.
+        // images from their original address, which the page then blocks:
+        // it is cross-origin isolated (src/isolation.js), and the proxy is
+        // what sends the header that lets a picture through.
         "IMAGE_PROXY_BASE": "https://pixa-image-service.p1x4.workers.dev/?url=",
         // "on": artworks are also served enlarged to about 1200 px, as PNG,
         // for Google Images and share previews. Needs the Workers Paid plan
