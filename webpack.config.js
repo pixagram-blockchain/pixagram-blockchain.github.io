@@ -13,7 +13,7 @@ var HtmlWebpackPlugin = require("html-webpack-plugin");
 // path-separator differences.
 var NODE_SHIMS = /[\\/]node_modules[\\/](buffer-lite|buffer|process|events|util|assert|inherits|safe-buffer|readable-stream|string_decoder|stream-browserify|path-browserify|vm-browserify)[\\/]/;
 function isMui(module) {
-    return (module.resource || "").indexOf("@material-ui") !== -1;
+    return /@material-ui|@pixagram[\\/]material-ui-/.test(module.resource || "");
 }
 function isNodeShim(module) {
     return NODE_SHIMS.test(module.resource || "");
@@ -107,7 +107,7 @@ module.exports = {
                 mui: {
                     test: isMui,
                     minChunks: 1,
-                    minSize: 50000,
+                    minSize: 5000,
                     priority: 0,
                     reuseExistingChunk: true,
                 },
@@ -205,6 +205,19 @@ module.exports = {
             'process': path.join(__dirname, 'node_modules/process'),
             'readable-stream@4.1.0': path.join(__dirname, 'node_modules/readable-stream/lib/ours/browser.js'),
             "buffer": path.join(__dirname, 'node_modules/buffer-lite'),
+            // Material-UI is Pixagram's own fork of version 4
+            // (https://github.com/pixagram-blockchain/material-ui). The app and
+            // @material-ui/icons keep importing it under its original names,
+            // and these lines are the only place that says which package
+            // answers. The originals are still installed, as a peer
+            // dependency of the icons: without these lines they would be
+            // bundled again, silently. The icons come from their ES module
+            // build because the fork has no CommonJS one.
+            "@material-ui/core": "@pixagram/material-ui-core",
+            "@material-ui/lab": "@pixagram/material-ui-lab",
+            "@material-ui/pickers": "@pixagram/material-ui-pickers",
+            "@material-ui/styles": "@pixagram/material-ui-core/foundation/styles",
+            "@material-ui/icons": "@material-ui/icons/esm",
             "react": "preact/compat",
             "react-dom/test-utils": "preact/test-utils",
             "react-dom": "preact/compat",
