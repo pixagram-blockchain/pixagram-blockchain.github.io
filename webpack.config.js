@@ -28,6 +28,17 @@ var commonPlugins = [
     new webpack.NormalModuleReplacementPlugin(/^node:/, function (resource) {
         resource.request = resource.request.replace(/^node:/, '');
     }),
+    // The threaded build of the upscaler ('@pixagram/upscaler/wasm-threads',
+    // used by src/js/utils/upscale-threads.worker.js) starts its threads from
+    // a script of wasm-bindgen-rayon, which loads the module it belongs to as
+    // `import('../../..')`: its folder, three levels up. That folder has no
+    // package.json and no index.js, so webpack cannot tell which file is
+    // meant. It is the package's own entry for that build.
+    new webpack.NormalModuleReplacementPlugin(/^\.\.\/\.\.\/\.\.$/, function (resource) {
+        if (/[\\/]@pixagram[\\/]upscaler[\\/]dist[\\/]wasm-threads[\\/]snippets[\\/]/.test(resource.context || '')) {
+            resource.request = '@pixagram/upscaler/wasm-threads';
+        }
+    }),
     new webpack.ProvidePlugin({
         Buffer: ['buffer', 'Buffer'], // Provide Buffer globally
         process: 'process/browser' // Automatically provide process
@@ -245,7 +256,8 @@ module.exports = {
         // The two headers production sends (worker/src/isolation.js), so that
         // the page is cross-origin isolated here as well: a picture, a video
         // or a script that production would refuse is refused in development
-        // too, where it is seen before it ships. Keep the values in step;
+        // too, where it is seen before it ships, and the threaded upscaler
+        // (src/js/utils/upscale-threads.js) runs. Keep the values in step;
         // worker/test/isolation.test.js checks them.
         headers: {
             "Cross-Origin-Opener-Policy": "same-origin",

@@ -273,12 +273,55 @@ the Worker answers itself), and the development server sends them as well
 fails when the three do not agree. The `<meta http-equiv>` form
 `template.html` used to carry does nothing in any browser and was removed.
 
-**The headers allow threads; they start none.** Today the app's WebAssembly
-runs on one thread whatever the page says. The bundle imports the
-single-threaded build of `@pixagram/upscaler` (the threaded one is
-`@pixagram/upscaler/wasm-threads`, to be called from a worker), and the ONNX
-models are loaded with `numThreads: 1` (`utils/nsfw.js`, `@pixagram/eve`,
-`@pixagram/toxicity`).
+**What uses the threads: the upscaler's CPU renders.** xBRZ, CRT and hexagon
+are rendered on the CPU by default (`mode` in Settings), and in GPU mode too
+for CRT from 6x and hexagon from 8x. On an isolated page
+`src/js/utils/upscale-threads.js` starts one worker,
+`upscale-threads.worker.js`, which runs the package's threaded build
+(`@pixagram/upscaler/wasm-threads`) on two to four threads that share one
+memory. The pictures are byte for byte those of the single-threaded build.
+What changes is where they are made:
+
+- CRT and hexagon were rendered on the main thread, which stood still for the
+  length of the render. They are now rendered in the worker.
+- xBRZ was already rendered off the main thread, in `WasmXbrzPool`, whose
+  workers each have a memory of their own and copy their rows in and out. The
+  threaded build does that work in one shared memory.
+
+Every render the worker does not take goes the way it went before
+(`WasmXbrzPool` for xBRZ, the main thread for CRT and hexagon):
+
+| When | What happens |
+|---|---|
+| The page is not isolated (Safari with the softer header, a browser without `SharedArrayBuffer`) | no worker; every render the old way |
+| The worker's file or the threaded build does not load | off for that page, tried again on the next |
+| The worker is still starting 2.5 seconds after it was asked for | the renders waiting for it go the old way; the worker is used once it is up |
+| The start never answers (20 seconds) | off, and remembered on the device for a day (`pixa_upscale_threads_off` in `localStorage`), so the next visits do not wait |
+| The worker dies or stops answering | the renders it held go the old way; the next render starts a new worker, once per page |
+| No render for 30 seconds | the worker and its threads are ended; the next render starts them again (about a tenth of a second) |
+
+To see what a page does, in the browser console:
+
+```js
+__PIXA_RENDER_POOL_STATS__().cpuThreads
+// { supported: true, state: "running", threads: 3, renders: 15, failures: 0, lastError: "" }
+```
+
+`state` is `running`, `starting`, `idle` (ended for being idle, or not needed
+yet), `off` or `unsupported`.
+
+webpack emits the worker file and the threaded build by itself, from
+`new Worker(new URL(…))`. One rule in `webpack.config.js` is there for it: the
+script that starts the threads (wasm-bindgen-rayon) imports its own package
+folder, which webpack cannot resolve.
+
+**The ONNX models stay on one thread** (`numThreads: 1` in `utils/nsfw.js`,
+`@pixagram/eve`, `@pixagram/toxicity`). Threads were measured and gained
+nothing: in Chrome on two cores the picture classifier takes 5 to 7 ms a
+picture with one thread and 4 to 8 ms with two, and the text classifier is
+two to three times slower with two (7.8, 7.1 and 18.9 ms against 2.2, 4.0 and
+9.0 ms for three lengths of text). Models this small spend more on handing
+work to threads than they get back.
 
 **The rule that comes with it.** An isolated page loads from another host only
 what that host allows to be embedded:
@@ -416,10 +459,36 @@ two headers and serves an isolated app that shows the same covers. Eleven unit
 tests: four keep the three places that set the headers in step, seven hold
 the rule for a picture address (`worker/test/image-proxy.test.js`).
 
+**Threaded upscaler** (22 Dec 2026), on a machine with two cores, in the same
+three browsers. The worker file the build ships was given 1074 renders (the
+three renderers, 13 scales from 1x to 32x, 11 sizes from 1 × 1 to 512 × 512,
+three kinds of picture) with 2, 3 and 4 threads: every output has the size
+and the SHA-256 of the single-threaded build's, in each browser and across
+the three. In the app, every CPU render of a feed goes through the worker in
+all three browsers, with xBRZ, CRT and hexagon, and the canvases of a feed
+are the same pixels as on a copy of the site served without the two headers
+(Chrome: 18 of 18 with xBRZ, 37 of 37 with hexagon, 36 of 37 with CRT, the
+last one an animation that also differs between two runs of the same copy).
+The worker starts in 100 to 170 ms. Opening an artwork with the CRT renderer
+kept the main thread still for 310 to 550 ms at a time; with the worker, for
+80 to 230 ms. An artwork that needs no new render keeps it still for 140 to
+190 ms, which is the dialog's own share. With hexagon the dialog's renders
+are small and the change is within the noise.
+The rows of the fallback table above were produced in Chrome through a
+stand-in edge that strips the two headers, or withholds or delays one file:
+the pictures were all rendered the old way, the first ones at most 2.5 seconds
+late in the cases that wait, and the next visit did not wait. One row was not:
+a worker that dies after it started is only covered by the unit tests. The
+development server runs the worker too. Fifteen unit tests drive
+`upscale-threads.js` against a stand-in worker, with the real waiting times
+on a mocked clock.
+
 **Not tested:** the workflow on GitHub itself (it passes `actionlint`), a
 deploy to a real Cloudflare account, `cf-big-assets.mjs` against real R2 (its
 commands were checked with a stand-in), the custom-domain cut-over, and
 Google's own tools. For cross-origin isolation: Safari itself on a Mac or an
 iPhone, what needs a signed-in account (the post editor, the favourites list,
 the wallet: their pictures were changed by reading the code), the real Google
-and Apple sign-in pages, and the deployed site.
+and Apple sign-in pages, and the deployed site. For the threaded upscaler:
+Safari itself, a phone, and a machine with more than two cores (three and four
+threads were only checked for identical output, not for speed).

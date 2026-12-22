@@ -3,19 +3,27 @@
  *
  * Merges the former hexagonrenderwasm.js / crtWebgl.js / xbrzwasm.js /
  * render-pool.js into a single module. Paths per algorithm:
- *   - xBRZ: GPU (XbrzGpuRenderer) or CPU through WasmXbrzPool: all cores,
- *           off the main thread, byte-identical to the single-threaded
- *           WASM call (which remains the fallback if workers can't start)
- *   - CRT / HEX: GPU (WebGL2) or main-thread WASM
+ *   - xBRZ: GPU (XbrzGpuRenderer) or CPU
+ *   - CRT / HEX: GPU (WebGL2) or CPU
  *   - SQR: nearest-neighbour on a 2D canvas
  *   - TRI: not available in @pixagram/upscaler 0.4.x (no tri_upscale_config,
  *          no TriGpuRenderer); triF / cutF report an error instead of rendering
+ * A CPU render of xBRZ, CRT or HEX goes to the first of these that can take
+ * it, and all of them give the same bytes:
+ *   1. the threaded build in a worker (upscale-threads.js): several threads
+ *      on one shared memory, off the main thread. Only on a cross-origin
+ *      isolated page;
+ *   2. xBRZ only: WasmXbrzPool, bands of rows in up to 4 workers, off the
+ *      main thread, on any page;
+ *   3. the single-threaded WASM call, on the main thread.
  * Every GPU render falls back to WASM if the GPU throws (context loss,
  * device limits).
  *
  * Package entry points (@pixagram/upscaler 0.4.1+):
  *   '@pixagram/upscaler'       GPU renderers, presets, WasmXbrzPool
  *   '@pixagram/upscaler/wasm'  the WASM module (init, *_upscale_config, get_memory)
+ *   '@pixagram/upscaler/wasm-threads'  the same module built for threads;
+ *                              only upscale-threads.worker.js imports it
  *
  * Public API:
  *   xbrzF(image_data, scale, callback, terminate, id, mode)
@@ -106,6 +114,7 @@ import {
 } from '@pixagram/upscaler';
 import { idle } from "./idle";
 import { ColdStore } from "./memory-kit";
+import { threadedUpscale, threadedUpscaleStats } from "./upscale-threads";
 // The WASM module is its own entry point: the package root exports only the
 // GPU renderers, presets and helpers, so importing init / *_upscale_config
 // from '@pixagram/upscaler' resolves to undefined.
@@ -141,9 +150,11 @@ function isGpuMode(mode) {
  * blocks on a WASM download. A failed init is forgotten, so the next CPU
  * render retries.
  *
- * There is no thread pool to start: @pixagram/upscaler/wasm is
- * single-threaded, and multi-core xBRZ comes from WasmXbrzPool below,
- * which needs neither SharedArrayBuffer nor cross-origin isolation.
+ * There is no thread pool to start here: @pixagram/upscaler/wasm is
+ * single-threaded. Threads are upscale-threads.js's (the threaded build,
+ * in a worker, on a cross-origin isolated page), and multi-core xBRZ
+ * without them comes from WasmXbrzPool below, which needs neither
+ * SharedArrayBuffer nor cross-origin isolation.
  */
 function ensureUpscalerReady() {
     return (globalThis.__upscalerReady ??= init().then(
@@ -177,7 +188,9 @@ function wasmResultToImageData(r) {
 }
 
 // ── Multi-core CPU xBRZ ──────────────────────────────────────────────
-// CPU-mode xBRZ runs in a WasmXbrzPool: the image is split into bands of
+// Where the threaded build cannot run (upscale-threads.js: a page that is
+// not cross-origin isolated, or a start that failed), CPU-mode xBRZ runs in
+// a WasmXbrzPool: the image is split into bands of
 // rows rendered on all cores in module workers, so the main thread stays
 // free for scrolling, and the result is byte-identical to
 // xbrz_upscale_config. Created on first use; if the workers can't start
@@ -225,7 +238,33 @@ function disposeXbrzPoolWhenIdle() {
 
 const XBRZ_CPU = XBRZ_PRESETS.smooth; // same preset as the GPU path
 
+// What each kernel takes after `scale`. One list per algorithm, given to the
+// threaded build (upscale-threads.js) and to the single-threaded call alike,
+// so the two can never be handed different settings.
+const XBRZ_ARGS = [
+    XBRZ_CPU.equalColorTolerance, XBRZ_CPU.centerDirectionBias,
+    XBRZ_CPU.dominantDirectionThreshold, XBRZ_CPU.steepDirectionThreshold,
+];
+// warpX, warpY, scanHardness, scanOpacity, maskOpacity, then enableWarp,
+// enableScanlines, enableMask: the values of the GPU path in crtUpscale().
+const CRT_ARGS = [0.015, 0.02, -4.0, 0.5, 0.3, true, true, true];
+// The raw wasm export takes numbers, not the strings the GPU options
+// accept: orientation 0 = flat-top (1 = pointy-top), colors are
+// 0xRRGGBBAA u32 values. The old per-file version passed strings here
+// and only worked through implicit >>>0 coercion to 0.
+const HEX_ARGS = [
+    /* orientation  */ 0,
+    /* draw_borders */ false,
+    /* border_color */ 0x00000000,
+    /* thickness    */ 0,
+    /* background   */ 0x00000000,
+];
+
 async function xbrzCpu(imgd, scale) {
+    // On a cross-origin isolated page: the threaded build, in its worker.
+    // null when it is not available or did not manage: carry on as before.
+    const threaded = await threadedUpscale("xbrz", imgd, scale, XBRZ_ARGS);
+    if (threaded) return threaded;
     // The pool clamps scales to 2..8; the WASM call clamps to 1..8. Above 1x
     // both give identical output, so only scale < 2 stays on the main thread.
     if (scale >= 2) {
@@ -245,9 +284,7 @@ async function xbrzCpu(imgd, scale) {
         }
     }
     await ensureUpscalerReady();
-    const r = xbrz_upscale_config(imgd.data, imgd.width, imgd.height, scale,
-        XBRZ_CPU.equalColorTolerance, XBRZ_CPU.centerDirectionBias,
-        XBRZ_CPU.dominantDirectionThreshold, XBRZ_CPU.steepDirectionThreshold);
+    const r = xbrz_upscale_config(imgd.data, imgd.width, imgd.height, scale, ...XBRZ_ARGS);
     return wasmResultToImageData(r);
 }
 
@@ -631,11 +668,13 @@ async function crtUpscale(imgd, scale, mode = "CPU") {
         });
         if (out) return out;
     }
-    // WASM/CPU path (main thread).
+    // WASM/CPU path: the threaded build in its worker where the page allows
+    // it (upscale-threads.js), the main thread otherwise.
     disposeGpu("crt");
+    const threaded = await threadedUpscale("crt", imgd, scale, CRT_ARGS);
+    if (threaded) return threaded;
     await ensureUpscalerReady();
-    const r = crt_upscale_config(imgd.data, imgd.width, imgd.height, scale,
-        0.015, 0.02, -4.0, 0.5, 0.3, true, true, true);
+    const r = crt_upscale_config(imgd.data, imgd.width, imgd.height, scale, ...CRT_ARGS);
     return wasmResultToImageData(r);
 }
 
@@ -652,17 +691,10 @@ async function hexUpscale(imgd, scale, mode = "CPU") {
         if (out) return out;
     }
     disposeGpu("hex");
+    const threaded = await threadedUpscale("hex", imgd, scale, HEX_ARGS);
+    if (threaded) return threaded;
     await ensureUpscalerReady();
-    // The raw wasm export takes numbers, not the strings the GPU options
-    // accept: orientation 0 = flat-top (1 = pointy-top), colors are
-    // 0xRRGGBBAA u32 values. The old per-file version passed strings here
-    // and only worked through implicit >>>0 coercion to 0.
-    const r = hex_upscale_config(imgd.data, imgd.width, imgd.height, scale,
-        /* orientation  */ 0,
-        /* draw_borders */ false,
-        /* border_color */ 0x00000000,
-        /* thickness    */ 0,
-        /* background   */ 0x00000000);
+    const r = hex_upscale_config(imgd.data, imgd.width, imgd.height, scale, ...HEX_ARGS);
     return wasmResultToImageData(r);
 }
 
@@ -1617,6 +1649,10 @@ if (typeof window !== 'undefined') {
             // could not start and CPU xBRZ runs on the main thread), and
             // again after the pool is ended for being idle.
             cpuXbrzWorkers: xbrzPoolInstance ? xbrzPoolInstance.size : 0,
+            // The threaded build (upscale-threads.js): whether this page can
+            // run it, whether its worker is up, with how many threads, and
+            // how many CPU renders it has made.
+            cpuThreads: threadedUpscaleStats(),
             // Animated GIF / WebP: workers, decoders open in them, players.
             animations: {
                 workers: animPoolInstance ? animPoolInstance.size : 0,
