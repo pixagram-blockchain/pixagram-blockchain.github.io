@@ -6,6 +6,7 @@
  *   ?pwa=open-file        file_handlers (the files arrive through launchQueue)
  *   ?pwa=share&id=…       share_target (the service worker stored the shared files)
  *   ?pwa=protocol&uri=…   protocol_handlers (web+pixagram:)
+ *   ?pwa=notifications    a push notification was tapped: open the bell
  *   launchQueue           launch_handler "focus-existing": route inside the open window
  * plus the Window Controls Overlay title bar, background sync, periodic
  * background sync and a push-subscription helper (window.PixagramPWA).
@@ -183,23 +184,40 @@
         appNavigate("/" + rest.replace(/^\/+/, ""));
     }
 
+    // ── a push notification was tapped: the bell ──────────────────────
+    // The menu owns the notification list (components/MenuContent.js). It is
+    // told with an event, and with a mark it reads when it mounts: on a cold
+    // start this file runs before the menu exists. The menu waits for the
+    // session to be restored before it opens anything.
+    var ACCOUNT_NAME = /^[a-z][a-z0-9.\-]{2,15}$/;
+
+    function openNotifications(account) {
+        var detail = { at: Date.now(), account: ACCOUNT_NAME.test(account || "") ? account : null };
+        window.__pxgOpenNotifications = detail;
+        window.dispatchEvent(new CustomEvent("pixagram:open-notifications", { detail: detail }));
+    }
+
     // ── ?pwa=… launch URLs ────────────────────────────────────────────
-    function handleLaunchUrl(u) {
+    // `again`: the address comes from the service worker (a notification
+    // tapped while the app is open), which may send the very same one twice.
+    function handleLaunchUrl(u, again) {
         var action = u.searchParams.get("pwa");
         if (!action) return false;
         var once = u.searchParams.toString();
-        if (handledLaunches[once]) return true;  // initial URL and launchQueue may both deliver it
+        if (handledLaunches[once] && !again) return true;  // initial URL and launchQueue may both deliver it
         handledLaunches[once] = true;
         var id = u.searchParams.get("id");
         var uri = u.searchParams.get("uri");
+        var account = u.searchParams.get("account");
         if (u.href === location.href) {
             // drop our parameters from the address bar, keep the router's state
-            ["pwa", "id", "uri", "error"].forEach(function (k) { u.searchParams.delete(k); });
+            ["pwa", "id", "uri", "error", "account"].forEach(function (k) { u.searchParams.delete(k); });
             history.replaceState(history.state, "", u.pathname + (u.search || "") + u.hash);
         }
         if (action === "create") openCreate();
         else if (action === "share") consumeShare(id);
         else if (action === "protocol") handleProtocol(uri);
+        else if (action === "notifications") openNotifications(account);   // over whatever page is showing
         else if (action === "open-file" && !FEED_PAGE.test(location.pathname)) appNavigate(FEED_PATH);
         return true;
     }
@@ -235,8 +253,16 @@
     if ("serviceWorker" in navigator) {
         navigator.serviceWorker.addEventListener("message", function (e) {
             var d = e.data || {};
-            if (d.type === "pixagram:navigate") appNavigate(d.url);
+            if (d.type === "pixagram:navigate") {
+                // An address with ?pwa=… is a launch, not a page: a tapped
+                // notification opens the bell over the page that is showing.
+                var target = null;
+                try { target = new URL(String(d.url || ""), location.origin); } catch (err) { target = null; }
+                if (!target || target.origin !== location.origin || !handleLaunchUrl(target, true)) appNavigate(d.url);
+            }
             else if (d.type === "pixagram:back-online") window.dispatchEvent(new CustomEvent("pixagram:back-online"));
+            // A push arrived while the app is open: the bell refreshes its count.
+            else if (d.type === "pixagram:push") window.dispatchEvent(new CustomEvent("pixagram:push", { detail: d.info || null }));
             else if (d.type === "pixagram:push-subscription") {
                 subscriptionListeners.forEach(function (fn) { try { fn(d.subscription); } catch (err) { /* listener */ } });
             }
@@ -296,6 +322,10 @@
     window.PixagramPWA = {
         navigate: appNavigate,
         openCreate: openCreate,
+        openNotifications: openNotifications,
+        // The app itself subscribes through src/js/utils/push.js (Settings →
+        // Notifications), which also registers the device with the Worker;
+        // the three helpers below are the bare browser side of it.
         // Call from a user gesture (e.g. a "Notify me" toggle in Settings).
         // vapidPublicKey: the base64url VAPID public key of your push server.
         // Resolves with the subscription JSON to POST to that server.

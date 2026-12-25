@@ -68,6 +68,15 @@
 //     once the header has folded, the next 90px of scroll take them away
 //     too, and the bar rises to the top of the drawer.
 //
+// The bell, opened by a push notification:
+//   - Tapping a push notification opens the app with the bell open (/pwa.js:
+//     the "pixagram:open-notifications" event, and a mark for a menu that
+//     mounts after it). Only the copy the layout shows answers: on a phone
+//     the rail's copy is mounted too, hidden. With the session still being
+//     restored the bell opens once the account is known; a notification of
+//     another account logged in on this device switches to that account
+//     first.
+//
 // Governance unseen badges:
 //   - Each tile of the Governance grid carries, top left, the number of
 //     posts published in its portal since the account last opened it
@@ -1673,6 +1682,10 @@ const LoggedOutHeader = React.memo(({
 ]));
 LoggedOutHeader.displayName = "LoggedOutHeader";
 
+// How long a tapped push notification's request to open the bell stands while
+// the session is restored (or the person logs in).
+const BELL_REQUEST_TTL_MS = 2 * 60 * 1000;
+
 // ============================================================================
 // Main Component
 // ============================================================================
@@ -2383,6 +2396,60 @@ const MenuContent = ({ classes, closed_menu_ads, pixaAPI, wordmark }) => {
     // holds it and takes the drawer's whole height; without it, on a phone,
     // it leaves the 90px a wordmark rendered above it would take.
     const hasWordmark = !!wordmark;
+
+    // ---- The bell, opened by a push notification (see the header) ----
+    // The drawer's copy (the one with the wordmark) is the menu of the
+    // compact layout, the rail's copy the menu of the wide one. Which layout
+    // it is, is asked when the request comes, not read from `isMobile`: that
+    // hook answers "wide" on every first render.
+    //
+    // A request stands until it can be answered, for BELL_REQUEST_TTL_MS at
+    // most: the session may still be being restored, and on a device with
+    // several accounts the notification may be another account's. That
+    // account is switched to first (the list is the active account's); if
+    // it is no longer logged in here, the app has been opened and that is
+    // all, rather than another account's list under this notification.
+    const compactQuery = useMemo(() => theme.breakpoints.down("sm").replace(/^@media\s*/, ""), [theme]);
+    const bellRequest = useRef(null);   // { at, account, switching } while one waits
+    const serveBellRequest = useCallback(() => {
+        const request = bellRequest.current;
+        if (!request) return;
+        if (Date.now() - request.at > BELL_REQUEST_TTL_MS) { bellRequest.current = null; return; }
+        const active = accountDataRef.current ? accountDataRef.current.name : null;
+        if (!active) return;                                   // not logged in yet
+        if (!request.account || request.account === active) {
+            bellRequest.current = null;
+            setNotifOpen(true);
+            return;
+        }
+        const sessions = accountsRef.current;
+        if (!sessions.some(a => a.account === active)) return;  // the list of sessions is not in yet
+        if (request.switching) return;                          // asked: answered when the account has changed
+        if (sessions.some(a => a.account === request.account)) {
+            request.switching = true;
+            handleSwitchAccount(request.account);
+            return;
+        }
+        bellRequest.current = null;
+    }, [handleSwitchAccount]);
+    useEffect(() => {
+        const isShownCopy = () => hasWordmark === window.matchMedia(compactQuery).matches;
+        const onRequest = () => {
+            if (!isShownCopy()) return;
+            const mark = window.__pxgOpenNotifications;
+            window.__pxgOpenNotifications = null;
+            if (!mark || Date.now() - (Number(mark.at) || 0) > BELL_REQUEST_TTL_MS) return;
+            bellRequest.current = { at: Number(mark.at) || Date.now(), account: mark.account || null, switching: false };
+            serveBellRequest();
+        };
+        window.addEventListener("pixagram:open-notifications", onRequest);
+        // The event may have fired before this menu was mounted (a cold start).
+        onRequest();
+        return () => window.removeEventListener("pixagram:open-notifications", onRequest);
+    }, [hasWordmark, compactQuery, serveBellRequest]);
+    // The account arrived, changed, or the list of sessions came in. After
+    // accountDataRef's own effect (declared above), so it reads today's account.
+    useEffect(() => { serveBellRequest(); }, [isLoggedIn, accountName, accounts, serveBellRequest]);
     const containerStyle = useMemo(
         () => ({ ...CONTAINER_STYLE_BASE, height: hasWordmark ? "100%" : `calc(100% - ${!isMobile ? 0 : 90}px)` }),
         [isMobile, hasWordmark]

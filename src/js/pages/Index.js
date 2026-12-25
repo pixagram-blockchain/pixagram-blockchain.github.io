@@ -607,6 +607,8 @@ const DIALOG_REGISTRY = {
         load: () => import("../components/SettingsDialog"),
         props: (api, close, options, settings) => ({
             open: true,
+            // For the Notifications section (components/PushSettings).
+            api,
             settings,
             onClose: options.onClose || close,
             meta: options.meta || null,
@@ -3799,6 +3801,11 @@ function Index({ classes, history, settings: rawSettings }) {
     const [drawerOpen, setDrawerOpen] = useState(false);
     const openDrawer = useCallback(() => setDrawerOpen(true), []);
     const closeDrawer = useCallback(() => setDrawerOpen(false), []);
+    // Settings is drawn under the drawer. Opened from inside it (the gear of
+    // the notification list leads to Settings → Notifications), it would
+    // open unseen: the drawer makes room.
+    const settingsOpen = !!meta && meta.kind === "settings";
+    useEffect(() => { if (settingsOpen) setDrawerOpen(false); }, [settingsOpen]);
 
     // ── Sign-up 30 s after a logged-out Browse on a desktop (§9e) ────────
     // Armed by the SIGNUP_NUDGE event. "Busy": whatever the sign-up must not

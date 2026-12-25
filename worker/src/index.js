@@ -12,6 +12,9 @@
 //   /_art/@author/permlink.*     an artwork, as an image file (art.js)
 //   /sitemap.xml, /sitemaps/*    the sitemap (sitemap.js)
 //   /client/<big file>           build files over the 25 MiB asset limit (R2)
+//   /_push/*                     push notifications: subscribing a device and
+//                                its settings (push/api.js). The cron trigger
+//                                sends them (push/dispatch.js).
 //
 // For the four page kinds the Worker reads the chain API, writes the answer
 // into index.html (shell.js) and answers 200; the app then starts on top of
@@ -23,6 +26,8 @@ import { writePage } from "./shell.js";
 import { handleArt, isArtPath } from "./art.js";
 import { handleSitemap, isSitemapPath, syncPosts } from "./sitemap.js";
 import { isolate } from "./isolation.js";
+import { handlePush, isPushPath } from "./push/api.js";
+import { dispatchPush } from "./push/dispatch.js";
 
 const DEFAULT_ORIGIN = "https://pixagram.com";
 const DEFAULT_IMAGE_PROXY = "https://pixa-image-service.p1x4.workers.dev/?url=";
@@ -199,6 +204,10 @@ export default {
 
         const pathname = url.pathname;
 
+        // The app's and the service worker's calls about push notifications:
+        // JSON in, JSON out, never cached. The only POSTs this script takes.
+        if (isPushPath(pathname)) return handlePush(request, env, url, site);
+
         if (request.method !== "GET" && request.method !== "HEAD") {
             // The installed app's share target is answered by the service
             // worker. Without one (first launch), open the app instead of
@@ -275,10 +284,28 @@ export default {
         }
     },
 
+    // One trigger, every five minutes (wrangler.jsonc), two jobs. Each is
+    // waited for on its own: one failing or taking long is nothing to the
+    // other.
     async scheduled(controller, env, ctx) {
+        // Push notifications: every run (push/dispatch.js). Does nothing
+        // until the VAPID keys are set.
         ctx.waitUntil(
-            syncPosts(env)
-                .then((report) => console.log("[sitemap] sync", JSON.stringify(report)))
-                .catch((error) => console.error("[sitemap] sync failed:", error && error.stack || error)));
+            dispatchPush(env, siteOf(env).origin)
+                .then((report) => { if (!report.skipped) console.log("[push] run", JSON.stringify(report)); })
+                .catch((error) => console.error("[push] run failed:", error && error.stack || error)));
+
+        // The post index: every ten minutes, as before the trigger was
+        // shared. Taken in the first half of each ten-minute window, so it
+        // keeps that rhythm whatever minutes the trigger fires on.
+        const time = Number(controller && controller.scheduledTime) || Date.now();
+        if (time % SITEMAP_EVERY_MS < SITEMAP_EVERY_MS / 2) {
+            ctx.waitUntil(
+                syncPosts(env)
+                    .then((report) => console.log("[sitemap] sync", JSON.stringify(report)))
+                    .catch((error) => console.error("[sitemap] sync failed:", error && error.stack || error)));
+        }
     },
 };
+
+const SITEMAP_EVERY_MS = 10 * 60_000;

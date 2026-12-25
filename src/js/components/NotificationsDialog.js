@@ -45,6 +45,9 @@ import Notifications from "@material-ui/icons/Notifications";
 
 import { HISTORY, isRoutablePath } from "../utils/constants";
 import { isPlainClick, wantsNewTab, pendingNavigation, deferredLink } from "../utils/link";
+import dispatcher from "../dispatcher";
+import PushInvite from "./PushInvite";
+import { attachPush, markPushSeen, getPushConfig } from "../utils/push";
 
 import { t, tk, tx, useLanguage, getLocaleCode } from "../utils/text";
 
@@ -548,6 +551,8 @@ const NotificationsContent = React.memo(({
                                              onMarkAllRead,
                                              onNotificationClick,
                                              showCloseButton,
+                                             onPushSettings,
+                                             invite,
                                          }) => {
     useLanguage();
     const unreadCount = useMemo(() => {
@@ -562,6 +567,20 @@ const NotificationsContent = React.memo(({
                     unreadCount: unreadCount > 0 ? ` (${unreadCount})` : ""
                 })}</Typography>
                 <div className={classes.headerActions}>
+                    {/* Push notifications on this device: Settings → Notifications.
+                        Only on a site that sends them (onPushSettings is null otherwise). */}
+                    {onPushSettings && (
+                        <Tooltip title={t("components.push_settings.push_notifications")}>
+                            <IconButton
+                                className={classes.headerButton}
+                                onClick={onPushSettings}
+                                size="small"
+                                aria-label={t("components.push_settings.push_notifications")}
+                            >
+                                <Settings fontSize="small" />
+                            </IconButton>
+                        </Tooltip>
+                    )}
                     {unreadCount > 0 && (
                         <Tooltip title={t("components.notifications_dialog.mark_all_as_read")}>
                             <IconButton
@@ -585,6 +604,7 @@ const NotificationsContent = React.memo(({
                 </div>
             </div>
             <div className={classes.content} style={{ overflowY: "auto", maxHeight: showCloseButton ? "calc(var(--app-h, 100vh) - 60px)" : 440 }}>
+                {invite}
                 {loading ? (
                     <div className={classes.loadingContainer}>
                         <CircularProgress size={32} className={classes.loaderColor} />
@@ -669,6 +689,42 @@ const NotificationsDialog = ({
         if (account) fetchNotifications();
         return () => { isMounted.current = false; };
     }, [open, account, fetchNotifications]);
+
+    // ── Push notifications (utils/push) ──
+    // The Worker pushes what the account has not seen in the app. So it is
+    // told when the account is here (once per visit, and each time the list
+    // is opened), which costs nothing on a device that is not subscribed;
+    // and a push that arrives while the app is open refreshes the count
+    // (the service worker's message, relayed by /pwa.js).
+    useEffect(() => { attachPush(pixaAPI); }, [pixaAPI]);
+    useEffect(() => { if (account) markPushSeen(account, open); }, [account, open]);
+    useEffect(() => {
+        if (!account) return undefined;
+        const onPush = () => fetchNotifications();
+        window.addEventListener("pixagram:push", onPush);
+        return () => window.removeEventListener("pixagram:push", onPush);
+    }, [account, fetchNotifications]);
+
+    // Whether the site sends pushes: asked when the list is first opened.
+    const [pushOffered, setPushOffered] = useState(false);
+    useEffect(() => {
+        if (!open || pushOffered) return undefined;
+        let mounted = true;
+        getPushConfig().then((config) => { if (mounted && config && config.enabled) setPushOffered(true); });
+        return () => { mounted = false; };
+    }, [open, pushOffered]);
+
+    // Settings is an overlay of the address (+settings): the META event opens
+    // it, and the list makes room for it.
+    const handlePushSettings = useCallback(() => {
+        onClose();
+        dispatcher.dispatch({ type: "META", data: { kind: "settings" } });
+    }, [onClose]);
+
+    const invite = useMemo(
+        () => <PushInvite api={pixaAPI} account={account} open={open} />,
+        [pixaAPI, account, open]
+    );
 
     // ── Mark all as read ──
     const handleMarkAllRead = useCallback(async () => {
@@ -798,6 +854,8 @@ const NotificationsDialog = ({
                     onMarkAllRead={handleMarkAllRead}
                     onNotificationClick={handleNotificationClick}
                     showCloseButton={false}
+                    onPushSettings={pushOffered ? handlePushSettings : null}
+                    invite={invite}
                 />
             </Popover>
         );
@@ -820,6 +878,8 @@ const NotificationsDialog = ({
                 onMarkAllRead={handleMarkAllRead}
                 onNotificationClick={handleNotificationClick}
                 showCloseButton={true}
+                onPushSettings={pushOffered ? handlePushSettings : null}
+                invite={invite}
             />
         </Dialog>
     );

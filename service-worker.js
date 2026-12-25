@@ -306,6 +306,9 @@ var PWA_PERIODIC_TAG = "pixagram-refresh";       // registered by /pwa.js once i
 var PWA_SYNC_TAG = "pixagram-resync";            // registered by /pwa.js when the device goes offline
 var PWA_ICON = "/src/images/manifest/icons/icon-192.png";
 var PWA_BADGE = "/src/images/manifest/icons/badge-96.png";
+var PWA_PUSH_STATE_KEY = "/__pwa/push.json";     // { endpoint, key }: this device's subscription, written by the app (utils/push.js)
+var PWA_PUSH_ROTATE_URL = "/_push/rotate";       // the Worker's side (worker/src/push/api.js)
+var PWA_NOTIFICATIONS_PATH = "/trending/?pwa=notifications";
 
 // The activate handler purges every cache that is not in ALL_CACHES; these two
 // are not versioned (they hold data, not code), so they must survive a V bump.
@@ -557,14 +560,64 @@ self.addEventListener("sync", function (event) {
 });
 
 // ─── Push notifications ───
-// Payload (JSON, all optional):
+// Sent by the Worker (worker/src/push): at most one every few hours per
+// device, each a summary of what the account has not seen yet.
+//
+// The payload is the declarative form of the Push API:
+//
+//   { "web_push": 8030,
+//     "notification": { "title", "body", "navigate", "tag", "lang", "dir",
+//                       "icon", "badge", "timestamp", "renotify", "silent",
+//                       "data": { "account", "count", … } } }
+//
+// A browser that knows the form (Safari 18.4 and later) shows the notification
+// itself, without waking this worker, and opens "navigate" when it is
+// tapped. Every other browser hands the JSON to the handler below, which
+// shows the same notification. Both lead to the same address.
+//
+// The older flat payload is still read (all optional):
 //   { "title", "body", "url", "icon", "image", "tag", "timestamp",
 //     "actions": [{ "action": "<same-origin path>", "title": "…" }] }
-self.addEventListener("push", function (event) {
-    var payload = {};
-    if (event.data) {
-        try { payload = event.data.json() || {}; } catch (e) { payload = { body: event.data.text() }; }
+
+// A path of this site out of an address the sender wrote. The sender is the
+// Worker: nobody else can write a message this browser decrypts. Its address
+// is the site's own, or (on a preview host) the same path on another host,
+// which is taken for its path alone.
+function pwaLocalPath(value) {
+    var own = pwaSafePath(value);
+    if (own || typeof value !== "string") return own;
+    try {
+        var u = new URL(value);
+        return pwaSafePath(u.pathname + u.search + u.hash);
+    } catch (e) {
+        return null;
     }
+}
+
+function pwaNotificationOf(payload) {
+    var n = payload && payload.web_push === 8030 && payload.notification;
+    if (n && typeof n === "object") {
+        var tag = n.tag ? String(n.tag) : undefined;
+        var declared = {
+            body: String(n.body || ""),
+            icon: pwaSafePath(n.icon) || PWA_ICON,
+            badge: pwaSafePath(n.badge) || PWA_BADGE,
+            tag: tag,
+            renotify: !!tag && n.renotify !== false,
+            silent: n.silent === true,
+            timestamp: typeof n.timestamp === "number" ? n.timestamp : Date.now(),
+            data: { url: pwaLocalPath(n.navigate) || PWA_NOTIFICATIONS_PATH, info: n.data || null }
+        };
+        if (typeof n.lang === "string") declared.lang = n.lang;
+        if (n.dir === "ltr" || n.dir === "rtl" || n.dir === "auto") declared.dir = n.dir;
+        var picture = pwaSafePath(n.image);
+        if (picture) declared.image = picture;
+        // The number for the app's icon travels in "data" (see compose() in
+        // worker/src/push/digest.js for why it is not "app_badge").
+        return { title: String(n.title || "Pixagram"), options: declared, count: parseInt(n.data && n.data.count, 10) };
+    }
+
+    payload = payload || {};
     var actions = Array.isArray(payload.actions) ? payload.actions.filter(function (a) {
         return a && pwaSafePath(a.action) && a.title;
     }).slice(0, 2) : [];
@@ -580,7 +633,26 @@ self.addEventListener("push", function (event) {
     };
     var image = pwaSafePath(payload.image);
     if (image) options.image = image;
-    event.waitUntil(self.registration.showNotification(String(payload.title || "Pixagram"), options));
+    return { title: String(payload.title || "Pixagram"), options: options, count: NaN };
+}
+
+self.addEventListener("push", function (event) {
+    var payload = {};
+    if (event.data) {
+        try { payload = event.data.json() || {}; } catch (e) { payload = { body: event.data.text() }; }
+    }
+    var shown = pwaNotificationOf(payload);
+    // The number on the app's icon, where the platform has one. Never a
+    // reason to fail: the notification is what must be shown.
+    if (shown.count > 0 && self.navigator && typeof self.navigator.setAppBadge === "function") {
+        try { self.navigator.setAppBadge(shown.count).catch(function () {}); } catch (e) { /* not on this platform */ }
+    }
+    event.waitUntil(
+        self.registration.showNotification(shown.title, shown.options).then(function () {
+            // An open window refreshes its bell (pwa.js relays it to the app).
+            return pwaPostToClients({ type: "pixagram:push", info: (shown.options.data && shown.options.data.info) || null });
+        }).catch(function () {})
+    );
 });
 
 self.addEventListener("notificationclick", function (event) {
@@ -589,14 +661,66 @@ self.addEventListener("notificationclick", function (event) {
     event.waitUntil(pwaFocusOrOpen(target));
 });
 
-// The push service rotated the subscription: subscribe again with the same
-// options and hand the new one to the open app (window.PixagramPWA re-sends it).
+// What the app wrote when this device subscribed: its endpoint and the key it
+// subscribed with. Kept in Cache Storage, the one store this worker and the
+// page both read.
+function pwaReadPushState() {
+    return caches.open(PWA_DATA_CACHE).then(function (cache) {
+        return cache.match(PWA_PUSH_STATE_KEY);
+    }).then(function (r) {
+        return r ? r.json() : null;
+    }).catch(function () { return null; });
+}
+
+function pwaWritePushState(state) {
+    return caches.open(PWA_DATA_CACHE).then(function (cache) {
+        return cache.put(PWA_PUSH_STATE_KEY, new Response(JSON.stringify(state), {
+            headers: { "Content-Type": "application/json" }
+        }));
+    }).catch(function () {});
+}
+
+function pwaKeyBytes(text) {
+    var b64 = String(text || "").replace(/-/g, "+").replace(/_/g, "/");
+    var raw = atob(b64 + "===".slice((b64.length + 3) % 4));
+    var out = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+    return out;
+}
+
+// The push service replaced this browser's subscription. Nobody may be
+// looking at the app when that happens, so the worker does it all: subscribe
+// again with the same key, and tell the Worker the new address, named by the
+// old one, so every account subscribed on this device moves with it. An open
+// app is told as well (window.PixagramPWA.onPushSubscriptionChange).
 self.addEventListener("pushsubscriptionchange", function (event) {
-    var options = event.oldSubscription && event.oldSubscription.options;
-    if (!options || !options.applicationServerKey) return;
-    event.waitUntil(
-        self.registration.pushManager.subscribe(options).then(function (sub) {
-            return pwaPostToClients({ type: "pixagram:push-subscription", subscription: sub.toJSON() });
-        }).catch(function () {})
-    );
+    event.waitUntil(pwaReadPushState().then(function (saved) {
+        var old = event.oldSubscription || null;
+        var oldEndpoint = (old && old.endpoint) || (saved && saved.endpoint) || null;
+        var key = (old && old.options && old.options.applicationServerKey) || (saved && saved.key ? pwaKeyBytes(saved.key) : null);
+        var renewed = event.newSubscription
+            ? Promise.resolve(event.newSubscription)
+            : (key ? self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }) : Promise.resolve(null));
+        return renewed.then(function (sub) {
+            if (!sub) return;
+            var subscription = sub.toJSON();
+            var told = (oldEndpoint && oldEndpoint !== subscription.endpoint)
+                ? fetch(PWA_PUSH_ROTATE_URL, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ old: oldEndpoint, subscription: subscription }),
+                    cache: "no-store"
+                }).then(function (r) { return r.ok; }).catch(function () { return false; })
+                : Promise.resolve(true);
+            return told.then(function (ok) {
+                // Only once the Worker knows: until then the old address is
+                // what names this device's rows, and the app tries again the
+                // next time it is opened (utils/push.js, currentSubscription).
+                var kept = ok ? pwaWritePushState({ endpoint: subscription.endpoint, key: saved && saved.key ? saved.key : null }) : Promise.resolve();
+                return kept.then(function () {
+                    return pwaPostToClients({ type: "pixagram:push-subscription", subscription: subscription });
+                });
+            });
+        });
+    }).catch(function () {}));
 });

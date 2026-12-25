@@ -24,9 +24,19 @@
         "not_found_handling": "none"
     },
 
-    // The post index the sitemap is written from (src/sitemap.js).
+    // DB: the post index the sitemap is written from (src/sitemap.js).
+    // PUSH_DB: who gets push notifications, one row per device and account
+    // (src/push/store.js). Kept apart: one is a public index, the other is
+    // not. Both create their tables themselves.
     "d1_databases": [
-        { "binding": "DB", "database_name": "pixagram-seo" }
+        { "binding": "DB", "database_name": "pixagram-seo" },
+        { "binding": "PUSH_DB", "database_name": "pixagram-push" }
+    ],
+
+    // /_push/* calls per visitor address: 30 a minute for each kind of call
+    // (src/push/api.js). Approximate, and counted per Cloudflare location.
+    "ratelimits": [
+        { "name": "PUSH_RATE", "namespace_id": "7301", "simple": { "limit": 30, "period": 60 } }
     ],
 
     // Build files over the 25 MiB static-asset limit (the ONNX runtime).
@@ -37,8 +47,9 @@
     // The deployed version's id: part of the page cache key (src/index.js).
     "version_metadata": { "binding": "CF_VERSION_METADATA" },
 
-    // Keeps the post index up to date.
-    "triggers": { "crons": ["*/10 * * * *"] },
+    // One trigger for two jobs (src/index.js, scheduled): the push
+    // notifications on every run, the post index every ten minutes.
+    "triggers": { "crons": ["*/5 * * * *"] },
 
     "vars": {
         // The address search engines should keep. Every canonical URL, share
@@ -63,7 +74,30 @@
         // Pages of 20 posts one Cron run reads: the newest ones, and (until
         // the whole chain has been read once) the older ones.
         "SITEMAP_HEAD_PAGES": "10",
-        "SITEMAP_BACKFILL_PAGES": "20"
+        "SITEMAP_BACKFILL_PAGES": "20",
+
+        // ── Push notifications (docs/PUSH.md) ──
+        // The public half of the VAPID key pair: `node scripts/vapid-keys.mjs`
+        // prints both. The private half is a secret, never written here:
+        // `npx wrangler secret put VAPID_PRIVATE_KEY`. While either is
+        // missing, push notifications are off and the app offers none.
+        "VAPID_PUBLIC_KEY": "",
+        // How a push service can reach the sender: "mailto:…" or "https://…".
+        // Empty: SITE_ORIGIN.
+        "VAPID_SUBJECT": "",
+        // Hours a device is left alone after a push, when the account has
+        // not chosen (it can choose 1 to 8).
+        "PUSH_DEFAULT_GAP_HOURS": "2",
+        // Followers, reblogs and votes wait for a summary: at most one every
+        // this many hours, unless a reply or a mention carries them earlier.
+        "PUSH_SUMMARY_HOURS": "8",
+        // How often a quiet account's notifications are read: one request to
+        // the chain node per subscribed account per interval. It is also the
+        // longest a first reply waits before it is pushed.
+        "PUSH_POLL_MINUTES": "10",
+        // An account that has not opened the app for this many days gets no
+        // more pushes until it comes back. 0: never stop.
+        "PUSH_DORMANT_DAYS": "30"
     },
 
     "observability": { "enabled": true }
