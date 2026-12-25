@@ -29,6 +29,7 @@ import { enrichPostForBlogCard, isPortalBlogPost, isBlogCard, postUrlOf } from "
 import { blogRowsToCards, reblogAuthorsOf } from "../utils/reblog";
 import { promotionFieldsOf } from "../utils/promotion";
 import { nftFieldsOf } from "../utils/nft";
+import { historyFieldsOf } from "../utils/postHistory";
 import { useMintNftDialog, useMintedCards } from "../hooks/useNftMint";
 import { pendingNavigation } from "../utils/link";
 import { resolveThreadRoot, resolveThreadUrl } from "../utils/threadRoot";
@@ -735,6 +736,8 @@ const enrichPostForCard = (post, account, voterProfiles) => {
         ...promotionFieldsOf(post),
         // Whether the post is minted as an NFT — see Feed.js.
         ...nftFieldsOf(post),
+        // When the post was last edited — see Feed.js.
+        ...historyFieldsOf(post),
     };
 };
 
@@ -780,6 +783,9 @@ const enrichCommentForCard = (comment, account, index, voterProfiles) => {
         // and what the card's chip announces.
         _content_type: resolveContentType(comment),
         children: comment.children ?? 0, commentsNumber: comment.children ?? 0,
+        // When the comment was last edited (utils/postHistory): the card
+        // menu's "Edit History".
+        ...historyFieldsOf(comment),
     };
 };
 
@@ -808,6 +814,8 @@ const transformRepliesToCardFormat = (rawReplies, profileOwnerAccount, voterProf
             permlink: r.permlink || '', parent_author: r.parent_author || '', parent_permlink: r.parent_permlink || '',
             root_author: r.root_author || '', root_permlink: r.root_permlink || '', category: resolveRootCategory(r),
             _content_type: resolveContentType(r),
+            // When the reply was last edited — see enrichCommentForCard.
+            ...historyFieldsOf(r),
         };
     }).sort((a, b) => b.date - a.date);
 };

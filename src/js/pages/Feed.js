@@ -32,6 +32,7 @@ import PaperCardMenuOption from "../components/PaperCardMenuOption";
 import PromotedEmptyState from "../components/PromotedEmptyState";
 import { promotionFieldsOf, promotedMillisOf, withKnownPromotion } from "../utils/promotion";
 import { nftFieldsOf } from "../utils/nft";
+import { historyFieldsOf } from "../utils/postHistory";
 import { useMintNftDialog, useMintedCards } from "../hooks/useNftMint";
 import { ProfileHoverCardLayer } from "../components/ProfileHoverCard";
 import CreateFab from "../components/CreateFab";
@@ -486,6 +487,10 @@ const enrichPostForCard = (post, account, voterProfiles) => {
         // Whether the post is minted as an NFT (utils/nft): the card's
         // "Is a NFT" pill, the menu's "Mint NFTs", the dialog's NFTs tab.
         ...nftFieldsOf(post),
+        // When the post was last edited (utils/postHistory): the menu's
+        // "Edit History" and the dialog's "Edited" mark. The other card
+        // builders carry it the same way.
+        ...historyFieldsOf(post),
     };
 };
 

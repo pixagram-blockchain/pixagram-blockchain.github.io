@@ -289,7 +289,22 @@
  *   - NftAPI#getAccountHistory(account): every NFT event the account took part
  *     in, newest first — who sold or gave it which edition.
  *
- * v4.13.0: A message signed as a logged-in account.
+ * v4.13.0: The edit history of a post or a comment.
+ *   - ContentAPI#getPostHistory(author, permlink, { start, limit, bodies }):
+ *     every version the indexer recorded, oldest first — the creation, then
+ *     each edit, with its block, its time and the fields it changed
+ *     (pixamind_content.get_post_history, @pixagram/dpixa 1.8.0). A title
+ *     and a json_metadata come through the sanitizer as a post's own do. A
+ *     body is the text its author sent, so that two versions can be compared
+ *     character for character: show it as text, never as markup. Throws
+ *     NOT_SUPPORTED on a node that serves no history, NOT_FOUND for a post
+ *     that does not exist (any more).
+ *   - Post and comment entities read `updated` where a row carries no
+ *     `last_update`. The indexer's own listings (bridge: the ranked feeds, a
+ *     discussion) name the time of the last edit that way; their entities
+ *     said 0, and nothing could tell an edited post from one that never was.
+ *
+ * v4.14.0: A message signed as a logged-in account.
  *   - AuthAPI#signMessageAs(account, message, keyType = 'posting'): the
  *     signature of sha256(message) with the account's key, resolved through
  *     KeyManager like a broadcast's (a locked session asks for its PIN) and
@@ -299,7 +314,7 @@
  *     (utils/push.js). The message is text the service defines; it is never a
  *     transaction, which is signed over the chain id.
  *
- * @version 4.13.0
+ * @version 4.14.0
  *
  * API Groups and Methods:
  *
@@ -450,6 +465,7 @@
  *
  * content (ContentAPI):
  *   - getContent(author, permlink, options?)   // options.raw=true → bypass cache + sanitization
+ *   - getPostHistory(author, permlink, { start?, limit?, bodies? })  // every recorded version, oldest first
  *   - getContentReplies(author, permlink)
  *   - getDiscussionsByAuthorBeforeDate(author, startPermlink, beforeDate, limit)
  *   - getRepliesByLastUpdate(author, startPermlink, limit)
@@ -1976,7 +1992,7 @@ export class PixaProxyAPI {
 
             this._wireSessionEvents();
 
-            console.log('[PixaProxyAPI] Initialized successfully v4.13.0');
+            console.log('[PixaProxyAPI] Initialized successfully v4.14.0');
             return this;
         } catch (error) {
             console.error('[PixaProxyAPI] Initialization failed:', error);
@@ -3604,7 +3620,7 @@ export class PixaProxyAPI {
             parent_author: post.parent_author || '',
             parent_permlink: post.parent_permlink || '',
             created: VALIDATORS.safe_timestamp(post.created),
-            last_update: VALIDATORS.safe_timestamp(post.last_update),
+            last_update: VALIDATORS.safe_timestamp(post.last_update ?? post.updated),
             active: VALIDATORS.safe_timestamp(post.active),
             cashout_time: VALIDATORS.safe_timestamp(post.cashout_time),
             last_payout: VALIDATORS.safe_timestamp(post.last_payout),
@@ -3673,7 +3689,7 @@ export class PixaProxyAPI {
             parent_author: comment.parent_author || '',
             parent_permlink: comment.parent_permlink || '',
             created: VALIDATORS.safe_timestamp(comment.created),
-            last_update: VALIDATORS.safe_timestamp(comment.last_update),
+            last_update: VALIDATORS.safe_timestamp(comment.last_update ?? comment.updated),
             active: VALIDATORS.safe_timestamp(comment.active),
             cashout_time: VALIDATORS.safe_timestamp(comment.cashout_time),
             last_payout: VALIDATORS.safe_timestamp(comment.last_payout),
@@ -5732,8 +5748,173 @@ class VotesAPI {
 // Content API Group
 // ============================================
 
+// ── Post history (v4.13.0) ──────────────────────────────────────────────
+// The fields a version can have changed, as pixamind_content.get_post_history
+// names them, and the most versions one read answers.
+const POST_HISTORY_FIELDS = Object.freeze(['title', 'body', 'json_metadata']);
+const POST_HISTORY_MAX_LIMIT = 100;
+const POST_HISTORY_MAX_VERSION = 2147483647;   // the indexer's own bound on `start`
+
+/**
+ * One version of a post or a comment, validated field by field — like
+ * VALIDATORS and the NFT rows, never spread. null when the row is not one.
+ *
+ * `title` and `json_metadata` are what sanitizePost() makes of a post's own:
+ * a plain string, and a sanitized JSON string. `body`, present when bodies
+ * were asked for, is the text the author sent, untouched: two versions are
+ * compared character for character, and a sanitized rendering would hide
+ * what an edit changed in the markup. It is untrusted; a caller shows it as
+ * text (a React text node), and gates a picture in it like any other
+ * (inspectImageDataUri).
+ *
+ * @param {object} raw
+ * @param {ContentSanitizer} sanitizer
+ * @param {boolean} withBody
+ * @returns {object|null}
+ */
+function sanitizePostVersion(raw, sanitizer, withBody) {
+    if (!raw || typeof raw !== 'object') return null;
+    const version = raw.version;
+    if (!Number.isInteger(version) || version < 1 || version > POST_HISTORY_MAX_VERSION) return null;
+
+    const entry = {
+        version,
+        block_num: Number.isInteger(raw.block_num) && raw.block_num >= 0 ? raw.block_num : 0,
+        timestamp: VALIDATORS.safe_timestamp(raw.timestamp),   // integer ms
+        // The HAF operation id: past 2^53, so a string of digits.
+        op_id: typeof raw.op_id === 'string' && /^\d{1,24}$/.test(raw.op_id) ? raw.op_id : '',
+        created: raw.created === true,
+        // null: the indexer does not know the state before this version (the
+        // first one it recorded of a post older than the recording).
+        changed: Array.isArray(raw.changed)
+            ? POST_HISTORY_FIELDS.filter((field) => raw.changed.includes(field))
+            : null,
+        title: sanitizer.safeString(typeof raw.title === 'string' ? raw.title : '', 256),
+        json_metadata: sanitizer.safeJson(raw.json_metadata || '{}'),
+    };
+    if (withBody) entry.body = typeof raw.body === 'string' ? raw.body : '';
+    return entry;
+}
+
+/**
+ * What a node's refusal says, wherever dpixa left it: its message, and the
+ * indexer's own reason, which dpixa keeps under jse_info only ("Post a/b does
+ * not exist", "unknown method: …").
+ */
+function rpcRefusalText(e) {
+    const reason = e && e.jse_info && e.jse_info.extension
+        && typeof e.jse_info.extension.assertion_expression === 'string'
+        ? e.jse_info.extension.assertion_expression : '';
+    return `${(e && e.message) || ''} ${reason}`;
+}
+
 class ContentAPI {
     constructor(proxy) { this.proxy = proxy; }
+
+    /**
+     * Every version of a post or a comment the indexer recorded, oldest
+     * first: the creation, then each edit (pixamind_content.get_post_history).
+     *
+     * A version is the content as it stood after one `comment` operation, in
+     * full — { version, block_num, timestamp, op_id, created, changed, title,
+     * json_metadata, body? }:
+     *   - `version` counts from 1; `created` is true for the creation;
+     *   - `timestamp` is integer ms (the first and the last match the post's
+     *     `created` and `last_update`), `op_id` the operation's id in HAF;
+     *   - `changed` lists what differs from the version before ('title',
+     *     'body', 'json_metadata'; all three for the creation, none for an
+     *     edit that changed nothing), or is null when the indexer does not
+     *     know the version before;
+     *   - `title` and `json_metadata` are sanitized as a post's are; `body`
+     *     is the author's text as sent — untrusted: show it as text.
+     *
+     * `total` counts every version, whatever the page; `complete` is false
+     * when the history does not start with the creation (a post older than
+     * the recording, on a node that was not backfilled). The last version is
+     * what getContent() serves. A post whose history was never recorded
+     * answers no version at all.
+     *
+     * Bodies are what weighs — an artwork is its body, up to a megabyte per
+     * version: list the versions with `bodies: false`, then read the one or
+     * two versions on screen with their bodies.
+     *
+     * @param {string} author
+     * @param {string} permlink
+     * @param {object} [options]
+     * @param {number}  [options.start=1]     first version to answer
+     * @param {number}  [options.limit=20]    1 to 100
+     * @param {boolean} [options.bodies=true] false leaves the bodies out
+     * @returns {Promise<{author: string, permlink: string, total: number, complete: boolean, versions: object[]}>}
+     * @throws {PixaAPIError} NOT_SUPPORTED — the node (or the dpixa in use)
+     *         serves no history; NOT_FOUND — no such post, or it was deleted
+     *         from the chain; HISTORY_UNAVAILABLE — the node could not be
+     *         read (the error it answered is in `data.cause`)
+     */
+    async getPostHistory(author, permlink, options = {}) {
+        const normalizedAuthor = normalizeAccount(author);
+        if (!normalizedAuthor || VALIDATORS.safe_username_js(normalizedAuthor) !== normalizedAuthor) {
+            throw new PixaAPIError('Invalid author', 'INVALID_ACCOUNT', { author });
+        }
+        if (typeof permlink !== 'string' || VALIDATORS.safe_permlink(permlink) !== permlink) {
+            throw new PixaAPIError('Invalid permlink', 'INVALID_PARAMS', { permlink });
+        }
+        // FAIL-CLOSED, as getContent(): titles and metadata leave sanitized.
+        const sanitizer = this.proxy.sanitizationPipeline?.sanitizer;
+        if (!sanitizer) throw new PixaAPIError('Content sanitizer not ready', 'SANITIZER_NOT_READY');
+
+        const indexer = this.proxy.client?.pixamind;
+        if (!indexer || typeof indexer.getPostHistory !== 'function') {
+            throw new PixaAPIError('The history of a post needs @pixagram/dpixa 1.8.0 or later', 'NOT_SUPPORTED');
+        }
+
+        const withBodies = options.bodies !== false;
+        const query = {
+            start: Math.max(1, Math.min(POST_HISTORY_MAX_VERSION, parseInt(options.start, 10) || 1)),
+            limit: Math.max(1, Math.min(POST_HISTORY_MAX_LIMIT, parseInt(options.limit, 10) || 20)),
+            bodies: withBodies,
+        };
+
+        let raw;
+        try {
+            raw = await indexer.getPostHistory(normalizedAuthor, permlink, query);
+        } catch (e) {
+            const said = rpcRefusalText(e);
+            if (/does not exist|was deleted/i.test(said)) {
+                throw new PixaAPIError('This post does not exist', 'NOT_FOUND', { author: normalizedAuthor, permlink });
+            }
+            if (/unknown method|could not find (api|method)|method not found/i.test(said)) {
+                throw new PixaAPIError('This node does not serve the history of posts', 'NOT_SUPPORTED');
+            }
+            console.warn('[ContentAPI] get_post_history failed:', (e && e.message) || e);
+            throw new PixaAPIError('The history of this post could not be read', 'HISTORY_UNAVAILABLE',
+                { author: normalizedAuthor, permlink, cause: said.trim(), transport: isTransportError(e) });
+        }
+
+        // Only what was asked for leaves: the versions of the page, each once
+        // (a caller pages on their numbers).
+        const rows = raw && Array.isArray(raw.versions) ? raw.versions.slice(0, query.limit) : [];
+        const end = query.start + query.limit;
+        const byNumber = new Map();
+        for (const row of rows) {
+            try {
+                const entry = sanitizePostVersion(row, sanitizer, withBodies);
+                if (!entry || entry.version < query.start || entry.version >= end) continue;
+                if (!byNumber.has(entry.version)) byNumber.set(entry.version, entry);
+            } catch (e) {
+                console.warn('[ContentAPI] Failed to sanitize a version, skipping:', row?.version, e.message || e);
+            }
+        }
+        const versions = Array.from(byNumber.values()).sort((a, b) => a.version - b.version);
+
+        const total = Number.isInteger(raw?.total) && raw.total >= 0 ? Math.min(raw.total, POST_HISTORY_MAX_VERSION) : 0;
+        return {
+            author: normalizedAuthor,
+            permlink,
+            total: Math.max(total, versions.length ? versions[versions.length - 1].version : 0),
+            complete: raw?.complete === true,
+            versions,
+        };
+    }
 
     /**
      * Fetch a post or comment from the chain.
@@ -9064,7 +9245,7 @@ class AuthAPI {
     }
 
     /**
-     * v4.13.0: sign `message` as a logged-in account — the signature of
+     * v4.14.0: sign `message` as a logged-in account — the signature of
      * sha256(message) with the account's `keyType` key, 130 hex characters.
      *
      * The key is resolved like a broadcast's (KeyManager#requestKeyBuffer:
@@ -12537,9 +12718,12 @@ class SanitizationPipeline {
             // DANGEROUS field — keeps name, stores sanitized JSON string
             json_metadata: safeMetaStr,
 
-            // Timestamps (integer ms)
+            // Timestamps (integer ms). v4.13.0: the time of the last edit is
+            // `last_update` in a row of the chain's own API and `updated` in
+            // one of the indexer's (bridge); equal to `created` on a post
+            // that was never edited (utils/postHistory reads the two).
             created:     VALIDATORS.safe_timestamp(raw.created),
-            last_update: VALIDATORS.safe_timestamp(raw.last_update),
+            last_update: VALIDATORS.safe_timestamp(raw.last_update ?? raw.updated),
             active:      VALIDATORS.safe_timestamp(raw.active),
             cashout_time: VALIDATORS.safe_timestamp(raw.cashout_time),
             last_payout: VALIDATORS.safe_timestamp(raw.last_payout),
@@ -12677,9 +12861,10 @@ class SanitizationPipeline {
             // DANGEROUS field — keeps name, stores sanitized JSON string
             json_metadata: safeMetaStr,
 
-            // Timestamps (integer ms)
+            // Timestamps (integer ms); `updated` is the indexer's name for
+            // `last_update`, as for a post.
             created:      VALIDATORS.safe_timestamp(raw.created),
-            last_update:  VALIDATORS.safe_timestamp(raw.last_update),
+            last_update:  VALIDATORS.safe_timestamp(raw.last_update ?? raw.updated),
             active:       VALIDATORS.safe_timestamp(raw.active),
             cashout_time: VALIDATORS.safe_timestamp(raw.cashout_time),
             last_payout:  VALIDATORS.safe_timestamp(raw.last_payout),
