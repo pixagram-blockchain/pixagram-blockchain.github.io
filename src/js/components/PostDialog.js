@@ -92,6 +92,7 @@ sd.init();
 
 import { pngdby } from "../utils/png-db";
 import PostOriginality from "./PostOriginality";
+import EditedMark from "./EditedMark";
 import { usePostNft, NftView, NftBottomBar } from "./PostNft";
 import { isNftPost } from "../utils/nft";
 
@@ -315,6 +316,9 @@ function buildReplyComments(rawReplies, accounts, localAuthors) {
         try { body = rawSanitizeComment(body).html || body; } catch(e) {}
         return {
             username: u, body, date: r.created || Date.now(),
+            // When the comment was last edited (0 when the row does not say):
+            // CommentInList's "Edited" mark and its menu's "Edit History".
+            last_update: r.last_update || 0,
             // Direction from rshares (bridge rows omit `weight`, condenser rows
             // may carry the curation weight) — see voteSign in utils/voteValue.
             upVotesNumber: countUpvotes(r.active_votes),
@@ -1202,6 +1206,7 @@ const STYLE_TABS_COMPACT = Object.freeze({ transform: "translateY(16px)" });
 const DrawerHeader = React.memo(function DrawerHeader({
                                                           classes, hidden, locales,
                                                           authorImage, authorName, authorUsername, title, date,
+                                                          lastUpdate, permlink,
                                                           showClose, onOpenAuthor, onMenuToggle
                                                       }) {
     useLanguage(); // memo'd: subscribe so the "by" line follows a language switch
@@ -1217,7 +1222,10 @@ const DrawerHeader = React.memo(function DrawerHeader({
             subheader={
                 <Fade in={!hidden} timeout={FADE_TIMEOUT_SUBHEADER} key={fadeKey}>
                     {/* One sentence, "{{date}} by {{author}}": the words take
-                        subheaderBy's colour, date and name keep their own. */}
+                        subheaderBy's colour, date and name keep their own.
+                        "· Edited" follows it on a post that was changed since
+                        (EditedMark renders nothing otherwise): a click opens
+                        what changed. */}
                     <span className={classes.subheaderBy}>
                         {tnode("components.post_dialog.date_by_author", {
                             date: (
@@ -1231,6 +1239,7 @@ const DrawerHeader = React.memo(function DrawerHeader({
                                 </Tooltip>
                             ),
                         })}
+                        <EditedMark created={date} updated={lastUpdate} author={authorUsername} permlink={permlink} />
                     </span>
                 </Fade>
             } />
@@ -1345,6 +1354,7 @@ const DrawerCardInner = React.memo(function DrawerCardInner({
                 <DrawerHeader classes={classes} hidden={_hidden2} locales={locales}
                               authorImage={author.image} authorName={author.name} authorUsername={author.username}
                               title={data.title} date={data.date}
+                              lastUpdate={data.last_update} permlink={data.permlink}
                               showClose={_view_mobile_opened || !_view_right_mobile_enabled}
                               onOpenAuthor={openAuthorFromData} onMenuToggle={menuToggle} />
             </Collapse>
@@ -4863,6 +4873,9 @@ function PostDialog(props) {
             tags: payload.tags || [],
             nsfw: !!payload.nsfw,
             deleted: !!payload.deleted,
+            // Edited just now: the header says "Edited" without waiting for
+            // the host's refetch (utils/postHistory reads this field).
+            last_update: Date.now(),
             // Keep the metadata string current so the license viewer
             // (handleOpenLicenseDialog parses data.json_metadata) reflects
             // an edited license without a refetch.

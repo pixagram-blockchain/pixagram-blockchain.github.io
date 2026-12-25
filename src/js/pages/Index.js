@@ -705,6 +705,24 @@ const DIALOG_REGISTRY = {
             onClose: close,
         }),
     },
+    // The edit history of a post or a comment, behind the card and comment
+    // menus' "Edit History" and the "Edited" mark (actions.trigger_post_history).
+    // Like the Data Inspector it reads the chain itself, so it takes the api
+    // and what names the content. `nsfw` is the "show NSFW" setting, as the
+    // pages hand it to their cards: the pictures of earlier versions are held
+    // to it too.
+    post_history: {
+        load: () => import("../components/PostHistoryDialog"),
+        props: (api, close, options, settings) => ({
+            open: true,
+            api,
+            author: options.author || null,
+            permlink: options.permlink || null,
+            data: options.data || null,
+            nsfw: !!(settings && settings._nsfw_enabled),
+            onClose: close,
+        }),
+    },
 };
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -4033,6 +4051,7 @@ function Index({ classes, history, settings: rawSettings }) {
             // image starts now, its dialog follows the animation (§9f).
             case "ARTWORK_PUBLISHED": beginShare(event.data); break;
             case "DATA_VIEWER":  openDialog("data_viewer", event.data || {}); break;
+            case "POST_HISTORY": openDialog("post_history", event.data || {}); break;
             case "TRIGGER_VOICE":
                 if (_voice_enabled) sound.play("voice", event.data.pack, event.data.name, event.data.volume / 2, false);
                 break;

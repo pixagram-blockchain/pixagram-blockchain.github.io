@@ -27,6 +27,7 @@ import { enrichPostForBlogCard, isPortalBlogPost, isBlogCard, postUrlOf } from "
 import { rebloggersFrom, leadRebloggerOf, withRebloggers } from "../utils/reblog";
 import { promotionFieldsOf } from "../utils/promotion";
 import { nftFieldsOf } from "../utils/nft";
+import { historyFieldsOf } from "../utils/postHistory";
 import { useMintNftDialog, useMintedCards } from "../hooks/useNftMint";
 import PaperCardMenuOption from "../components/PaperCardMenuOption";
 import { ProfileHoverCardLayer } from "../components/ProfileHoverCard";
@@ -304,6 +305,8 @@ const enrichPostForCard = (post, account, voterProfiles) => {
         ...promotionFieldsOf(post),
         // Whether the post is minted as an NFT — see Feed.js.
         ...nftFieldsOf(post),
+        // When the post was last edited — see Feed.js.
+        ...historyFieldsOf(post),
     };
 };
 

@@ -56,6 +56,8 @@ import { voteSign, countUpvotes, countDownvotes } from "../utils/voteValue";
 import { votesWithLocalVote } from "../utils/voteSync";
 import { resolvePortal, fetchPortalTitle } from "../utils/portal";
 import EditPostDialog, { DeletePostDialog } from "./EditPostDialog";
+import EditedMark from "./EditedMark";
+import { historyFieldsOf } from "../utils/postHistory";
 import DeleteCommentModal from "./DeleteCommentModal";
 import ImageLightbox from "./ImageLightbox";
 import * as clipboard from "clipboard-polyfill";
@@ -899,6 +901,12 @@ const styles = theme => ({
         color: "#ddd",
         userSelect: "none",
     },
+    // "· Edited" between the date and the reading time (EditedMark): the
+    // space its own dot has on the left, before the reading time's dot.
+    subheaderEdited: {
+        marginRight: 6,
+        userSelect: "none",
+    },
     // The portal's proper name on the author line ("3h in Pixagram · 5 min
     // read") — a link to the portal's page, styled like the author name.
     subheaderPortal: {
@@ -1656,6 +1664,9 @@ function buildReplyComments(rawReplies, accounts, localAuthors, parentAuthor, pa
         try { body = rawSanitizeComment(body).html || body; } catch(e) {}
         return {
             username: u, body, date: r.created || Date.now(),
+            // When the comment was last edited (0 when the row does not say):
+            // CommentInList's "Edited" mark and its menu's "Edit History".
+            last_update: r.last_update || 0,
             // Direction from rshares (bridge rows omit `weight`, condenser rows
             // may carry the curation weight) — see voteSign in utils/voteValue.
             upVotesNumber: countUpvotes(r.active_votes),
@@ -2967,6 +2978,9 @@ class BlogPostDialog extends React.PureComponent {
             tags: payload.tags || [],
             nsfw: !!payload.nsfw,
             deleted: !!payload.deleted,
+            // Edited just now: the author line says "Edited" at once
+            // (utils/postHistory reads this field).
+            last_update: Date.now(),
             ...(payload.jsonMetadata ? { json_metadata: payload.jsonMetadata } : {}),
         };
         this.setSt4te({ data: newData });
@@ -2997,6 +3011,12 @@ class BlogPostDialog extends React.PureComponent {
                         : (fresh.json_metadata || {});
                     if (Array.isArray(meta?.tags)) metaTags = meta.tags.filter(t => typeof t === "string");
                 } catch (_) {}
+                // The time of this edit as the chain dates it — or now, when
+                // the indexer still serves the version before (its date is
+                // then no later than what the dialog already had). The author
+                // line says "Edited" from it (utils/postHistory).
+                const editedAt = historyFieldsOf(fresh).last_update;
+                const knownUntil = Math.max(cur.last_update || 0, cur.date || 0);
                 this.setSt4te({
                     data: {
                         ...cur,
@@ -3004,6 +3024,7 @@ class BlogPostDialog extends React.PureComponent {
                         content: fresh.body || cur.content,
                         body: fresh.body || cur.body,
                         ...(metaTags.length ? { tags: metaTags } : {}),
+                        last_update: editedAt > knownUntil ? editedAt : Date.now(),
                     },
                 });
                 requestAnimationFrame(() => this._measureTitleHeight());
@@ -3695,6 +3716,13 @@ class BlogPostDialog extends React.PureComponent {
                                                                         })}
                                                                     </span>
                                                                 ) : postDateNode}
+                                                                {/* "· Edited" on a post that was changed since it was
+                                                                    published (nothing otherwise): a click opens what
+                                                                    changed (PostHistoryDialog). Before the reading
+                                                                    time, which is what a narrow line cuts first. */}
+                                                                <EditedMark className={classes.subheaderEdited}
+                                                                            created={data.date} updated={data.last_update}
+                                                                            author={author.username} permlink={data.permlink} />
                                                                 <span className={classes.subheaderBy}>{t("components.blog_post_dialog.min_read", {
                                                                     readingTime: readingTime
                                                                 })}</span>
