@@ -332,13 +332,14 @@ To take an account off every device by hand:
 
 ## What was tested, and what was not
 
-**The Worker's code**, 38 unit tests (`npm test` in `worker/`, 97 with the
-existing ones). Encryption gives the exact bytes of RFC 8291's example and is
-read back the way a browser reads it; the VAPID token of RFC 8292's example
-verifies and ours has its header and claims. The rules are run over a busy
-day, the API and the cron run against an in-memory SQLite with a stand-in
-node and stand-in push services: subscribing and what it refuses, two runs at
-once, a node that is down, a push service that is busy, gone, or refuses.
+**The Worker's code**, 38 unit tests (`npm test` in `worker/` runs them with
+the Worker's other tests). Encryption gives the exact bytes of RFC 8291's
+example and is read back the way a browser reads it; the VAPID token of RFC
+8292's example verifies and ours has its header and claims. The rules are run
+over a busy day, the API and the cron run against an in-memory SQLite with a
+stand-in node and stand-in push services: subscribing and what it refuses,
+two runs at once, a node that is down, a push service that is busy, gone, or
+refuses.
 
 **The Worker in workerd** (`wrangler dev`, local D1), 12 steps: a proof
 signed with a real posting key (dpixa) and verified with real secp256k1 by a
