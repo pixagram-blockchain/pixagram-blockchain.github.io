@@ -28,6 +28,7 @@ import DeleteOutlineRounded from "@material-ui/icons/DeleteOutlineRounded";
 import RepeatRounded from "@material-ui/icons/RepeatRounded";
 import MonetizationOnRounded from "@material-ui/icons/MonetizationOnRounded";
 import LabelRounded from "@material-ui/icons/LabelRounded";
+import HistoryRounded from "@material-ui/icons/HistoryRounded";
 import * as actions from "../actions/utils";
 import { buildCommentThreadUrl, isDeletedPost } from "../utils/constants";
 import { postUrlOf } from "../utils/blogCard";
@@ -36,6 +37,7 @@ import { resolveThreadUrl } from "../utils/threadRoot";
 import { fetchReblogState, recallReblog, setReblog } from "../utils/reblog";
 import { isPromotable } from "../utils/promotion";
 import { isMintable, isNftPost } from "../utils/nft";
+import { isEdited, historyRefOf } from "../utils/postHistory";
 
 import { t, useLanguage } from "../utils/text";
 
@@ -371,6 +373,21 @@ const PaperCardMenuOption = React.memo(({ classes, data, xy = [], onClose, api, 
         onClose();
     }, [data, onClose]);
 
+    // ── Edit history ───────────────────────────────────────────────────
+    // What the post or the comment was before its author changed it, version
+    // by version (PostHistoryDialog). Offered to everyone, logged in or not,
+    // on content that WAS edited — the card says so (utils/postHistory: its
+    // last update is later than its creation) — so the entry itself tells
+    // an edited post from one that reads as it was published. Never on a
+    // deleted post: the history holds what its author took down. A global
+    // dialog like the Data Inspector, so no page has to wire a handler.
+    const canShowHistory = isEdited(data) && !isDeleted && historyRefOf(data) !== null;
+    const handleHistory = useCallback(() => {
+        const ref = historyRefOf(data);
+        if (ref) actions.trigger_post_history({ author: ref.author, permlink: ref.permlink, data });
+        onClose();
+    }, [data, onClose]);
+
     const handleContextMenu = useCallback((e) => {
         e.preventDefault();
     }, []);
@@ -440,6 +457,14 @@ const PaperCardMenuOption = React.memo(({ classes, data, xy = [], onClose, api, 
                     </ListItemIcon>
                     <ListItemText primary={t("components.paper_card_menu_option.inspect_data")} />
                 </MenuItem>
+                {canShowHistory && (
+                    <MenuItem onClick={handleHistory} data-menu-item="edit-history">
+                        <ListItemIcon>
+                            <HistoryRounded fontSize="small" />
+                        </ListItemIcon>
+                        <ListItemText primary={t("components.paper_card_menu_option.edit_history")} />
+                    </MenuItem>
+                )}
 
                 {showPostSection && <Divider />}
 

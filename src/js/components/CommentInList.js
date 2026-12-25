@@ -18,6 +18,7 @@ import EditRounded from "@material-ui/icons/EditRounded";
 import DeleteOutlineRounded from "@material-ui/icons/DeleteOutlineRounded";
 import CodeIcon from "@material-ui/icons/Code";
 import LinkIcon from "@material-ui/icons/Link";
+import HistoryRounded from "@material-ui/icons/HistoryRounded";
 import CircularProgress from '@material-ui/core/CircularProgress';
 import * as clipboard from "clipboard-polyfill";
 import ArrowUpDropCircle from '../icons/ArrowUpDropCircle';
@@ -33,6 +34,8 @@ import { votesWithLocalVote } from "../utils/voteSync";
 import { safeHTML } from "../utils/api/sanitizer";
 import ProfileHoverAnchor from "./ProfileHoverCard";
 import ImageLightbox from "./ImageLightbox";
+import EditedMark from "./EditedMark";
+import { isEdited } from "../utils/postHistory";
 
 import { t, tnode } from "../utils/text";
 
@@ -172,6 +175,8 @@ function commentLinkOf(c) {
  * after posting, a breadcrumb hop, an inline reload) can't put the old text
  * back. Past that window the server is authoritative again.
  * Keys are the global "author/permlink" identity.
+ * An edit applied this way also dates the comment (`last_update`), so its
+ * "Edited" mark shows at once.
  */
 const LIVE_EDIT_TTL_MS = 2 * 60 * 1000;
 const liveEdits = new Map();            // "author/permlink" → { body, at }
@@ -209,7 +214,7 @@ export function withCommentEdits(comments) {
         const e = c ? liveEditFor(commentKeyOf(c)) : null;
         if (e && c.body !== e.body) {
             if (!out) out = comments.slice();
-            out[i] = { ...c, body: e.body };
+            out[i] = { ...c, body: e.body, last_update: Math.max(c.last_update || 0, e.at) };
         }
     }
     return out || comments;
@@ -1138,6 +1143,17 @@ class CommentInList extends React.PureComponent {
         if (data) actions.trigger_data_viewer(data);
     };
 
+    // Edit history: what the comment said before it was edited, version by
+    // version (PostHistoryDialog) — the entry a post card's menu has for an
+    // edited post, on an edited comment. A global dialog like the inspector:
+    // no host to wire, no login needed.
+    _handle_history = () => {
+        const data = this.st4te.data || {};
+        this.setSt4te({ _menu_anchor: null }, () => { this.forceUpdate(); });
+        const author = (data.author || {}).username || data.username || "";
+        if (author && data.permlink) actions.trigger_post_history({ author, permlink: data.permlink });
+    };
+
     // Copy link: the comment's deep-link (commentLinkOf), built at click time
     // and written inside the click itself — browsers only let the clipboard be
     // written during the user gesture. Copied through clipboard-polyfill like
@@ -1304,6 +1320,10 @@ class CommentInList extends React.PureComponent {
         const canEdit = isOwnComment && typeof this.props.onEdit === "function";
         const canDelete = isOwnComment && typeof this.props.onDelete === "function";
         const commentLink = this.st4te._menu_mounted ? commentLinkOf(data) : null;
+        // Edited after it was posted (utils/postHistory): "· Edited" follows
+        // the date, and the menu offers the history.
+        const authorUsername = author.username || data.username || "";
+        const wasEdited = isEdited(data);
 
         const depth = this.st4te.depth || 0;
         const replies = this._get_replies();
@@ -1391,6 +1411,10 @@ class CommentInList extends React.PureComponent {
                                         </Tooltip>
                                     ),
                                 }), ST_C_999)}
+                                {wasEdited && (
+                                    <EditedMark created={data.date} updated={data.last_update}
+                                                author={authorUsername} permlink={data.permlink} />
+                                )}
                             </Typography>
                             <Tooltip arrow title={t("components.comment_in_list.comment_options")}>
                                 <IconButton
@@ -1428,6 +1452,14 @@ class CommentInList extends React.PureComponent {
                                         </ListItemIcon>
                                         <ListItemText primary={<span style={ST_C_DDD__FS_14}>{t("components.paper_card_menu_option.inspect_data")}</span>} />
                                     </MenuItem>
+                                    {wasEdited && (
+                                        <MenuItem onClick={this._handle_history}>
+                                            <ListItemIcon>
+                                                <HistoryRounded fontSize="small" />
+                                            </ListItemIcon>
+                                            <ListItemText primary={<span style={ST_C_DDD__FS_14}>{t("components.paper_card_menu_option.edit_history")}</span>} />
+                                        </MenuItem>
+                                    )}
                                     {(canEdit || canDelete) && <Divider />}
                                     {canEdit && (
                                         <MenuItem onClick={this._handle_edit}>

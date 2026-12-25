@@ -466,6 +466,37 @@ export function trigger_data_viewer(data = {}) {
     }
 }
 
+/**
+ * Open the edit history of a post or a comment (PostHistoryDialog): every
+ * version the indexer recorded, and what each edit changed.
+ * Routed through pages/Index.js — dispatcher case "POST_HISTORY" → dialog
+ * registry entry 'post_history'. Entry points: the card menu and the comment
+ * menu ("Edit History"), and the "Edited" mark after a date (EditedMark).
+ *
+ * @param {Object} options
+ * @param {string} [options.author]   - The content's author…
+ * @param {string} [options.permlink] - …and permlink
+ * @param {Object} [options.data]     - The card or comment it is opened from:
+ *                                      names the content when the two above
+ *                                      do not, and carries its NSFW label
+ */
+export function trigger_post_history(options = {}) {
+
+    if(!dispatcher.isDispatching()) {
+
+        dispatcher.dispatch({
+            type: "POST_HISTORY",
+            data: options
+        });
+    }else {
+
+        setTimeout(() => {
+
+            trigger_post_history(options);
+        }, 10);
+    }
+}
+
 export function trigger_canvas_action(name) {
 
     if(!dispatcher.isDispatching()) {
