@@ -620,7 +620,17 @@ export default {
             "escrow_disputed": "एस्क्रो विवादित",
             "escrow_approved": "एस्क्रो स्वीकृत",
             "unknown_operation": "अज्ञात संक्रिया",
-            "load_more": "और लोड करें"
+            "load_more": "और लोड करें",
+            "nft_minted": "NFT मिंट किया गया",
+            "nft_offered": "NFT बिक्री के लिए रखा गया",
+            "nft_withdrawn": "NFT बिक्री से हटाया गया",
+            "nft_bought_from": "{{seller}} से NFT खरीदा",
+            "nft_sold_to": "{{buyer}} को NFT बेचा",
+            "nft_given_to": "{{to}} को NFT दिया",
+            "nft_received_from": "{{from}} से NFT प्राप्त",
+            "nft_burned": "NFT बर्न किया गया",
+            "nft_royalty": "NFT रॉयल्टी",
+            "nft_resold": "NFT दोबारा बिका"
         },
         "pixa_wallet_dialog": {
             "date": "दिनांक:",
@@ -2654,7 +2664,10 @@ export default {
             "nsfw_yes": "NSFW: हाँ",
             "updated_the_community_settings": "@{{account}} ने समुदाय सेटिंग्स अपडेट कीं",
             "notification": "सूचना",
-            "when_people_interact_with_your_content_youll": "जब लोग आपकी सामग्री से जुड़ेंगे, आप इसे यहाँ देखेंगे"
+            "when_people_interact_with_your_content_youll": "जब लोग आपकी सामग्री से जुड़ेंगे, आप इसे यहाँ देखेंगे",
+            "nft_sold": "@{{actor}} ने आपका NFT {{price}} में खरीदा",
+            "nft_royalty": "@{{actor}} ने आपको {{amount}} की रॉयल्टी दी",
+            "nft_transfer": "@{{actor}} ने आपको एक NFT दिया"
         },
         "menu_content": {
             "add_account": "खाता जोड़ें",

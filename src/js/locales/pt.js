@@ -619,7 +619,17 @@ export default {
             "escrow_disputed": "Caução contestada",
             "escrow_approved": "Caução aprovada",
             "unknown_operation": "Operação desconhecida",
-            "load_more": "Carregar mais"
+            "load_more": "Carregar mais",
+            "nft_minted": "NFT cunhado",
+            "nft_offered": "NFT colocado à venda",
+            "nft_withdrawn": "NFT retirado da venda",
+            "nft_bought_from": "NFT comprado a {{seller}}",
+            "nft_sold_to": "NFT vendido a {{buyer}}",
+            "nft_given_to": "NFT oferecido a {{to}}",
+            "nft_received_from": "NFT recebido de {{from}}",
+            "nft_burned": "NFT queimado",
+            "nft_royalty": "Royalty de NFT",
+            "nft_resold": "NFT revendido"
         },
         "pixa_wallet_dialog": {
             "date": "Data:",
@@ -2653,7 +2663,10 @@ export default {
             "nsfw_yes": "NSFW: Sim",
             "updated_the_community_settings": "@{{account}} atualizou as definições da comunidade",
             "notification": "Notificação",
-            "when_people_interact_with_your_content_youll": "Quando alguém interagir com o seu conteúdo, verá aqui"
+            "when_people_interact_with_your_content_youll": "Quando alguém interagir com o seu conteúdo, verá aqui",
+            "nft_sold": "@{{actor}} comprou o seu NFT por {{price}}",
+            "nft_royalty": "@{{actor}} pagou-lhe um royalty de {{amount}}",
+            "nft_transfer": "@{{actor}} ofereceu-lhe um NFT"
         },
         "menu_content": {
             "add_account": "Adicionar conta",

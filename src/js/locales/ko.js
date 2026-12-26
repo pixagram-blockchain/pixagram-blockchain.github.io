@@ -620,7 +620,17 @@ export default {
             "escrow_disputed": "에스크로 분쟁",
             "escrow_approved": "에스크로 승인",
             "unknown_operation": "알 수 없는 작업",
-            "load_more": "더 불러오기"
+            "load_more": "더 불러오기",
+            "nft_minted": "NFT 발행",
+            "nft_offered": "NFT 판매 등록",
+            "nft_withdrawn": "NFT 판매 취소",
+            "nft_bought_from": "{{seller}} 님에게서 NFT 구매",
+            "nft_sold_to": "{{buyer}} 님에게 NFT 판매",
+            "nft_given_to": "{{to}} 님에게 NFT 선물",
+            "nft_received_from": "{{from}} 님에게서 NFT 받음",
+            "nft_burned": "NFT 소각",
+            "nft_royalty": "NFT 로열티",
+            "nft_resold": "NFT 재판매"
         },
         "pixa_wallet_dialog": {
             "date": "날짜:",
@@ -2654,7 +2664,10 @@ export default {
             "nsfw_yes": "NSFW: 예",
             "updated_the_community_settings": "@{{account}} 님이 커뮤니티 설정을 변경했습니다",
             "notification": "알림",
-            "when_people_interact_with_your_content_youll": "다른 사람이 내 콘텐츠에 반응하면 여기에 표시됩니다"
+            "when_people_interact_with_your_content_youll": "다른 사람이 내 콘텐츠에 반응하면 여기에 표시됩니다",
+            "nft_sold": "@{{actor}} 님이 내 NFT를 {{price}}에 구매했습니다",
+            "nft_royalty": "@{{actor}} 님이 {{amount}}의 로열티를 지급했습니다",
+            "nft_transfer": "@{{actor}} 님이 NFT를 선물했습니다"
         },
         "menu_content": {
             "add_account": "계정 추가",

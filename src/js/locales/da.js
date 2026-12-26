@@ -619,7 +619,17 @@ export default {
             "escrow_disputed": "Escrow bestridt",
             "escrow_approved": "Escrow godkendt",
             "unknown_operation": "Ukendt operation",
-            "load_more": "Indlæs flere"
+            "load_more": "Indlæs flere",
+            "nft_minted": "NFT udmøntet",
+            "nft_offered": "NFT sat til salg",
+            "nft_withdrawn": "NFT trukket tilbage fra salg",
+            "nft_bought_from": "NFT købt fra {{seller}}",
+            "nft_sold_to": "NFT solgt til {{buyer}}",
+            "nft_given_to": "NFT givet til {{to}}",
+            "nft_received_from": "NFT modtaget fra {{from}}",
+            "nft_burned": "NFT brændt",
+            "nft_royalty": "NFT-royalty",
+            "nft_resold": "NFT videresolgt"
         },
         "pixa_wallet_dialog": {
             "date": "Dato:",
@@ -2652,7 +2662,10 @@ export default {
             "nsfw_yes": "NSFW: Ja",
             "updated_the_community_settings": "@{{account}} opdaterede fællesskabets indstillinger",
             "notification": "Notifikation",
-            "when_people_interact_with_your_content_youll": "Når folk interagerer med dit indhold, ser du det her"
+            "when_people_interact_with_your_content_youll": "Når folk interagerer med dit indhold, ser du det her",
+            "nft_sold": "@{{actor}} købte din NFT for {{price}}",
+            "nft_royalty": "@{{actor}} betalte dig en royalty på {{amount}}",
+            "nft_transfer": "@{{actor}} gav dig en NFT"
         },
         "menu_content": {
             "add_account": "Tilføj konto",

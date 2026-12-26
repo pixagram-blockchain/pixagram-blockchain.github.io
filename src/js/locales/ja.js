@@ -620,7 +620,17 @@ export default {
             "escrow_disputed": "エスクローに異議",
             "escrow_approved": "エスクローを承認",
             "unknown_operation": "不明な操作",
-            "load_more": "さらに読み込む"
+            "load_more": "さらに読み込む",
+            "nft_minted": "NFT を発行",
+            "nft_offered": "NFT を出品",
+            "nft_withdrawn": "NFT の出品を取り下げ",
+            "nft_bought_from": "{{seller}} から NFT を購入",
+            "nft_sold_to": "{{buyer}} へ NFT を販売",
+            "nft_given_to": "{{to}} へ NFT を贈呈",
+            "nft_received_from": "{{from}} から NFT を受取",
+            "nft_burned": "NFT を焼却",
+            "nft_royalty": "NFT ロイヤリティ",
+            "nft_resold": "NFT の転売"
         },
         "pixa_wallet_dialog": {
             "date": "日付：",
@@ -2654,7 +2664,10 @@ export default {
             "nsfw_yes": "NSFW：はい",
             "updated_the_community_settings": "@{{account}} がコミュニティ設定を更新しました",
             "notification": "通知",
-            "when_people_interact_with_your_content_youll": "あなたの投稿に反応があると、ここに表示されます"
+            "when_people_interact_with_your_content_youll": "あなたの投稿に反応があると、ここに表示されます",
+            "nft_sold": "@{{actor}} があなたの NFT を {{price}} で購入しました",
+            "nft_royalty": "@{{actor}} から {{amount}} のロイヤリティが支払われました",
+            "nft_transfer": "@{{actor}} があなたに NFT を贈呈しました"
         },
         "menu_content": {
             "add_account": "アカウントを追加",

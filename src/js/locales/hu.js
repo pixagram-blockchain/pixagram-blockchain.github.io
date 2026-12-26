@@ -619,7 +619,17 @@ export default {
             "escrow_disputed": "Escrow vitatva",
             "escrow_approved": "Escrow jóváhagyva",
             "unknown_operation": "Ismeretlen művelet",
-            "load_more": "Továbbiak betöltése"
+            "load_more": "Továbbiak betöltése",
+            "nft_minted": "NFT kibocsátva",
+            "nft_offered": "NFT eladásra kínálva",
+            "nft_withdrawn": "NFT visszavonva az eladásból",
+            "nft_bought_from": "NFT vásárolva tőle: {{seller}}",
+            "nft_sold_to": "NFT eladva neki: {{buyer}}",
+            "nft_given_to": "NFT ajándékozva neki: {{to}}",
+            "nft_received_from": "NFT érkezett tőle: {{from}}",
+            "nft_burned": "NFT elégetve",
+            "nft_royalty": "NFT-jogdíj",
+            "nft_resold": "NFT továbbértékesítve"
         },
         "pixa_wallet_dialog": {
             "date": "Dátum:",
@@ -2652,7 +2662,10 @@ export default {
             "nsfw_yes": "NSFW: Igen",
             "updated_the_community_settings": "@{{account}} frissítette a közösségi beállításokat",
             "notification": "Értesítés",
-            "when_people_interact_with_your_content_youll": "Amikor mások interakcióba lépnek a tartalmaddal, itt fogod látni"
+            "when_people_interact_with_your_content_youll": "Amikor mások interakcióba lépnek a tartalmaddal, itt fogod látni",
+            "nft_sold": "@{{actor}} megvette az NFT-det ennyiért: {{price}}",
+            "nft_royalty": "@{{actor}} jogdíjat fizetett neked: {{amount}}",
+            "nft_transfer": "@{{actor}} NFT-t ajándékozott neked"
         },
         "menu_content": {
             "add_account": "Fiók hozzáadása",

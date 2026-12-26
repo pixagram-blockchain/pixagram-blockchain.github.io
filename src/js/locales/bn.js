@@ -621,7 +621,17 @@ export default {
             "escrow_disputed": "এসক্রো নিয়ে বিরোধ",
             "escrow_approved": "এসক্রো অনুমোদিত",
             "unknown_operation": "অজানা অপারেশন",
-            "load_more": "আরও লোড করুন"
+            "load_more": "আরও লোড করুন",
+            "nft_minted": "NFT মিন্ট করা হয়েছে",
+            "nft_offered": "NFT বিক্রির জন্য রাখা হয়েছে",
+            "nft_withdrawn": "NFT বিক্রি থেকে সরিয়ে নেওয়া হয়েছে",
+            "nft_bought_from": "{{seller}}-এর কাছ থেকে NFT কেনা হয়েছে",
+            "nft_sold_to": "{{buyer}}-এর কাছে NFT বিক্রি করা হয়েছে",
+            "nft_given_to": "{{to}}-কে NFT দেওয়া হয়েছে",
+            "nft_received_from": "{{from}}-এর কাছ থেকে NFT পাওয়া গেছে",
+            "nft_burned": "NFT পোড়ানো হয়েছে",
+            "nft_royalty": "NFT রয়্যালটি",
+            "nft_resold": "NFT পুনরায় বিক্রি হয়েছে"
         },
         "pixa_wallet_dialog": {
             "date": "তারিখ:",
@@ -2655,6 +2665,9 @@ export default {
             "updated_the_community_settings": "@{{account}} কমিউনিটি সেটিংস হালনাগাদ করেছেন",
             "notification": "নোটিফিকেশন",
             "when_people_interact_with_your_content_youll": "লোকে আপনার কনটেন্টে সাড়া দিলে তা এখানে দেখবেন",
+            "nft_sold": "@{{actor}} আপনার NFT {{price}}-এ কিনেছেন",
+            "nft_royalty": "@{{actor}} আপনাকে {{amount}} রয়্যালটি দিয়েছেন",
+            "nft_transfer": "@{{actor}} আপনাকে একটি NFT দিয়েছেন"
         },
         "menu_content": {
             "add_account": "অ্যাকাউন্ট যোগ করুন",

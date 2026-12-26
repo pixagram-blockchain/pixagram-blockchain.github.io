@@ -619,7 +619,17 @@ export default {
             "escrow_disputed": "Escrow betwist",
             "escrow_approved": "Escrow goedgekeurd",
             "unknown_operation": "Onbekende operatie",
-            "load_more": "Meer laden"
+            "load_more": "Meer laden",
+            "nft_minted": "NFT gemint",
+            "nft_offered": "NFT te koop aangeboden",
+            "nft_withdrawn": "NFT uit de verkoop gehaald",
+            "nft_bought_from": "NFT gekocht van {{seller}}",
+            "nft_sold_to": "NFT verkocht aan {{buyer}}",
+            "nft_given_to": "NFT gegeven aan {{to}}",
+            "nft_received_from": "NFT ontvangen van {{from}}",
+            "nft_burned": "NFT verbrand",
+            "nft_royalty": "NFT-royalty",
+            "nft_resold": "NFT doorverkocht"
         },
         "pixa_wallet_dialog": {
             "date": "Datum:",
@@ -2652,7 +2662,10 @@ export default {
             "nsfw_yes": "NSFW: ja",
             "updated_the_community_settings": "@{{account}} heeft de community-instellingen bijgewerkt",
             "notification": "Melding",
-            "when_people_interact_with_your_content_youll": "Wanneer anderen met je content interageren, zie je dat hier"
+            "when_people_interact_with_your_content_youll": "Wanneer anderen met je content interageren, zie je dat hier",
+            "nft_sold": "@{{actor}} kocht je NFT voor {{price}}",
+            "nft_royalty": "@{{actor}} betaalde je een royalty van {{amount}}",
+            "nft_transfer": "@{{actor}} gaf je een NFT"
         },
         "menu_content": {
             "add_account": "Account toevoegen",

@@ -622,7 +622,17 @@ export default {
             "escrow_disputed": "Escrow zakwestionowany",
             "escrow_approved": "Escrow zatwierdzony",
             "unknown_operation": "Nieznana operacja",
-            "load_more": "Wczytaj więcej"
+            "load_more": "Wczytaj więcej",
+            "nft_minted": "Wybito NFT",
+            "nft_offered": "Wystawiono NFT na sprzedaż",
+            "nft_withdrawn": "Wycofano NFT ze sprzedaży",
+            "nft_bought_from": "Kupiono NFT od {{seller}}",
+            "nft_sold_to": "Sprzedano NFT użytkownikowi {{buyer}}",
+            "nft_given_to": "Podarowano NFT użytkownikowi {{to}}",
+            "nft_received_from": "Otrzymano NFT od {{from}}",
+            "nft_burned": "Spalono NFT",
+            "nft_royalty": "Tantiemy z NFT",
+            "nft_resold": "Odsprzedano NFT"
         },
         "pixa_wallet_dialog": {
             "date": "Data:",
@@ -2655,7 +2665,10 @@ export default {
             "nsfw_yes": "NSFW: tak",
             "updated_the_community_settings": "Konto @{{account}} zaktualizowało ustawienia społeczności",
             "notification": "Powiadomienie",
-            "when_people_interact_with_your_content_youll": "Gdy inni wejdą w interakcję z Twoimi treściami, zobaczysz to tutaj"
+            "when_people_interact_with_your_content_youll": "Gdy inni wejdą w interakcję z Twoimi treściami, zobaczysz to tutaj",
+            "nft_sold": "Konto @{{actor}} kupiło Twój NFT za {{price}}",
+            "nft_royalty": "Konto @{{actor}} wypłaciło Ci tantiemy: {{amount}}",
+            "nft_transfer": "Konto @{{actor}} podarowało Ci NFT"
         },
         "menu_content": {
             "add_account": "Dodaj konto",

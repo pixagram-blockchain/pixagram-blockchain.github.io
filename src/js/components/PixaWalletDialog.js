@@ -2125,6 +2125,11 @@ class PixaWalletDialog extends React.PureComponent {
                 op.escrow_release,
                 op.escrow_approve,
                 op.escrow_dispute,
+                // ── NFTs: the account's own actions, the sales it took part
+                //    in and the royalties it was paid (utils/nftHistory) ──
+                op.nft,
+                op.nft_sold,
+                op.nft_royalty,
             ]);
 
             const _pOutgoing = (async () => {

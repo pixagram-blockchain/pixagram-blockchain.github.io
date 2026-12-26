@@ -623,7 +623,17 @@ export default {
             "escrow_disputed": "Emanete itiraz edildi",
             "escrow_approved": "Emanet onaylandı",
             "unknown_operation": "Bilinmeyen işlem",
-            "load_more": "Daha fazla yükle"
+            "load_more": "Daha fazla yükle",
+            "nft_minted": "NFT basıldı",
+            "nft_offered": "NFT satışa çıkarıldı",
+            "nft_withdrawn": "NFT satıştan çekildi",
+            "nft_bought_from": "{{seller}} kullanıcısından NFT satın alındı",
+            "nft_sold_to": "{{buyer}} kullanıcısına NFT satıldı",
+            "nft_given_to": "{{to}} kullanıcısına NFT hediye edildi",
+            "nft_received_from": "{{from}} kullanıcısından NFT alındı",
+            "nft_burned": "NFT yakıldı",
+            "nft_royalty": "NFT telif payı",
+            "nft_resold": "NFT yeniden satıldı"
         },
         "pixa_wallet_dialog": {
             "date": "Tarih:",
@@ -2656,7 +2666,10 @@ export default {
             "nsfw_yes": "NSFW: Evet",
             "updated_the_community_settings": "@{{account}} topluluk ayarlarını güncelledi",
             "notification": "Bildirim",
-            "when_people_interact_with_your_content_youll": "İçeriğinle etkileşime girildiğinde burada görürsün"
+            "when_people_interact_with_your_content_youll": "İçeriğinle etkileşime girildiğinde burada görürsün",
+            "nft_sold": "@{{actor}} NFT'ni {{price}} karşılığında satın aldı",
+            "nft_royalty": "@{{actor}} sana {{amount}} telif payı ödedi",
+            "nft_transfer": "@{{actor}} sana bir NFT hediye etti"
         },
         "menu_content": {
             "add_account": "Hesap ekle",

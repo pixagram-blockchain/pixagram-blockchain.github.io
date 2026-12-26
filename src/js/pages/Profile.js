@@ -54,6 +54,7 @@ import PhotoCameraRounded from "@material-ui/icons/PhotoCameraRounded";
 
 import { t, useLanguage, getLocaleCode } from "../utils/text";
 import { toHistoryRecord, ownString } from "../utils/chainOps";
+import { nftEventOf, nftTitleOf } from "../utils/nftHistory";
 
 // ── Deferred wallet import ─────────────────────────────────────────────
 // Single loader shared by React.lazy and the idle prefetch below, so both
@@ -934,6 +935,17 @@ const parseAccountHistoryToTimeline = (historyOps, username) => {
                 ev.currency = ''; // amount already carries the unit
                 ev.memo = 'Delegation';
                 break;
+            case 'nft': case 'nft_sold': case 'nft_royalty': {
+                // NFTs (hardfork 31). One purchase is up to three entries of a
+                // history — the buyer's own operation, nft_sold, nft_royalty:
+                // utils/nftHistory says what each is for this account, and
+                // the ones that only repeat another are left out.
+                const nft = nftEventOf(opType, d, username);
+                if (!nft || nft.repeated || !nftTitleOf(nft)) continue;
+                ev.type = "nft"; ev.nft = nft;
+                ev.postAuthor = nft.author; ev.postPermlink = nft.permlink; ev.postTitle = nft.permlink;
+                break;
+            }
             default: continue;
         }
         // The chain view of the event — op, payload, transaction and block —
