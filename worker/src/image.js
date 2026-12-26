@@ -1,6 +1,6 @@
-// Artwork bytes: reading a post body's data URI, measuring it, and writing an
-// enlarged PNG. Pure functions (the PNG writer needs CompressionStream, which
-// Workers and Node 18+ both have).
+// Picture bytes: reading the data URI of a post body or an avatar, measuring
+// it, and writing an enlarged PNG. Pure functions (the PNG writer needs
+// CompressionStream, which Workers and Node 18+ both have).
 
 const MIME_EXT = {
     "image/webp": "webp",
@@ -117,58 +117,104 @@ export function inspectImage(bytes, mime) {
     return null;
 }
 
-// Social cards and Google's large image previews want about 1200 px on the
-// long side. Pixel art is enlarged by a whole factor, so every source pixel
-// becomes a square of the same colour and nothing is blurred.
-const TARGET_LONG_SIDE = 1200;
-const MAX_FACTOR = 8;
+// Google shows an image large (Discover, large previews) when it is at least
+// 1200 px wide. Pixel art is enlarged by a whole factor, so every source
+// pixel becomes a square of the same colour and nothing is blurred.
+const TARGET_WIDTH = 1200;
+const MAX_FACTOR = 10;
 const MAX_OUTPUT_PIXELS = 4_200_000;
 
 /** The whole factor an artwork is enlarged by; 1 means "serve it as it is". */
 export function upscaleFactor(width, height) {
-    if (!(width > 0) || !(height > 0)) return 1;
-    const long = Math.max(width, height);
-    if (long >= TARGET_LONG_SIDE) return 1;
-    let k = Math.min(MAX_FACTOR, Math.ceil(TARGET_LONG_SIDE / long));
+    if (!(width > 0) || !(height > 0) || width >= TARGET_WIDTH) return 1;
+    let k = Math.min(MAX_FACTOR, Math.ceil(TARGET_WIDTH / width));
     while (k > 1 && width * k * height * k > MAX_OUTPUT_PIXELS) k--;
     return k;
 }
 
-// ── A post's picture ─────────────────────────────────────────────────────
+// ── A picture on chain, and its addresses ────────────────────────────────
 
 const upscaleEnabled = (env) => String(env.ART_UPSCALE || "on").toLowerCase() !== "off";
 
 /**
- * What a post's picture is and where it is served (see art.js for the
- * addresses). Used by the page renderers (for <img>, og:image and structured
- * data) and by the image handler, so a page never points at an address the
- * handler would redirect.
+ * What a picture stored on chain is and where it is served (see art.js for
+ * the addresses). Used by the page renderers (for <img> and structured data)
+ * and by the image handler, so a page never points at an address the handler
+ * would redirect.
  *
- * @returns {null | {bytes: Uint8Array, mime: string, ext: string, width: number, height: number,
+ * @param {string} uri   the "data:image/…;base64,…" of a post body or a profile
+ * @param {string} base  the address without its extension
+ * @returns {null | {bytes: Uint8Array, mime: string, ext: string, width: number, height: number, animated: boolean,
  *                   path: string, large: null | {path: string, width: number, height: number, factor: number}}}
  */
-export function describeArtwork(post, env) {
-    const parsed = parseDataUri(post && post.body);
+export function describePicture(uri, base, env) {
+    const parsed = parseDataUri(uri);
     if (!parsed) return null;
     let bytes;
-    try { bytes = base64ToBytes(parsed.base64); } catch { return null; }
+    // A list is read with its bodies cut short: what is left of the last,
+    // broken group of four characters is dropped.
+    try { bytes = base64ToBytes(parsed.base64.slice(0, parsed.base64.length & ~3)); } catch { return null; }
     const info = inspectImage(bytes, parsed.mime);
     if (!info) return null;
 
-    const base = `/_art/@${post.author}/${post.permlink}`;
-    const art = {
+    const picture = {
         bytes, mime: parsed.mime, ext: parsed.ext,
-        width: info.width, height: info.height,
+        width: info.width, height: info.height, animated: !!info.animated,
         path: `${base}.${parsed.ext}`,
         large: null,
     };
     if (upscaleEnabled(env) && parsed.mime === "image/webp" && !info.animated) {
         const factor = upscaleFactor(info.width, info.height);
         if (factor > 1) {
-            art.large = { path: `${base}.large.png`, width: info.width * factor, height: info.height * factor, factor };
+            picture.large = { path: `${base}.large.png`, width: info.width * factor, height: info.height * factor, factor };
         }
     }
-    return art;
+    return picture;
+}
+
+/** A post's picture. Works on a body cut short too, as long as the file's header is in it (the first 80 characters). */
+export const describeArtwork = (post, env) =>
+    describePicture(post && post.body, `/_art/@${post && post.author}/${post && post.permlink}`, env);
+
+/** An account's avatar, from its profile metadata. */
+export const describeAvatar = (name, profile, env) =>
+    describePicture(profile && profile.profile_image, `/_avatar/@${name}`, env);
+
+/** The version of a picture search engines and pages use: the enlarged one when there is one. */
+export const shownPicture = (picture) =>
+    picture.large || { path: picture.path, width: picture.width, height: picture.height };
+
+/**
+ * An animated WebP → its first frame as a still WebP, which the decoder can
+ * read. A still one comes back as it is; null when no frame is found.
+ */
+export function stillWebp(bytes) {
+    const info = inspectImage(bytes, "image/webp");
+    if (!info) return null;
+    if (!info.animated) return bytes;
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    for (let at = 12; at + 8 <= bytes.length;) {
+        const size = view.getUint32(at + 4, true);
+        if (ascii(bytes, at, "ANMF") && at + 24 < bytes.length) {
+            // Frame header, 16 bytes: position, size less one, duration, flags. Then the frame's own chunks.
+            const frame = bytes.subarray(at + 24, Math.min(bytes.length, at + 8 + size));
+            const alpha = ascii(frame, 0, "ALPH");
+            const head = alpha ? 30 : 12;
+            const out = new Uint8Array(head + frame.length);
+            const o = new DataView(out.buffer);
+            const name = (offset, s) => { for (let i = 0; i < s.length; i++) out[offset + i] = s.charCodeAt(i); };
+            name(0, "RIFF"); o.setUint32(4, out.length - 8, true); name(8, "WEBP");
+            if (alpha) {
+                name(12, "VP8X"); o.setUint32(16, 10, true);
+                out[20] = 0x10;                                     // it has an alpha channel
+                out.set(bytes.subarray(at + 14, at + 20), 24);      // the frame's width and height, less one
+            }
+            out.set(frame, head);
+            return out;
+        }
+        at += 8 + size + (size & 1);
+    }
+    return null;
 }
 
 // ── PNG writer ───────────────────────────────────────────────────────────

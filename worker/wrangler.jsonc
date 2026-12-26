@@ -24,6 +24,12 @@
         "not_found_handling": "none"
     },
 
+    // The site's font, read by the share images (src/og/engine.js) straight
+    // from the app's own files.
+    "rules": [
+        { "type": "Data", "globs": ["**/*.ttf"], "fallthrough": true }
+    ],
+
     // DB: the post index the sitemap is written from (src/sitemap.js).
     // PUSH_DB: who gets push notifications, one row per device and account
     // (src/push/store.js). Kept apart: one is a public index, the other is
@@ -69,8 +75,15 @@
         // for Google Images and share previews. Needs the Workers Paid plan
         // (the Free plan's 10 ms of CPU per request is not enough).
         "ART_UPSCALE": "on",
+        // "on": every artwork, written post and profile has a share image of
+        // its own in Pixagram's look, drawn by this Worker (src/og). "off":
+        // shares show the plain picture. Needs the Workers Paid plan too.
+        "OG_CARDS": "on",
         // "off": posts marked NSFW are not indexed, listed or previewed.
         "INDEX_NSFW": "off",
+        // "on": new and edited posts are announced to Bing, Yandex, Naver,
+        // Seznam and Yep within ten minutes (src/indexnow.js).
+        "INDEXNOW": "on",
         // Pages of 20 posts one Cron run reads: the newest ones, and (until
         // the whole chain has been read once) the older ones.
         "SITEMAP_HEAD_PAGES": "10",

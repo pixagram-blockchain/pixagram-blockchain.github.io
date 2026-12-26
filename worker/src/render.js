@@ -5,15 +5,18 @@
 // Everything here comes from the chain and is written by users, so every
 // value goes through esc() (or micromark) before it reaches markup.
 
-import { getPost, getProfile, getCommunity, listPosts, RpcError } from "./chain.js";
-import { describeArtwork } from "./image.js";
+import { getDiscussion, getProfile, getAccount, getCommunity, listPosts, olderPosts, RpcError } from "./chain.js";
+import { describeArtwork, describeAvatar, shownPicture } from "./image.js";
 import { renderMarkdown } from "./markdown.js";
+import { coverOf, plainPicture } from "./cover.js";
+import { commentTree, commentsHtml, commentsLd } from "./thread.js";
+import { languageOf, declaredLanguage } from "./language.js";
+import { ORG_ID, website, person, counter, webPage, breadcrumbs, graph } from "./structured.js";
+import { postCardPath, profileCardPath, profileArtworks, portalOf } from "./og/address.js";
 import {
-    esc, isoDate, humanDate, plainText, truncate, parseMeta, cleanTags,
-    isDeleted, isNsfw, isArtworkBody, count, COMMUNITY_RE,
+    esc, isoDate, humanDate, plainText, opening, truncate, parseMeta, cleanTags, line, profileOf, displayNameOf,
+    readingMinutes, isDeleted, isNsfw, isArtworkBody, count, optional, COMMUNITY_RE,
 } from "./util.js";
-
-const ORG_ID = "https://pixagram.com/#organization";
 
 // How long the edge keeps a rendered page, in seconds.
 const TTL = { post: 300, list: 120, profile: 300, community: 300, shell: 600, notFound: 60, gone: 3600 };
@@ -24,11 +27,15 @@ function basePage(site, overrides) {
         status: 200,
         robots: "index, follow, max-image-preview:large",
         title: "Pixagram — Post. Vote. Comment. Earn. Repeat.",
+        // For share previews, which name the site beside it; null: the title.
+        socialTitle: null,
         description: "Any photo to pixel art in three clicks, free. Stored 100% on-chain — no broken links, no algorithm rationing your reach. Your work, permanently yours.",
         canonical: null,
+        // Of the content, not of the app around it; null: not known.
+        language: null,
         ogType: "website",
         twitterCard: "summary_large_image",
-        image: { url: site.origin + "/og-image.jpg", width: 1200, height: 630, alt: "Pixagram — pixel art you own, 100% on-chain." },
+        image: { url: site.origin + "/og-image.jpg", type: "image/jpeg", width: 1200, height: 630, alt: "Pixagram — pixel art you own, 100% on-chain." },
         keywords: null,
         author: "Pixagram SA",
         extraMeta: [],
@@ -53,25 +60,39 @@ const isMissing = (error) => error instanceof RpcError && (error.notFound || err
 const nav = (links) =>
     `<nav aria-label="Pixagram">${links.map(([href, label]) => `<a href="${esc(href)}">${esc(label)}</a>`).join(" · ")}</nav>`;
 
-const wrap = (kind, inner) => `<main id="pxg-ssr" data-kind="${kind}">${inner}</main>`;
+/** Where the page is in the site, from the top down; the last step is the page itself. */
+const trailHtml = (trail) =>
+    `<nav aria-label="Breadcrumb">${trail.map(([name, path], i) => (i < trail.length - 1 ? `<a href="${esc(path)}">${esc(name)}</a>` : esc(name))).join(" › ")}</nav>`;
 
-const person = (site, account) => ({
-    "@type": "Person",
-    name: account,
-    alternateName: "@" + account,
-    url: `${site.origin}/@${account}`,
-});
+const wrap = (kind, inner, language = null) =>
+    `<main id="pxg-ssr" data-kind="${kind}"${language ? ` lang="${esc(language)}"` : ""}>${inner}</main>`;
+
+/** The branded share image (og/), or null where they are switched off (OG_CARDS). */
+const card = (site, path, alt) =>
+    (site.cards === false ? null : { url: site.origin + path, type: "image/jpeg", width: 1200, height: 630, alt });
+
+/** Slack and others print these two pairs under a preview. */
+const labels = (first, second) => [
+    ["name", "twitter:label1", first[0]], ["name", "twitter:data1", first[1]],
+    ["name", "twitter:label2", second[0]], ["name", "twitter:data2", second[1]],
+];
 
 // ── Posts ────────────────────────────────────────────────────────────────
 
 async function postPage(env, site, route) {
-    let post;
+    let discussion, older, profile;
     try {
-        post = await getPost(env, route.author, route.permlink);
+        [discussion, older, profile] = await Promise.all([
+            // The post and its comments; the other two are for good measure.
+            getDiscussion(env, route.author, route.permlink),
+            optional(olderPosts(env, route.author, route.permlink), []),
+            optional(getProfile(env, route.author), null),
+        ]);
     } catch (error) {
         if (isMissing(error)) return notFoundPage(site);
         throw error;
     }
+    const post = discussion && discussion[`${route.author}/${route.permlink}`];
     if (!post || !post.author || !post.permlink) return notFoundPage(site);
 
     const meta = parseMeta(post.json_metadata);
@@ -79,9 +100,7 @@ async function postPage(env, site, route) {
 
     const author = post.author;
     const category = String(post.category || route.tag);
-    const path = `/${category}/@${author}/${post.permlink}`;
-    const url = site.origin + path;
-    const rawTitle = String(post.title || "").trim();
+    const url = `${site.origin}/${category}/@${author}/${post.permlink}`;
 
     // A reply has an address too; the thread it belongs to is the page worth
     // indexing, so a reply only gets the app.
@@ -102,158 +121,281 @@ async function postPage(env, site, route) {
         });
     }
 
-    const artwork = isArtworkBody(post.body);
-    const community = COMMUNITY_RE.test(category) ? category : "";
-    const communityTitle = community ? String(post.community_title || community) : "";
-    const tags = cleanTags(meta, category).filter((t) => !COMMUNITY_RE.test(t));
-    const published = isoDate(post.created);
-    const modified = isoDate(post.updated) || published;
-    const votes = Number(stats.total_votes) || (Array.isArray(post.active_votes) ? post.active_votes.length : 0);
-    const comments = Number(post.children) || 0;
-    const mdOptions = { imageProxy: site.imageProxy, siteOrigin: site.origin };
+    const name = displayNameOf(profile && profile.metadata && profile.metadata.profile, author);
+    const tree = commentTree(discussion, post);
+    const about = {
+        post, meta, url, category, nsfw, tree, author, name,
+        who: name ? `${name} (@${author})` : `@${author}`,
+        community: COMMUNITY_RE.test(category) ? category : "",
+        communityTitle: portalOf(post),
+        tags: cleanTags(meta, category).filter((t) => !COMMUNITY_RE.test(t)),
+        published: isoDate(post.created),
+        modified: isoDate(post.updated) || isoDate(post.created),
+        votes: Number(stats.total_votes) || (Array.isArray(post.active_votes) ? post.active_votes.length : 0),
+        comments: Number(post.children) || 0,
+        others: listItems(site, older),
+    };
+    return isArtworkBody(post.body) ? artworkPage(env, site, about) : writtenPage(site, about);
+}
 
-    const byline =
-        `<p>By <a href="/@${esc(author)}" rel="author">@${esc(author)}</a>` +
-        (published ? ` · <time datetime="${esc(published)}">${esc(humanDate(post.created))}</time>` : "") +
-        (community ? ` · in <a href="/${esc(community)}">${esc(communityTitle)}</a>` : "") +
-        `</p>`;
-    const tagLine = tags.length
-        ? `<p>Tags: ${tags.map((t) => `<a href="/trending/${esc(t)}" rel="tag">#${esc(t)}</a>`).join(" ")}</p>`
-        : "";
-    const statLine = `<p>${esc(count(votes, "vote", "votes"))} · ${esc(count(comments, "comment", "comments"))}</p>`;
-    const footer = nav([["/", "Pixagram"], ["/trending/", "Trending pixel art"], [`/@${author}`, `More from @${author}`]]);
-    const interaction = [
-        { "@type": "InteractionCounter", interactionType: "https://schema.org/LikeAction", userInteractionCount: votes },
-        { "@type": "InteractionCounter", interactionType: "https://schema.org/CommentAction", userInteractionCount: comments },
-    ];
-    const articleMeta = [
-        ["property", "article:author", `${site.origin}/@${author}`],
-        ...(published ? [["property", "article:published_time", published]] : []),
-        ...(modified ? [["property", "article:modified_time", modified]] : []),
-        ...tags.slice(0, 8).map((t) => ["property", "article:tag", t]),
-        ...(nsfw ? [["name", "rating", "adult"]] : []),
-    ];
+const markdownOptions = (site) => ({ imageProxy: site.imageProxy, siteOrigin: site.origin });
 
-    if (artwork) {
-        const art = describeArtwork(post, env);
-        // A body that says it is a picture but is not one: a broken artwork.
-        if (!art) return shellOnly(site, { canonical: url, title: `Post by @${author} | Pixagram`, ttl: TTL.post });
+/** "By Alice (@alice) · Dec 18, 2026 · in Discussions" */
+const byline = (a) =>
+    `<p>By <a href="/@${esc(a.author)}" rel="author">${esc(a.who)}</a>` +
+    (a.published ? ` · <time datetime="${esc(a.published)}">${esc(humanDate(a.post.created))}</time>` : "") +
+    (a.community ? ` · in <a href="/${esc(a.community)}">${esc(a.communityTitle)}</a>` : "") + `</p>`;
 
-        const title = rawTitle || `Pixel art by @${author}`;
-        const descriptionSource = typeof meta.description === "string" ? meta.description : "";
-        const descriptionText = plainText(descriptionSource);
-        const description = descriptionText
-            ? truncate(descriptionText, 200)
-            : `${title} — pixel art by @${author}, stored 100% on-chain on Pixagram.`;
-        const shown = art.large || { path: art.path, width: art.width, height: art.height };
-        const imageUrl = site.origin + shown.path;
-        const alt = `${title} — pixel art by @${author}`;
-        const size = shown.width && shown.height ? ` width="${shown.width}" height="${shown.height}"` : "";
-        const place = meta.place && typeof meta.place === "object" && typeof meta.place.name === "string"
-            ? [meta.place.name, meta.place.region].filter((v) => typeof v === "string" && v.trim()).join(", ")
-            : "";
+const tagLine = (tags) =>
+    (tags.length ? `<p>Tags: ${tags.map((t) => `<a href="/trending/${esc(t)}" rel="tag">#${esc(t)}</a>`).join(" ")}</p>` : "");
 
-        const body = wrap("artwork",
-            `<article><header><h1>${esc(title)}</h1>${byline}</header>` +
-            `<figure><img src="${esc(shown.path)}"${size} alt="${esc(alt)}" loading="lazy" decoding="async" fetchpriority="low">` +
-            `<figcaption>${esc(alt)}</figcaption></figure>` +
-            (descriptionSource.trim() ? `<div>${renderMarkdown(descriptionSource, mdOptions).html}</div>` : "") +
-            (place ? `<p>Place: ${esc(place)}</p>` : "") +
-            tagLine + statLine + `</article>` + footer);
+const statLine = (a) => `<p>${esc(count(a.votes, "vote", "votes"))} · ${esc(count(a.comments, "comment", "comments"))}</p>`;
 
-        const imageNode = {
-            "@type": "ImageObject",
-            "@id": url + "#image",
-            contentUrl: imageUrl,
-            url: imageUrl,
-            name: title,
-            ...(descriptionText ? { caption: truncate(descriptionText, 300) } : {}),
-            ...(shown.width && shown.height ? { width: shown.width, height: shown.height } : {}),
-            encodingFormat: art.large ? "image/png" : art.mime,
-            creator: person(site, author),
-            creditText: `@${author} on Pixagram`,
-            representativeOfPage: true,
-        };
-        const postNode = {
-            "@type": "SocialMediaPosting",
-            "@id": url + "#post",
-            url,
-            mainEntityOfPage: url,
-            headline: truncate(title, 110),
-            ...(descriptionText ? { text: truncate(descriptionText, 5000) } : {}),
-            ...(published ? { datePublished: published } : {}),
-            ...(modified ? { dateModified: modified } : {}),
-            author: person(site, author),
-            image: { "@id": url + "#image" },
-            ...(tags.length ? { keywords: tags.join(", ") } : {}),
-            commentCount: comments,
-            interactionStatistic: interaction,
-            publisher: { "@id": ORG_ID },
-        };
+/**
+ * What follows a post: its comments, and what its author published before.
+ * The second list is how every post is linked from another page: a profile
+ * lists the latest twenty, and from there each post leads to older ones.
+ */
+const afterPost = (site, a, heading) =>
+    (a.tree.length ? `<section><h2>Comments</h2>${commentsHtml(a.tree, markdownOptions(site))}</section>` : "") +
+    (a.others.length ? `<section><h2>${esc(heading)}</h2>${listHtml(a.others, { byline: false })}</section>` : "");
 
-        return basePage(site, {
-            title: `${truncate(title, 70)} — pixel art by @${author} | Pixagram`,
-            description,
-            canonical: url,
-            ogType: "article",
-            image: { url: imageUrl, width: shown.width, height: shown.height, alt },
-            keywords: tags.join(", ") || null,
-            author: "@" + author,
-            extraMeta: articleMeta,
-            jsonLd: [{ "@context": "https://schema.org", "@graph": [postNode, imageNode] }],
-            body,
-            ttl: TTL.post,
-        });
-    }
+/** What the structured data says of any post, artwork or text. */
+const postingLd = (site, a) => ({
+    "@id": a.url + "#post",
+    url: a.url,
+    mainEntityOfPage: { "@id": a.url },
+    ...(a.published ? { datePublished: a.published } : {}),
+    ...(a.modified ? { dateModified: a.modified } : {}),
+    author: person(site, a.author, a.name),
+    ...(a.tags.length ? { keywords: a.tags.join(", ") } : {}),
+    commentCount: a.comments,
+    interactionStatistic: [counter("LikeAction", a.votes), counter("CommentAction", a.comments)],
+    ...(a.tree.length ? { comment: commentsLd(a.tree, site, a.category) } : {}),
+    publisher: { "@id": ORG_ID },
+});
 
-    // A written post: Markdown.
-    const title = rawTitle || `Post by @${author}`;
-    const rendered = renderMarkdown(post.body, mdOptions);
+const articleMeta = (site, a) => [
+    ["property", "article:author", `${site.origin}/@${a.author}`],
+    ...(a.published ? [["property", "article:published_time", a.published]] : []),
+    ...(a.modified ? [["property", "article:modified_time", a.modified]] : []),
+    ...a.tags.slice(0, 8).map((t) => ["property", "article:tag", t]),
+    ...(a.nsfw ? [["name", "rating", "adult"]] : []),
+];
+
+/** A description for search results: the author's words, completed with the facts when they are few. */
+const described = (words, facts) =>
+    truncate(words.length >= 110 ? words : `${words}${/[.!?…。]$/.test(words) ? "" : "."} ${facts}`, 200);
+
+const dated = (a) => (a.published ? `, ${humanDate(a.post.created)}` : "");
+
+/** From the site to the post: its portal, or its first tag. */
+const postTrail = (site, a, title) => [
+    ["Pixagram", "/"],
+    a.community ? [a.communityTitle, "/" + a.community] : a.tags.length ? ["#" + a.tags[0], "/trending/" + a.tags[0]] : ["Trending pixel art", "/trending/"],
+    [title, a.url.slice(site.origin.length)],
+];
+
+// ── An artwork ───────────────────────────────────────────────────────────
+
+const FORMATS = { webp: "WebP", png: "PNG", gif: "GIF", jpg: "JPEG", avif: "AVIF" };
+
+/** The terms an artwork was published under, in a sentence: { text, open }, or null. `open`: a license, not a reservation. */
+function licenseOf(meta) {
+    const license = meta.license && typeof meta.license === "object" ? meta.license : {};
+    if (license.type === "ALL_RIGHTS_RESERVED") return { text: "All rights reserved.", open: false };
+    if (license.type !== "PIXA_LICENSE") return null;
+    // The rights of a visitor (src/js/utils/pixa_license.js): what a person
+    // who finds the picture in a search may do with it.
+    const rights = (license.rightsConfiguration && license.rightsConfiguration.visitorRights) || {};
+    const may = [], mayNot = [];
+    if (rights["share-without-attribution"] === true) may.push("share the artwork");
+    else (rights["share-with-attribution"] === true ? may : mayNot).push("share the artwork with credit to the artist");
+    if ("modify-and-share" in rights) (rights["modify-and-share"] === true ? may : mayNot).push("modify it");
+    if ("ai-training" in rights) (rights["ai-training"] === true ? may : mayNot).push("use it to train AI");
+    const list = (items) => items.join(", ").replace(/, ([^,]*)$/, " and $1");
+    return {
+        text: ["PIXA NFT License 1.0.", may.length ? `Visitors may ${list(may)}.` : "", mayNot.length ? `They may not ${list(mayNot)}.` : ""].filter(Boolean).join(" "),
+        open: true,
+    };
+}
+
+/**
+ * How the picture was made, as its author declared it (json_metadata.oc and
+ * .ai, src/js/utils/ai_provenance.js), and the IPTC term for it. An AI label
+ * names the technology, as the app's does.
+ */
+function originOf(meta) {
+    const oc = meta.oc === true || meta.oc === "true" || meta.oc === 1 ? true
+        : meta.oc === false || meta.oc === "false" || meta.oc === 0 ? false : null;
+    const ai = truncate(line(meta.ai), 256);
+    return {
+        original: oc, ai,
+        source: ai ? `https://schema.org/${oc ? "CompositeWithTrainedAlgorithmicMedia" : "TrainedAlgorithmicMedia"}DigitalSource` : null,
+    };
+}
+
+function placeOf(meta) {
+    const place = meta.place && typeof meta.place === "object" ? meta.place : {};
+    return line(place.name) ? [line(place.name), line(place.region)].filter(Boolean).join(", ") : "";
+}
+
+function artworkPage(env, site, a) {
+    const { post, meta, url } = a;
+    const art = describeArtwork(post, env);
+    // A body that says it is a picture but is not one: a broken artwork.
+    if (!art) return shellOnly(site, { canonical: url, title: `Post by @${a.author} | Pixagram`, ttl: TTL.post });
+
+    const title = line(post.title) || `Pixel art by @${a.author}`;
+    const words = typeof meta.description === "string" ? meta.description : "";
+    const text = plainText(words);
+    const language = languageOf(`${line(post.title)}. ${text}`);
+    const hashtags = a.tags.filter((t) => t !== "pixelart").slice(0, 4).map((t) => "#" + t).join(" ");
+    const description = described(text || title, `Pixel art by ${a.who}${dated(a)}, on Pixagram${hashtags ? `: ${hashtags}` : "."}`);
+    const alt = `${title} — pixel art by @${a.author}`;
+    const shown = shownPicture(art);
+    const license = licenseOf(meta);
+    const origin = originOf(meta);
+    const place = placeOf(meta);
+    const trail = postTrail(site, a, title);
+
+    const facts = [
+        `Size: ${art.width} × ${art.height} pixels`,
+        `File: ${FORMATS[art.ext]}, ${(art.bytes.length / 1000).toFixed(1)} kB, stored whole on the Pixa blockchain`,
+        origin.original === null ? "" : origin.original ? "Original content" : "Not original content",
+        origin.ai ? `AI used: ${origin.ai}` : "",
+        place ? `Place: ${place}` : "",
+    ].filter(Boolean).map((fact) => `<li>${esc(fact)}</li>`).join("") +
+        (license ? `<li id="license">License: ${esc(license.text)}</li>` : "");
+
+    const body = wrap("artwork",
+        trailHtml(trail) +
+        `<article><header><h1>${esc(title)}</h1>${byline(a)}</header>` +
+        `<figure><img src="${esc(shown.path)}" width="${shown.width}" height="${shown.height}" alt="${esc(alt)}" loading="lazy" decoding="async" fetchpriority="low">` +
+        `<figcaption>${esc(alt)}</figcaption></figure>` +
+        (words.trim() ? `<div>${renderMarkdown(words, markdownOptions(site)).html}</div>` : "") +
+        `<ul>${facts}</ul>${tagLine(a.tags)}${statLine(a)}</article>` +
+        afterPost(site, a, `More pixel art by ${a.name || "@" + a.author}`) +
+        nav([["/", "Pixagram"], ["/trending/", "Trending pixel art"], [`/@${a.author}`, `More from @${a.author}`]]), language);
+
+    const year = a.published ? a.published.slice(0, 4) : "";
+    const picture = {
+        "@type": "ImageObject",
+        "@id": url + "#image",
+        contentUrl: site.origin + shown.path,
+        url: site.origin + shown.path,
+        name: title,
+        caption: text ? truncate(text, 300) : alt,
+        width: shown.width, height: shown.height,
+        encodingFormat: art.large ? "image/png" : art.mime,
+        ...(a.published ? { uploadDate: a.published } : {}),
+        creator: person(site, a.author, a.name),
+        creditText: `${a.who} on Pixagram`,
+        ...(license && origin.original !== false ? { copyrightNotice: `© ${year} ${a.who}`.replace("©  ", "© ") } : {}),
+        // Both lead to the terms on this page: Google Images shows them.
+        ...(license && license.open ? { license: url + "#license", acquireLicensePage: url } : {}),
+        ...(origin.source ? { digitalSourceType: origin.source } : {}),
+        ...(place ? { contentLocation: { "@type": "Place", name: place } } : {}),
+        representativeOfPage: true,
+    };
+    const posting = {
+        "@type": "SocialMediaPosting",
+        ...postingLd(site, a),
+        ...(line(post.title) ? { headline: truncate(title, 110) } : {}),
+        ...(text ? { text: truncate(text, 5000) } : {}),
+        ...(language ? { inLanguage: language } : {}),
+        image: { "@id": url + "#image" },
+    };
+
+    const social = `${truncate(title, 70)} — pixel art by @${a.author}`;
+    return basePage(site, {
+        title: `${social} | Pixagram`,
+        socialTitle: social,
+        description,
+        canonical: url,
+        language,
+        ogType: "article",
+        image: card(site, postCardPath(post), alt)
+            || { url: site.origin + shown.path, type: art.large ? "image/png" : art.mime, width: shown.width, height: shown.height, alt },
+        keywords: a.tags.join(", ") || null,
+        author: a.who,
+        extraMeta: [...articleMeta(site, a), ...labels(["Artist", a.who], ["Artwork", `${art.width} × ${art.height} pixels, on chain`])],
+        jsonLd: [graph(
+            webPage(site, {
+                url, name: title, description, language, image: { "@id": url + "#image" }, main: { "@id": url + "#post" },
+                crumbs: true, published: a.published, modified: a.modified,
+            }),
+            posting, picture, breadcrumbs(site, url, trail), website(site))],
+        body,
+        ttl: TTL.post,
+    });
+}
+
+// ── A written post ───────────────────────────────────────────────────────
+
+function writtenPage(site, a) {
+    const { post, meta, url } = a;
+    const title = line(post.title) || `Post by @${a.author}`;
+    const rendered = renderMarkdown(post.body, markdownOptions(site));
     const text = plainText(post.body);
-    const description = text ? truncate(text, 200) : `${title} — a post by @${author} on Pixagram.`;
-    const cover = rendered.firstImage
-        ? (site.imageProxy ? site.imageProxy + encodeURIComponent(rendered.firstImage) : rendered.firstImage)
-        : null;
+    const language = declaredLanguage(meta.language) || languageOf(`${line(post.title)}. ${text}`);
+    const summary = plainText(typeof meta.description === "string" ? meta.description : "") || opening(post.body);
+    const description = described(summary || title, `By ${a.who}${a.communityTitle ? ` in ${a.communityTitle}` : ""}${dated(a)}, on Pixagram.`);
+    const minutes = readingMinutes(text);
+    const trail = postTrail(site, a, title);
+
+    const plain = plainPicture(coverOf(meta, rendered.firstImage), rendered.firstImage);
+    const plainUrl = plain && site.imageProxy ? site.imageProxy + encodeURIComponent(plain) : plain;
+    const share = card(site, postCardPath(post), `${title} — ${a.who} on Pixagram`);
+    // The picture structured data names has to be on the page.
+    const figure = plainUrl && !rendered.html.includes(`src="${esc(plainUrl)}"`)
+        ? `<figure><img src="${esc(plainUrl)}" alt="${esc(title)}" loading="lazy" decoding="async"></figure>` : "";
 
     const body = wrap("post",
-        `<article><header><h1>${esc(title)}</h1>${byline}</header>` +
-        `<div>${rendered.html}</div>${tagLine}${statLine}</article>` +
+        trailHtml(trail) +
+        `<article><header><h1>${esc(title)}</h1>${byline(a)}</header>` +
+        `${figure}<div>${rendered.html}</div>${tagLine(a.tags)}${statLine(a)}</article>` +
+        afterPost(site, a, `More from ${a.name || "@" + a.author}`) +
         nav([
             ["/", "Pixagram"],
-            ...(community ? [[`/${community}`, communityTitle]] : [["/trending/", "Trending pixel art"]]),
-            [`/@${author}`, `More from @${author}`],
-        ]));
+            ...(a.community ? [[`/${a.community}`, a.communityTitle]] : [["/trending/", "Trending pixel art"]]),
+            [`/@${a.author}`, `More from @${a.author}`],
+        ]), language);
 
-    const postNode = {
-        "@context": "https://schema.org",
+    const picture = plainUrl || (share && share.url);
+    const posting = {
         "@type": "BlogPosting",
-        "@id": url + "#post",
-        url,
-        mainEntityOfPage: url,
+        ...postingLd(site, a),
         headline: truncate(title, 110),
         description,
-        ...(published ? { datePublished: published } : {}),
-        ...(modified ? { dateModified: modified } : {}),
-        author: person(site, author),
-        ...(cover ? { image: [cover] } : {}),
-        ...(communityTitle ? { articleSection: communityTitle } : {}),
-        ...(tags.length ? { keywords: tags.join(", ") } : {}),
+        ...(picture ? { image: [picture] } : {}),
+        ...(a.communityTitle ? { articleSection: a.communityTitle } : {}),
+        ...(language ? { inLanguage: language } : {}),
         wordCount: text ? text.split(/\s+/).length : 0,
-        commentCount: comments,
-        interactionStatistic: interaction,
-        publisher: { "@id": ORG_ID },
+        timeRequired: `PT${minutes}M`,
     };
 
     return basePage(site, {
-        title: `${truncate(title, 80)} — @${author} | Pixagram`,
+        title: `${truncate(title, 80)} — @${a.author} | Pixagram`,
+        socialTitle: truncate(title, 110),
         description,
         canonical: url,
+        language,
         ogType: "article",
-        ...(cover ? { image: { url: cover, width: 0, height: 0, alt: title } } : { twitterCard: "summary" }),
-        keywords: tags.join(", ") || null,
-        author: "@" + author,
-        extraMeta: [...articleMeta, ...(communityTitle ? [["property", "article:section", communityTitle]] : [])],
-        jsonLd: [postNode],
+        ...(share ? { image: share } : plainUrl ? { image: { url: plainUrl, width: 0, height: 0, alt: title } } : { twitterCard: "summary" }),
+        keywords: a.tags.join(", ") || null,
+        author: a.who,
+        extraMeta: [
+            ...articleMeta(site, a),
+            ...(a.communityTitle ? [["property", "article:section", a.communityTitle]] : []),
+            ...labels(["Written by", a.who], ["Reading time", `${minutes} min`]),
+        ],
+        jsonLd: [graph(
+            webPage(site, {
+                url, name: title, description, language, image: picture, main: { "@id": url + "#post" },
+                crumbs: true, published: a.published, modified: a.modified,
+            }),
+            posting, breadcrumbs(site, url, trail), website(site))],
         body,
         ttl: TTL.post,
     });
@@ -276,18 +418,19 @@ function listItems(site, posts) {
         items.push({
             path: `/${category}/@${post.author}/${post.permlink}`,
             author: post.author,
-            title: String(post.title || "").trim() || (artwork ? `Pixel art by @${post.author}` : `Post by @${post.author}`),
+            title: line(post.title) || (artwork ? `Pixel art by @${post.author}` : `Post by @${post.author}`),
             snippet: truncate(plainText(snippetSource), 160),
             date: post.created,
+            post, artwork,
         });
     }
     return items;
 }
 
-function listHtml(items) {
+function listHtml(items, { byline: named = true } = {}) {
     if (!items.length) return "";
     return `<ol>${items.map((it) =>
-        `<li><a href="${esc(it.path)}">${esc(it.title)}</a> by <a href="/@${esc(it.author)}">@${esc(it.author)}</a>` +
+        `<li><a href="${esc(it.path)}">${esc(it.title)}</a>` + (named ? ` by <a href="/@${esc(it.author)}">@${esc(it.author)}</a>` : "") +
         (it.snippet ? ` — ${esc(it.snippet)}` : "") + `</li>`).join("")}</ol>`;
 }
 
@@ -382,76 +525,121 @@ async function communityPage(env, site, route) {
 
 const INDEXED_PROFILE_TABS = new Set(["", "posts"]);
 
+/** The https addresses a profile names as its own: its website, then its links. */
+function ownLinks(profile) {
+    const out = [];
+    const add = (value, label) => {
+        const address = line(value);
+        if (/^https?:\/\/[^\s"'<>]+$/i.test(address) && !out.some((link) => link.address === address)) out.push({ address, label: line(label) || address });
+    };
+    add(profile.website, "");
+    if (Array.isArray(profile.links)) profile.links.slice(0, 12).forEach((link) => link && add(link.value, link.name));
+    return out;
+}
+
 async function profilePage(env, site, route) {
-    let profile, posts;
+    let summary, stored, posts;
     try {
-        [profile, posts] = await Promise.all([
+        [summary, stored, posts] = await Promise.all([
             getProfile(env, route.account),
+            // The same account with its avatar, which the summary leaves out.
+            optional(getAccount(env, route.account), null, 2500),
             listPosts(env, "blog", route.account, { truncate: 240 }).catch(() => []),
         ]);
     } catch (error) {
         if (isMissing(error)) return notFoundPage(site);
         throw error;
     }
-    if (!profile || !profile.name) return notFoundPage(site);
+    if (!summary || !summary.name) return notFoundPage(site);
 
-    const account = profile.name;
-    const info = (profile.metadata && profile.metadata.profile) || {};
-    const displayName = typeof info.name === "string" && info.name.trim() ? info.name.trim() : "";
-    const about = plainText(typeof info.about === "string" ? info.about : "");
-    const location = typeof info.location === "string" ? info.location.trim() : "";
-    const website = typeof info.website === "string" && /^https?:\/\/[^\s"'<>]+$/i.test(info.website.trim()) ? info.website.trim() : "";
-    const followers = Number(profile.stats && profile.stats.followers) || 0;
-    const following = Number(profile.stats && profile.stats.following) || 0;
-    const postCount = Number(profile.post_count) || 0;
-    const url = site.origin + route.canonical;
+    const account = summary.name;
+    const info = stored ? profileOf(stored) : (summary.metadata && summary.metadata.profile) || {};
+    const displayName = displayNameOf(info, account);
     const name = displayName || "@" + account;
+    const who = displayName ? `${displayName} (@${account})` : `@${account}`;
+    const about = plainText(typeof info.about === "string" ? info.about : "");
+    const location = line(info.location);
+    const links = ownLinks(info);
+    const followers = Number(summary.stats && summary.stats.followers) || 0;
+    const following = Number(summary.stats && summary.stats.following) || 0;
+    const written = Number(summary.post_count) || 0; // the chain counts comments too
+    const url = site.origin + route.canonical;
     const items = listItems(site, posts);
+    const own = items.filter((it) => it.author === account);
+    const language = languageOf([about, ...own.slice(0, 8).map((it) => `${it.title}. ${it.snippet}`)].join(" "));
+    const avatar = describeAvatar(account, info, env);
+    const picture = avatar ? shownPicture(avatar) : null;
+    const trail = [["Pixagram", "/"], [who, route.canonical]];
 
-    const description = about
-        ? truncate(`${name} on Pixagram: ${about}`, 200)
-        : `Pixel art and posts by @${account} on Pixagram — ${count(followers, "follower", "followers")}, ${count(postCount, "post", "posts")}.`;
+    // The latest titles make the description of a short profile its own.
+    const latest = own.slice(0, 3).map((it) => `“${truncate(it.title, 40)}”`).join(", ");
+    const intro = about ? `${who} on Pixagram: ${about}` : `Pixel art and posts by ${who} on Pixagram`;
+    const description = truncate(intro.length < 130 && latest
+        ? `${intro}${/[.!?…。]$/.test(intro) ? "" : "."} Latest: ${latest}.` : intro, 200);
 
     const body = wrap("profile",
-        `<h1>${esc(displayName ? `${displayName} (@${account})` : `@${account}`)}</h1>` +
+        trailHtml(trail) +
+        (picture ? `<img src="${esc(picture.path)}" width="${avatar.width}" height="${avatar.height}" alt="${esc(`Avatar of ${who}`)}" loading="lazy" decoding="async" fetchpriority="low">` : "") +
+        `<h1>${esc(who)}</h1>` +
         (about ? `<p>${esc(about)}</p>` : "") +
         (location ? `<p>Location: ${esc(location)}</p>` : "") +
-        (website ? `<p>Website: <a href="${esc(website)}" rel="nofollow ugc noopener">${esc(website)}</a></p>` : "") +
-        `<p>${esc(count(followers, "follower", "followers"))} · ${esc(count(following, "following", "following"))} · ${esc(count(postCount, "post", "posts"))}` +
-        (profile.created ? ` · joined <time datetime="${esc(isoDate(profile.created))}">${esc(humanDate(profile.created))}</time>` : "") + `</p>` +
+        (links.length ? `<p>Links: ${links.map((link) => `<a href="${esc(link.address)}" rel="nofollow ugc noopener">${esc(link.label)}</a>`).join(" · ")}</p>` : "") +
+        `<p>${esc(count(followers, "follower", "followers"))} · ${esc(count(following, "following", "following"))} · ${esc(count(written, "post or comment", "posts and comments"))}` +
+        (summary.created ? ` · joined <time datetime="${esc(isoDate(summary.created))}">${esc(humanDate(summary.created))}</time>` : "") + `</p>` +
         (items.length ? `<h2>Latest posts</h2>${listHtml(items)}` : "") +
-        nav([["/", "Pixagram"], ["/trending/", "Trending pixel art"]]));
+        nav([["/", "Pixagram"], ["/trending/", "Trending pixel art"]]), language);
 
-    const created = isoDate(profile.created);
-    const ld = {
-        "@context": "https://schema.org",
-        "@type": "ProfilePage",
-        url,
-        ...(created ? { dateCreated: created } : {}),
-        mainEntity: {
-            "@type": "Person",
-            "@id": url + "#person",
-            name,
-            alternateName: "@" + account,
+    const image = picture ? {
+        "@type": "ImageObject", "@id": url + "#avatar", contentUrl: site.origin + picture.path, url: site.origin + picture.path,
+        width: picture.width, height: picture.height, caption: `Avatar of ${who}`,
+    } : null;
+    const share = card(site, profileCardPath(account, info, profileArtworks(posts, account)), `${who} on Pixagram`);
+    const created = isoDate(summary.created);
+    const page = webPage(site, {
+        type: "ProfilePage", url, name: who, description, language, crumbs: true,
+        image: image ? { "@id": url + "#avatar" } : share && share.url,
+        main: {
+            ...person(site, account, displayName),
             identifier: account,
-            url,
             ...(about ? { description: truncate(about, 500) } : {}),
-            ...(website ? { sameAs: [website] } : {}),
-            interactionStatistic: [{ "@type": "InteractionCounter", interactionType: "https://schema.org/FollowAction", userInteractionCount: followers }],
-            agentInteractionStatistic: { "@type": "InteractionCounter", interactionType: "https://schema.org/WriteAction", userInteractionCount: postCount },
+            ...(image ? { image: { "@id": url + "#avatar" } } : {}),
+            ...(location ? { homeLocation: { "@type": "Place", name: location } } : {}),
+            ...(links.length ? { sameAs: links.map((link) => link.address) } : {}),
+            interactionStatistic: [counter("FollowAction", followers)],
+            agentInteractionStatistic: counter("WriteAction", written),
         },
-    };
+        ...(created ? { dateCreated: created } : {}),
+        // What the person published, each as its own page describes it.
+        ...(own.length ? {
+            hasPart: own.map((it) => {
+                const art = it.artwork ? describeArtwork(it.post, env) : null;
+                const at = isoDate(it.date);
+                return {
+                    "@type": it.artwork ? "SocialMediaPosting" : "BlogPosting",
+                    "@id": site.origin + it.path + "#post",
+                    url: site.origin + it.path,
+                    headline: truncate(it.title, 110),
+                    ...(at ? { datePublished: at } : {}),
+                    author: { "@id": url + "#person" },
+                    ...(art ? { image: site.origin + shownPicture(art).path } : {}),
+                };
+            }),
+        } : {}),
+    });
 
+    const title = `${truncate(who, 80)} — pixel art and posts`;
     return basePage(site, {
         robots: INDEXED_PROFILE_TABS.has(route.tab) ? "index, follow, max-image-preview:large" : "noindex, follow",
-        title: `${truncate(displayName ? `${displayName} (@${account})` : `@${account}`, 80)} | Pixagram`,
+        title: `${title} | Pixagram`,
+        socialTitle: title,
         description,
         canonical: url,
+        language,
         ogType: "profile",
-        twitterCard: "summary",
-        author: "@" + account,
-        extraMeta: [["property", "profile:username", account]],
-        jsonLd: [ld],
+        ...(share ? { image: share } : { twitterCard: "summary", ...(picture ? { image: { url: site.origin + picture.path, width: picture.width, height: picture.height, alt: `Avatar of ${who}` } } : {}) }),
+        author: who,
+        extraMeta: [["property", "profile:username", account], ...labels(["Followers", followers.toLocaleString("en-US")], ["Following", following.toLocaleString("en-US")])],
+        jsonLd: [graph(page, image, breadcrumbs(site, url, trail), website(site))],
         body,
         ttl: TTL.profile,
     });

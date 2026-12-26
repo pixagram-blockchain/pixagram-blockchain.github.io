@@ -18,6 +18,12 @@ import { esc, jsonLd } from "./util.js";
 // <meta name=…> the template sets for the landing page and a page replaces.
 const REPLACED_META_NAMES = new Set(["title", "description", "keywords", "author", "robots", "rating"]);
 
+// Open Graph wants a language with a country.
+const LOCALES = {
+    en: "en_US", es: "es_ES", pt: "pt_BR", fr: "fr_FR", de: "de_DE", it: "it_IT", id: "id_ID", tr: "tr_TR", pl: "pl_PL", vi: "vi_VN",
+    th: "th_TH", ko: "ko_KR", ja: "ja_JP", zh: "zh_CN", ar: "ar_AR", he: "he_IL", el: "el_GR", hi: "hi_IN", bn: "bn_IN", ta: "ta_IN", ru: "ru_RU", uk: "uk_UA",
+};
+
 // body.loading sets font-size: 0 !important on <body>, so the block states
 // its own. html has overflow: hidden and #app fills the viewport: the block
 // sits below it and changes nothing a visitor sees. Without JavaScript the
@@ -55,17 +61,22 @@ export function headHtml(page) {
     meta("name", "keywords", page.keywords);
     if (page.canonical) out.push(`<link rel="canonical" href="${esc(page.canonical)}">`);
 
+    // The networks print the site's name beside a preview, so its title does
+    // without it.
+    const socialTitle = page.socialTitle || page.title;
     meta("property", "og:type", page.ogType);
     meta("property", "og:site_name", "Pixagram");
     meta("property", "og:url", page.canonical);
-    meta("property", "og:title", page.title);
+    meta("property", "og:title", socialTitle);
     meta("property", "og:description", page.description);
+    meta("property", "og:locale", LOCALES[(page.language || "en").slice(0, 2)]);
     meta("name", "twitter:card", page.twitterCard);
     meta("name", "twitter:site", "@pixagram_omni");
-    meta("name", "twitter:title", page.title);
+    meta("name", "twitter:title", socialTitle);
     meta("name", "twitter:description", page.description);
     if (page.image && page.image.url) {
         meta("property", "og:image", page.image.url);
+        meta("property", "og:image:type", page.image.type);
         if (page.image.width && page.image.height) {
             meta("property", "og:image:width", String(page.image.width));
             meta("property", "og:image:height", String(page.image.height));

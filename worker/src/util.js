@@ -81,6 +81,24 @@ export function parseMeta(raw) {
     }
 }
 
+/** An account's profile fields (name, about, profile_image…), from the metadata the chain stores. */
+export function profileOf(account) {
+    for (const raw of [account && account.posting_json_metadata, account && account.json_metadata]) {
+        const profile = parseMeta(raw).profile;
+        if (profile && typeof profile === "object" && !Array.isArray(profile)) return profile;
+    }
+    return {};
+}
+
+/** Text from metadata an author controls: a string on one line, or "". */
+export const line = (value) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "");
+
+/** A display name, or "" when there is none or it only repeats the account's name. */
+export function displayNameOf(profile, account) {
+    const name = truncate(line(profile && profile.name), 60);
+    return name.toLowerCase().replace(/^@/, "") === account ? "" : name;
+}
+
 const TAG_RE = /^[a-z0-9\-]{1,64}$/;
 
 /** The tags a post can be listed under, as the feed route spells them. */
@@ -126,4 +144,41 @@ export function isArtworkBody(body) {
 export function count(n, one, many) {
     const v = Number(n) || 0;
     return `${v.toLocaleString("en-US")} ${v === 1 ? one : many}`;
+}
+
+/** The reading time the app shows for a written post, from its plain text. */
+export const readingMinutes = (text) => Math.max(1, Math.round((text ? text.split(/\s+/).length : 0) / 200));
+
+/**
+ * Something an answer is better with but does not wait long for: `fallback`
+ * when it fails, or is not there within `ms`.
+ */
+export function optional(promise, fallback, ms = 1500) {
+    let timer;
+    const late = new Promise((resolve) => { timer = setTimeout(resolve, ms, fallback); });
+    return Promise.race([promise.catch(() => fallback), late]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * The opening of a written post, for its description: the first paragraphs
+ * in one line, without headings, captions, code and tables. All of the text
+ * when it has no paragraph.
+ */
+export function opening(source) {
+    const paragraphs = String(source || "")
+        .replace(/```[\s\S]*?```/g, "\n\n")
+        .replace(/<(h[1-6]|figcaption|table)\b[\s\S]*?<\/\1>/gi, "\n\n")
+        .replace(/^\s{0,3}#{1,6}\s.*$/gm, "\n")
+        .replace(/^\s*\|.*$/gm, "")
+        .split(/\n\s*\n/)
+        .map((paragraph) => paragraph.trim())
+        .filter((paragraph) => !/^([*_])[^*_\n]+\1$/.test(paragraph))      // a line of italics: a caption or a note
+        .map(plainText)
+        .filter((paragraph) => /\p{L}/u.test(paragraph));
+    let out = "";
+    for (const paragraph of paragraphs) {
+        if (out.length >= 220) break;
+        out += (out ? " " : "") + paragraph;
+    }
+    return out || plainText(source);
 }

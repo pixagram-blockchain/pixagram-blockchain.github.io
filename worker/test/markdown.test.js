@@ -51,3 +51,9 @@ test("tables and empty input", () => {
     assert.deepEqual(renderMarkdown("", options), { html: "", firstImage: null });
     assert.deepEqual(renderMarkdown(null, options), { html: "", firstImage: null });
 });
+
+test("without pictures, as in comments", () => {
+    const { html } = renderMarkdown("Nice ![cat](https://pics.example/a.png) [link](https://example.org/x)", { ...options, pictures: false });
+    assert.ok(!html.includes("<img") && !html.includes("pics.example"), html);
+    assert.ok(html.includes(`<a href="https://example.org/x" rel="nofollow ugc noopener">link</a>`), html);
+});
