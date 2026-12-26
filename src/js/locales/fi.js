@@ -619,7 +619,17 @@ export default {
             "escrow_disputed": "Escrow riitautettu",
             "escrow_approved": "Escrow hyväksytty",
             "unknown_operation": "Tuntematon operaatio",
-            "load_more": "Lataa lisää"
+            "load_more": "Lataa lisää",
+            "nft_minted": "NFT luotu",
+            "nft_offered": "NFT asetettu myyntiin",
+            "nft_withdrawn": "NFT poistettu myynnistä",
+            "nft_bought_from": "NFT ostettu käyttäjältä {{seller}}",
+            "nft_sold_to": "NFT myyty käyttäjälle {{buyer}}",
+            "nft_given_to": "NFT annettu käyttäjälle {{to}}",
+            "nft_received_from": "NFT vastaanotettu käyttäjältä {{from}}",
+            "nft_burned": "NFT poltettu",
+            "nft_royalty": "NFT-rojalti",
+            "nft_resold": "NFT myyty edelleen"
         },
         "pixa_wallet_dialog": {
             "date": "Päivämäärä:",
@@ -2652,7 +2662,10 @@ export default {
             "nsfw_yes": "NSFW: Kyllä",
             "updated_the_community_settings": "@{{account}} päivitti yhteisön asetukset",
             "notification": "Ilmoitus",
-            "when_people_interact_with_your_content_youll": "Kun ihmiset ovat vuorovaikutuksessa sisältösi kanssa, näet sen täällä"
+            "when_people_interact_with_your_content_youll": "Kun ihmiset ovat vuorovaikutuksessa sisältösi kanssa, näet sen täällä",
+            "nft_sold": "@{{actor}} osti NFT:si hintaan {{price}}",
+            "nft_royalty": "@{{actor}} maksoi sinulle {{amount}} rojaltia",
+            "nft_transfer": "@{{actor}} antoi sinulle NFT:n"
         },
         "menu_content": {
             "add_account": "Lisää tili",

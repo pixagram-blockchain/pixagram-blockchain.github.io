@@ -619,7 +619,17 @@ export default {
             "escrow_disputed": "Treuhand angefochten",
             "escrow_approved": "Treuhand bestätigt",
             "unknown_operation": "Unbekannte Operation",
-            "load_more": "Mehr laden"
+            "load_more": "Mehr laden",
+            "nft_minted": "NFT geprägt",
+            "nft_offered": "NFT zum Verkauf angeboten",
+            "nft_withdrawn": "NFT vom Verkauf zurückgezogen",
+            "nft_bought_from": "NFT gekauft von {{seller}}",
+            "nft_sold_to": "NFT verkauft an {{buyer}}",
+            "nft_given_to": "NFT verschenkt an {{to}}",
+            "nft_received_from": "NFT erhalten von {{from}}",
+            "nft_burned": "NFT verbrannt",
+            "nft_royalty": "NFT-Tantieme",
+            "nft_resold": "NFT weiterverkauft"
         },
         "pixa_wallet_dialog": {
             "date": "Datum:",
@@ -2653,7 +2663,10 @@ export default {
             "nsfw_yes": "NSFW: Ja",
             "updated_the_community_settings": "@{{account}} hat die Community-Einstellungen aktualisiert",
             "notification": "Benachrichtigung",
-            "when_people_interact_with_your_content_youll": "Wenn andere mit deinen Inhalten interagieren, siehst du es hier"
+            "when_people_interact_with_your_content_youll": "Wenn andere mit deinen Inhalten interagieren, siehst du es hier",
+            "nft_sold": "@{{actor}} hat dein NFT für {{price}} gekauft",
+            "nft_royalty": "@{{actor}} hat dir eine Tantieme von {{amount}} gezahlt",
+            "nft_transfer": "@{{actor}} hat dir ein NFT geschenkt"
         },
         "menu_content": {
             "add_account": "Konto hinzufügen",

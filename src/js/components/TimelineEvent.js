@@ -24,11 +24,14 @@ import EditRounded from "@material-ui/icons/EditRounded";
 import PersonRounded from "@material-ui/icons/PersonRounded";
 import ArticleRounded from "@material-ui/icons/SubjectRounded";
 import PaletteRounded from "@material-ui/icons/PaletteRounded";
+import LabelRounded from "@material-ui/icons/LabelRounded";
 
-import { t, getLocaleCode, useLanguage } from "../utils/text";
+import { t, tnode, getLocaleCode, useLanguage } from "../utils/text";
 import { T } from "../utils/T";
 import { profilePath } from "../utils/constants";
 import { link, deferredLink } from "../utils/link";
+import { fmtUnit, DIR_STYLE } from "../utils/chainOps";
+import { nftTitleOf, nftEditionsOf, nftPartiesOf, nftShownMillisOf } from "../utils/nftHistory";
 import useLiveTimeAgo from "../hooks/useLiveTimeAgo";
 
 /**
@@ -97,6 +100,9 @@ const getTimelineEventIcon = (event) => {
         case "profile_update":
         case "profile_updated":
             return <EditRounded />;
+        case "nft":
+            // The label the NFT pill and the NFTs tabs wear.
+            return <LabelRounded />;
         default:
             return <History />;
     }
@@ -401,6 +407,48 @@ const renderTimelineEventContent = (event, classes, style, relLabel, isLast, eve
                 </>
             );
             break;
+        case "nft": {
+            // An NFT operation, as utils/nftHistory reads it for this account
+            // (event.nft): the wallet's History tab titles it the same way.
+            // The accounts the title names are links; under it, the editions,
+            // the amount, the two accounts of a sale between others, and the
+            // minted post. The amount wears the wallet's sign: + received,
+            // − paid (a purchase, the fee of a mint), none for a price that
+            // moved nothing of this account's (an offer, a resale by others).
+            const nft = event.nft;
+            const label = nftTitleOf(nft);
+            if (!label) {
+                // The parser gives this row no such event; said as any unknown one.
+                title = t("components.timeline_event.activity");
+                description = event.rawType || t("components.timeline_event.unknown_event");
+                break;
+            }
+            const vars = { ...label.vars };
+            label.names.forEach((name) => {
+                vars[name] = <UserLink name={label.vars[name]} onOpen={onOpenProfile} classes={classes} key={name} />;
+            });
+            title = tnode(label.key, vars);
+            const editions = nftEditionsOf(nft);
+            const millis = nftShownMillisOf(nft);
+            const parties = nftPartiesOf(nft);
+            const parts = [];
+            if (editions) parts.push(t(editions.key, editions.vars));
+            if (millis > 0) parts.push((DIR_STYLE[nft.direction] || DIR_STYLE.self).sign + fmtUnit({ token: "PXS", value: millis / 1000 }));
+            if (parties) {
+                parts.push(
+                    <React.Fragment key="parties">
+                        <UserLink name={parties[0]} onOpen={onOpenProfile} classes={classes} />
+                        {" \u2192 "}
+                        <UserLink name={parties[1]} onOpen={onOpenProfile} classes={classes} />
+                    </React.Fragment>
+                );
+            }
+            parts.push(<PostLink key="post" author={event.postAuthor} permlink={event.postPermlink} label={event.postTitle} onOpen={onOpenPost} classes={classes} />);
+            description = parts.map((part, i) => (
+                <React.Fragment key={i}>{i > 0 ? " \u00b7 " : null}{part}</React.Fragment>
+            ));
+            break;
+        }
         default:
             title = event.description || t("components.timeline_event.activity");
             description = event.rawType || t("components.timeline_event.unknown_event");

@@ -620,7 +620,17 @@ export default {
             "escrow_disputed": "托管有争议",
             "escrow_approved": "托管已批准",
             "unknown_operation": "未知操作",
-            "load_more": "加载更多"
+            "load_more": "加载更多",
+            "nft_minted": "NFT 已铸造",
+            "nft_offered": "NFT 已上架出售",
+            "nft_withdrawn": "NFT 已撤销出售",
+            "nft_bought_from": "从 {{seller}} 购买了 NFT",
+            "nft_sold_to": "已将 NFT 卖给 {{buyer}}",
+            "nft_given_to": "已将 NFT 赠送给 {{to}}",
+            "nft_received_from": "收到来自 {{from}} 的 NFT",
+            "nft_burned": "NFT 已销毁",
+            "nft_royalty": "NFT 版税",
+            "nft_resold": "NFT 已转售"
         },
         "pixa_wallet_dialog": {
             "date": "日期：",
@@ -2654,7 +2664,10 @@ export default {
             "nsfw_yes": "NSFW：是",
             "updated_the_community_settings": "@{{account}} 更新了社区设置",
             "notification": "通知",
-            "when_people_interact_with_your_content_youll": "当有人与你的内容互动时，你会在这里看到"
+            "when_people_interact_with_your_content_youll": "当有人与你的内容互动时，你会在这里看到",
+            "nft_sold": "@{{actor}} 以 {{price}} 购买了你的 NFT",
+            "nft_royalty": "@{{actor}} 向你支付了 {{amount}} 版税",
+            "nft_transfer": "@{{actor}} 赠送给你一个 NFT"
         },
         "menu_content": {
             "add_account": "添加账户",

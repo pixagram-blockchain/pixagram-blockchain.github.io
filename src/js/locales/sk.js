@@ -623,7 +623,17 @@ export default {
             "escrow_disputed": "Escrow napadnutý",
             "escrow_approved": "Escrow schválený",
             "unknown_operation": "Neznáma operácia",
-            "load_more": "Načítať ďalšie"
+            "load_more": "Načítať ďalšie",
+            "nft_minted": "NFT vyrazené",
+            "nft_offered": "NFT ponúknuté na predaj",
+            "nft_withdrawn": "NFT stiahnuté z predaja",
+            "nft_bought_from": "NFT kúpené od {{seller}}",
+            "nft_sold_to": "NFT predané používateľovi {{buyer}}",
+            "nft_given_to": "NFT darované používateľovi {{to}}",
+            "nft_received_from": "NFT prijaté od {{from}}",
+            "nft_burned": "NFT spálené",
+            "nft_royalty": "Royalty z NFT",
+            "nft_resold": "NFT ďalej predané"
         },
         "pixa_wallet_dialog": {
             "date": "Dátum:",
@@ -2656,7 +2666,10 @@ export default {
             "nsfw_yes": "NSFW: Áno",
             "updated_the_community_settings": "@{{account}} aktualizoval nastavenia komunity",
             "notification": "Notifikácia",
-            "when_people_interact_with_your_content_youll": "Keď budú ľudia interagovať s vaším obsahom, uvidíte to tu"
+            "when_people_interact_with_your_content_youll": "Keď budú ľudia interagovať s vaším obsahom, uvidíte to tu",
+            "nft_sold": "@{{actor}} kúpil vaše NFT za {{price}}",
+            "nft_royalty": "@{{actor}} vám zaplatil royalty {{amount}}",
+            "nft_transfer": "@{{actor}} vám daroval NFT"
         },
         "menu_content": {
             "add_account": "Pridať účet",

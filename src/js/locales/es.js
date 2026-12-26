@@ -619,7 +619,17 @@ export default {
             "escrow_disputed": "Depósito en garantía en disputa",
             "escrow_approved": "Depósito en garantía aprobado",
             "unknown_operation": "Operación desconocida",
-            "load_more": "Cargar más"
+            "load_more": "Cargar más",
+            "nft_minted": "NFT acuñado",
+            "nft_offered": "NFT puesto en venta",
+            "nft_withdrawn": "NFT retirado de la venta",
+            "nft_bought_from": "NFT comprado a {{seller}}",
+            "nft_sold_to": "NFT vendido a {{buyer}}",
+            "nft_given_to": "NFT regalado a {{to}}",
+            "nft_received_from": "NFT recibido de {{from}}",
+            "nft_burned": "NFT quemado",
+            "nft_royalty": "Regalía de NFT",
+            "nft_resold": "NFT revendido"
         },
         "pixa_wallet_dialog": {
             "date": "Fecha:",
@@ -2653,7 +2663,10 @@ export default {
             "nsfw_yes": "NSFW: Sí",
             "updated_the_community_settings": "@{{account}} actualizó los ajustes de la comunidad",
             "notification": "Notificación",
-            "when_people_interact_with_your_content_youll": "Cuando otras personas interactúen con tu contenido, lo verás aquí"
+            "when_people_interact_with_your_content_youll": "Cuando otras personas interactúen con tu contenido, lo verás aquí",
+            "nft_sold": "@{{actor}} compró tu NFT por {{price}}",
+            "nft_royalty": "@{{actor}} te pagó una regalía de {{amount}}",
+            "nft_transfer": "@{{actor}} te regaló un NFT"
         },
         "menu_content": {
             "add_account": "Añadir cuenta",

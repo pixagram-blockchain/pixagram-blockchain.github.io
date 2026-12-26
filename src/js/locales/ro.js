@@ -622,7 +622,17 @@ export default {
             "escrow_disputed": "Escrow disputat",
             "escrow_approved": "Escrow aprobat",
             "unknown_operation": "Operațiune necunoscută",
-            "load_more": "Încarcă mai multe"
+            "load_more": "Încarcă mai multe",
+            "nft_minted": "NFT emis",
+            "nft_offered": "NFT pus în vânzare",
+            "nft_withdrawn": "NFT retras de la vânzare",
+            "nft_bought_from": "NFT cumpărat de la {{seller}}",
+            "nft_sold_to": "NFT vândut lui {{buyer}}",
+            "nft_given_to": "NFT dăruit lui {{to}}",
+            "nft_received_from": "NFT primit de la {{from}}",
+            "nft_burned": "NFT ars",
+            "nft_royalty": "Royalty NFT",
+            "nft_resold": "NFT revândut"
         },
         "pixa_wallet_dialog": {
             "date": "Dată:",
@@ -2655,7 +2665,10 @@ export default {
             "nsfw_yes": "NSFW: da",
             "updated_the_community_settings": "@{{account}} a actualizat setările comunității",
             "notification": "Notificare",
-            "when_people_interact_with_your_content_youll": "Când cineva interacționează cu conținutul tău, le vei vedea aici"
+            "when_people_interact_with_your_content_youll": "Când cineva interacționează cu conținutul tău, le vei vedea aici",
+            "nft_sold": "@{{actor}} ți-a cumpărat NFT-ul pentru {{price}}",
+            "nft_royalty": "@{{actor}} ți-a plătit un royalty de {{amount}}",
+            "nft_transfer": "@{{actor}} ți-a dăruit un NFT"
         },
         "menu_content": {
             "add_account": "Adaugă cont",

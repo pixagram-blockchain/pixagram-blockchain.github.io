@@ -622,7 +622,17 @@ export default {
             "escrow_disputed": "Ескроу оскаржено",
             "escrow_approved": "Ескроу схвалено",
             "unknown_operation": "Невідома операція",
-            "load_more": "Завантажити ще"
+            "load_more": "Завантажити ще",
+            "nft_minted": "NFT випущено",
+            "nft_offered": "NFT виставлено на продаж",
+            "nft_withdrawn": "NFT знято з продажу",
+            "nft_bought_from": "NFT куплено в {{seller}}",
+            "nft_sold_to": "NFT продано користувачу {{buyer}}",
+            "nft_given_to": "NFT подаровано користувачу {{to}}",
+            "nft_received_from": "NFT отримано від {{from}}",
+            "nft_burned": "NFT спалено",
+            "nft_royalty": "Роялті за NFT",
+            "nft_resold": "NFT перепродано"
         },
         "pixa_wallet_dialog": {
             "date": "Дата:",
@@ -2655,7 +2665,10 @@ export default {
             "nsfw_yes": "NSFW: Так",
             "updated_the_community_settings": "@{{account}} оновив налаштування спільноти",
             "notification": "Сповіщення",
-            "when_people_interact_with_your_content_youll": "Коли люди взаємодіятимуть з вашим контентом, ви побачите це тут"
+            "when_people_interact_with_your_content_youll": "Коли люди взаємодіятимуть з вашим контентом, ви побачите це тут",
+            "nft_sold": "@{{actor}} купив ваш NFT за {{price}}",
+            "nft_royalty": "@{{actor}} виплатив вам роялті: {{amount}}",
+            "nft_transfer": "@{{actor}} подарував вам NFT"
         },
         "menu_content": {
             "add_account": "Додати акаунт",

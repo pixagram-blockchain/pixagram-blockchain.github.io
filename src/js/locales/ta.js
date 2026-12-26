@@ -619,7 +619,17 @@ export default {
             "escrow_disputed": "எஸ்க்ரோ சர்ச்சையில்",
             "escrow_approved": "எஸ்க்ரோ அங்கீகரிக்கப்பட்டது",
             "unknown_operation": "அறியப்படாத செயல்பாடு",
-            "load_more": "மேலும் ஏற்று"
+            "load_more": "மேலும் ஏற்று",
+            "nft_minted": "NFT உருவாக்கப்பட்டது",
+            "nft_offered": "NFT விற்பனைக்கு வைக்கப்பட்டது",
+            "nft_withdrawn": "NFT விற்பனையிலிருந்து நீக்கப்பட்டது",
+            "nft_bought_from": "{{seller}} இடமிருந்து NFT வாங்கப்பட்டது",
+            "nft_sold_to": "{{buyer}}க்கு NFT விற்கப்பட்டது",
+            "nft_given_to": "{{to}}க்கு NFT பரிசளிக்கப்பட்டது",
+            "nft_received_from": "{{from}} இடமிருந்து NFT பெறப்பட்டது",
+            "nft_burned": "NFT எரிக்கப்பட்டது",
+            "nft_royalty": "NFT ராயல்டி",
+            "nft_resold": "NFT மறுவிற்பனை செய்யப்பட்டது"
         },
         "pixa_wallet_dialog": {
             "date": "தேதி:",
@@ -2652,7 +2662,10 @@ export default {
             "nsfw_yes": "NSFW: ஆம்",
             "updated_the_community_settings": "@{{account}} சமூக அமைப்புகளைப் புதுப்பித்தார்",
             "notification": "அறிவிப்பு",
-            "when_people_interact_with_your_content_youll": "உங்கள் உள்ளடக்கத்துடன் மக்கள் தொடர்பாடும் போது, அதை இங்கே காண்பீர்கள்"
+            "when_people_interact_with_your_content_youll": "உங்கள் உள்ளடக்கத்துடன் மக்கள் தொடர்பாடும் போது, அதை இங்கே காண்பீர்கள்",
+            "nft_sold": "@{{actor}} உங்கள் NFT-ஐ {{price}}க்கு வாங்கினார்",
+            "nft_royalty": "@{{actor}} உங்களுக்கு {{amount}} ராயல்டி செலுத்தினார்",
+            "nft_transfer": "@{{actor}} உங்களுக்கு ஒரு NFT பரிசளித்தார்"
         },
         "menu_content": {
             "add_account": "கணக்கைச் சேர்",

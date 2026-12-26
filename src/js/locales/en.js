@@ -2517,7 +2517,10 @@ export default {
             "prop_line": "{{label}}: {{value}}",
             "nsfw_yes": "NSFW: Yes",
             "updated_the_community_settings": "@{{account}} updated the community settings",
-            "notification": "Notification"
+            "notification": "Notification",
+            "nft_sold": "@{{actor}} bought your NFT for {{price}}",
+            "nft_royalty": "@{{actor}} paid you a royalty of {{amount}}",
+            "nft_transfer": "@{{actor}} gave you an NFT"
         },
         "paper_card_blog": {
             "min_read": "{{readTime}} min read",
@@ -4487,7 +4490,17 @@ export default {
             "escrow_disputed": "Escrow disputed",
             "escrow_approved": "Escrow approved",
             "unknown_operation": "Unknown operation",
-            "load_more": "Load more"
+            "load_more": "Load more",
+            "nft_minted": "NFT minted",
+            "nft_offered": "NFT offered for sale",
+            "nft_withdrawn": "NFT withdrawn from sale",
+            "nft_bought_from": "NFT bought from {{seller}}",
+            "nft_sold_to": "NFT sold to {{buyer}}",
+            "nft_given_to": "NFT given to {{to}}",
+            "nft_received_from": "NFT received from {{from}}",
+            "nft_burned": "NFT burned",
+            "nft_royalty": "NFT royalty",
+            "nft_resold": "NFT resold"
         },
         "wiki_viewer": {
             "loading_wiki_content": "Loading wiki content..."

@@ -42,14 +42,19 @@ import Bookmark from "@material-ui/icons/Bookmark";
 import BookmarkBorder from "@material-ui/icons/BookmarkBorder";
 import NotificationsNone from "@material-ui/icons/NotificationsNone";
 import Notifications from "@material-ui/icons/Notifications";
+import LocalOffer from "@material-ui/icons/LocalOffer";
+import MonetizationOn from "@material-ui/icons/MonetizationOn";
+import CardGiftcard from "@material-ui/icons/CardGiftcard";
 
-import { HISTORY, isRoutablePath } from "../utils/constants";
+import { HISTORY, isRoutablePath, POST_DRAWER_TAB_HASHES } from "../utils/constants";
 import { isPlainClick, wantsNewTab, pendingNavigation, deferredLink } from "../utils/link";
 import dispatcher from "../dispatcher";
 import PushInvite from "./PushInvite";
 import { attachPush, markPushSeen, getPushConfig } from "../utils/push";
 
 import { t, tk, tx, useLanguage, getLocaleCode } from "../utils/text";
+import { formatAmount, resolveLocale } from "../utils/numberFormat";
+import { isNftNotification, nftNotificationTextOf } from "../utils/nftHistory";
 
 const { useState, useEffect, useCallback, useRef, memo, useMemo } = React;
 
@@ -72,6 +77,10 @@ const NOTIFICATION_TYPE_MAP = {
     pin_post:      { Icon: Bookmark,         color: "#cccccc", label: "Pinned" },
     unpin_post:    { Icon: BookmarkBorder,    color: "#cccccc", label: "Unpinned" },
     subscribe:     { Icon: Notifications,    color: "#cccccc", label: "Subscribed" },
+    // NFTs (utils/nftHistory): an edition sold, a royalty paid, an edition given.
+    nft_sold:      { Icon: LocalOffer,       color: "#cccccc", label: "NFT sold" },
+    nft_royalty:   { Icon: MonetizationOn,   color: "#cccccc", label: "NFT royalty" },
+    nft_transfer:  { Icon: CardGiftcard,     color: "#cccccc", label: "NFT received" },
 };
 
 const DEFAULT_TYPE = { Icon: NotificationsNone, color: "#9e9e9e", label: "Notification" };
@@ -346,6 +355,10 @@ function parseSetRoleMsg(msg) {
     });
 }
 
+// Thousandths of a PXS as the reader writes an amount: the one number of a
+// notification that is formatted here and not by the indexer.
+const nftAmountText = (millis) => formatAmount(millis / 1000, "PXS", 3);
+
 // Turns raw bridge messages into { primary, detail } for display.
 // set_props no longer dumps the JSON payload: it becomes a sentence plus a
 // compact "Title: … · Language: EN" detail line.
@@ -378,6 +391,14 @@ function formatNotification(notif) {
     if (notif.type === "set_role") {
         const pretty = parseSetRoleMsg(msg);
         if (pretty) return { primary: pretty, detail: null };
+    }
+
+    // NFTs: "@bob bought your copy 4 for 10.000 PXS" becomes a sentence in
+    // the reader's language, with the editions under it. A sentence the
+    // indexer writes another way falls through, as its own words.
+    if (isNftNotification(notif)) {
+        const said = nftNotificationTextOf(notif, { amount: nftAmountText });
+        if (said) return { primary: tk(said.primary.key, said.primary.vars), detail: tk(said.detail.key, said.detail.vars) };
     }
 
     return { primary: msg, detail: null };
@@ -416,7 +437,7 @@ function extractRootFromReplyPermlink(permlink) {
 //     through the sanitized root_author/root_permlink fields
 //   - last resort: the chain-provided `url` field, when it already carries
 //     the category segment ("/category/@root/rootpermlink#…")
-async function resolvePostPath(contentAPI, author, permlink, wantReplies) {
+async function resolvePostPath(contentAPI, author, permlink, wantReplies, tabHash) {
     let content = await contentAPI.getContent(author, permlink);
     if (!content) return null;
 
@@ -429,7 +450,9 @@ async function resolvePostPath(contentAPI, author, permlink, wantReplies) {
         }
     }
 
-    const anchor = wantReplies ? "#replies" : "";
+    // A reply opens the post on its replies; otherwise on the tab the caller
+    // names, if any (an NFT notification: the post's NFT tab).
+    const anchor = wantReplies ? "#replies" : (tabHash || "");
 
     const category = content.category || content.community || "";
     if (category && content.author && content.permlink && (content.depth || 0) === 0) {
@@ -476,9 +499,12 @@ const NotificationItem = React.memo(({ classes, notification, isRead, onClick })
     const { Icon, color } = typeDef;
 
     // formatNotification returns descriptors, not prose, so this memo does NOT
-    // need the locale in its deps — switching language re-renders and re-resolves
-    // without recomputing. Resolution happens below, at render.
-    const display = useMemo(() => formatNotification(notification), [notification]);
+    // need the language in its deps — switching language re-renders and re-resolves
+    // without recomputing. Resolution happens below, at render. The one thing it
+    // does write out is the amount of an NFT notification, in the notation of the
+    // Settings locale: hence that locale.
+    const numberLocale = resolveLocale();
+    const display = useMemo(() => formatNotification(notification), [notification, numberLocale]);
     const primaryText = tx(display.primary);
     const detailText = Array.isArray(display.detail)
         ? tx(display.detail).join("  ·  ")
@@ -801,14 +827,19 @@ const NotificationsDialog = ({
                 if (nav) nav.cancel();
                 return;
             }
-            const isReply = postMatch[2].indexOf("re-") === 0;
+            // An NFT notification names the minted post, which is always a
+            // root post, whatever its permlink begins with: it opens on the
+            // post's NFT tab.
+            const isNft = isNftNotification(notif);
+            const isReply = !isNft && postMatch[2].indexOf("re-") === 0;
             const root = isReply ? extractRootFromReplyPermlink(postMatch[2]) : null;
             try {
                 const path = await resolvePostPath(
                     pixaAPI.content,
                     root ? root.author : postMatch[1],
                     root ? root.permlink : postMatch[2],
-                    isReply
+                    isReply,
+                    isNft ? POST_DRAWER_TAB_HASHES[2] : ""
                 );
                 if (path && nav) {
                     nav.go(path); // the tab opened for this click

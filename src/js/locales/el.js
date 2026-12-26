@@ -629,7 +629,17 @@ export default {
             "escrow_disputed": "Αμφισβήτηση μεσεγγύησης",
             "escrow_approved": "Έγκριση μεσεγγύησης",
             "unknown_operation": "Άγνωστη πράξη",
-            "load_more": "Φόρτωση περισσότερων"
+            "load_more": "Φόρτωση περισσότερων",
+            "nft_minted": "Κοπή NFT",
+            "nft_offered": "Διάθεση NFT προς πώληση",
+            "nft_withdrawn": "Απόσυρση NFT από την πώληση",
+            "nft_bought_from": "Αγορά NFT από {{seller}}",
+            "nft_sold_to": "Πώληση NFT στον χρήστη {{buyer}}",
+            "nft_given_to": "Δωρεά NFT στον χρήστη {{to}}",
+            "nft_received_from": "Λήψη NFT από {{from}}",
+            "nft_burned": "Καύση NFT",
+            "nft_royalty": "Δικαίωμα NFT",
+            "nft_resold": "Μεταπώληση NFT"
         },
         "pixa_wallet_dialog": {
             "date": "Ημερομηνία:",
@@ -2662,7 +2672,10 @@ export default {
             "nsfw_yes": "NSFW: Ναι",
             "updated_the_community_settings": "Ο @{{account}} ενημέρωσε τις ρυθμίσεις της κοινότητας",
             "notification": "Ειδοποίηση",
-            "when_people_interact_with_your_content_youll": "Όταν κάποιος αλληλεπιδρά με το περιεχόμενό σας, θα το βλέπετε εδώ"
+            "when_people_interact_with_your_content_youll": "Όταν κάποιος αλληλεπιδρά με το περιεχόμενό σας, θα το βλέπετε εδώ",
+            "nft_sold": "Ο @{{actor}} αγόρασε το NFT σας για {{price}}",
+            "nft_royalty": "Ο @{{actor}} σας κατέβαλε δικαίωμα {{amount}}",
+            "nft_transfer": "Ο @{{actor}} σας χάρισε ένα NFT"
         },
         "menu_content": {
             "add_account": "Προσθήκη λογαριασμού",

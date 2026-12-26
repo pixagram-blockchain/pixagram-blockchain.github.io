@@ -38,6 +38,7 @@ import {
     describeOperation, fmtUnit, toDisplayUnit, isAssetObj, isAssetString,
     isVirtualRecord, humanizeOpType, KIND_ICON, DIR_STYLE,
 } from "../utils/chainOps";
+import { nftActionOf, nftEventOf } from "../utils/nftHistory";
 
 /* ────────────────────────────────────────────────────────────────────────────
  * TransactionInspector — one dialog for every history row.
@@ -87,7 +88,7 @@ const ACCOUNT_FIELDS = new Set([
     "comment_author", "delegator", "delegatee", "creator", "new_account_name",
     "owner", "receiver", "agent", "who", "benefactor", "producer", "publisher",
     "from_account", "to_account", "witness", "proxy", "account_to_recover",
-    "recovery_account", "new_recovery_account",
+    "recovery_account", "new_recovery_account", "seller", "buyer",
 ]);
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z?$/;
 // Payload fields that hold an identifier (a permlink, an id, a key): code.
@@ -365,12 +366,17 @@ function classifyField(opType, key, value) {
     if (typeof value === "string" && ACCOUNT_FIELDS.has(key) && ACCOUNT_NAME.test(value)) return "account";
     if (isAssetString(value) || isAssetObj(value)) return "asset";
     if (typeof value === "string" && /json/.test(key)) return "json";
-    if (typeof value === "string" && key === "body") return "longtext";
+    // A post's body, and the license an NFT was minted with.
+    if (typeof value === "string" && (key === "body" || (opType === "nft" && key === "license"))) return "longtext";
     if (typeof value === "boolean") return "bool";
     if (typeof value === "number" || (typeof value === "string" && /^-?\d+$/.test(value))) {
-        if ((opType === "vote" && key === "weight") || /^percent/.test(key)) return "percent";
+        // A vote's weight and an NFT's royalty are hundredths of a percent.
+        if ((opType === "vote" && key === "weight") || (opType === "nft" && key === "royalty") || /^percent/.test(key)) return "percent";
         return "number";
     }
+    // An offer that never expires: the node writes the end of its time
+    // range, which reads as the last second of 1969.
+    if (opType === "nft" && key === "expiration" && typeof value === "string" && ISO_TIME.test(value) && chainTimeMs(value) <= 0) return "empty";
     if (typeof value === "string" && ISO_TIME.test(value)) return "date";
     if (typeof value === "object") return "object";
     if (IDENT_FIELD.test(key)) return "ident";
@@ -1076,10 +1082,18 @@ function TransactionInspector(props) {
     const showPosition = !virtual && Number.isFinite(trxIndex) && trxIndex >= 0 && trxIndex < UINT32_MAX;
 
     const data = rec.data && typeof rec.data === "object" ? rec.data : {};
-    const fields = Object.keys(data).filter((k) => !(k === "extensions" && Array.isArray(data[k]) && data[k].length === 0));
+    // An nft operation keeps its fields one level down, in its action: they
+    // are listed with the operation's own, after the action's name (the
+    // Condenser API gives its number). The raw data below stays as it came.
+    const nftAction = rec.type === "nft" ? nftActionOf(data) : null;
+    const shown = nftAction ? { account: data.account, action: nftAction.name, ...nftAction.data } : data;
+    const fields = Object.keys(shown).filter((k) => !(k === "extensions" && Array.isArray(shown[k]) && shown[k].length === 0));
     const clipped = rec.clipped || {};
-    const author = data.comment_author || data.author;
-    const permlink = data.comment_permlink || data.permlink;
+    // The post an operation is about. An NFT is its minted post, which each
+    // of the three NFT operations names in its own way (utils/nftHistory).
+    const nftEvent = nftEventOf(rec.type, data, account);
+    const author = nftEvent ? nftEvent.author : (data.comment_author || data.author);
+    const permlink = nftEvent ? nftEvent.permlink : (data.comment_permlink || data.permlink);
     const postRef = onOpenPost && typeof author === "string" && typeof permlink === "string" && author && permlink
         ? { author, permlink }
         : null;
@@ -1236,7 +1250,7 @@ function TransactionInspector(props) {
                                     <FieldValue
                                         opType={rec.type}
                                         name={name}
-                                        value={data[name]}
+                                        value={shown[name]}
                                         clippedLength={clipped[name]}
                                         vestToPixa={vestToPixa}
                                         classes={classes}

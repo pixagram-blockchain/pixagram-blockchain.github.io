@@ -150,6 +150,9 @@ function WalletHistory({ history, username, locales, vestToPixa, classes,
         const out = [];
         for (const tx of history || []) {
             const desc = describeOperation(tx, username, vestToPixa);
+            // Told by another entry of this history (utils/chainOps: a
+            // purchase is the buyer's operation, its sale and its royalty).
+            if (desc.hidden) continue;
 
             const isReward = desc.kind === "reward";
             const isPersonal = desc.direction === "self";

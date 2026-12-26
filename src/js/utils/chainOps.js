@@ -18,10 +18,14 @@ import SwapHorizRounded from "@material-ui/icons/SwapHorizRounded";
 import RedeemRounded from "@material-ui/icons/RedeemRounded";
 import PeopleAltRounded from "@material-ui/icons/PeopleAltRounded";
 import LockRounded from "@material-ui/icons/LockRounded";
+import LabelRounded from "@material-ui/icons/LabelRounded";
 import HelpOutlineRounded from "@material-ui/icons/HelpOutlineRounded";
 
 import { tk } from "./text";
 import { formatAmount } from "./numberFormat";
+import {
+    nftActionOf, withNftActionData, nftEventOf, nftTitleOf, nftEditionsOf, nftPartiesOf, nftShownMillisOf,
+} from "./nftHistory";
 
 /* ────────────────────────────────────────────────────────────────────────────
  * Asset helpers.
@@ -118,7 +122,9 @@ export function collectAssetParts(payload, vestToPixa) {
  * Operation → display descriptor.
  * direction: 'in' (credit, +) | 'out' (debit, −) | 'self' (neutral)
  * kind: drives the icon + tint  (transfer | power | savings | market | convert
- *                                | reward | delegation | other)
+ *                                | reward | delegation | nft | other)
+ * hidden: true for an operation a history leaves out, because another entry
+ *         of the same history already tells it (see the NFT operations below)
  * ──────────────────────────────────────────────────────────────────────────── */
 
 export function describeOperation(tx, me, vestToPixa) {
@@ -126,7 +132,7 @@ export function describeOperation(tx, me, vestToPixa) {
     // `amounts` holds raw { token, value } units — never pre-formatted strings —
     // so the spam filter can compare numbers and the row formats per locale.
     const A = (asset) => toDisplayUnit(asset, vestToPixa);
-    const out = { kind: "other", direction: "self", title: "", subtitle: "", amounts: [] };
+    const out = { kind: "other", direction: "self", title: "", subtitle: "", amounts: [], hidden: false };
 
     switch (tx.type) {
         /* ── Direct transfers ─────────────────────────────────────────── */
@@ -389,6 +395,44 @@ export function describeOperation(tx, me, vestToPixa) {
             break;
         }
 
+        /* ── NFTs (hardfork 31) ───────────────────────────────────────── */
+        // One purchase is up to three entries of a history: the buyer's nft
+        // operation, nft_sold and nft_royalty. utils/nftHistory says what
+        // each is for this account, and which ones only repeat another.
+        case "nft":
+        case "nft_sold":
+        case "nft_royalty": {
+            const event = nftEventOf(tx.type, d, me);
+            const title = nftTitleOf(event);
+            if (!title) {
+                // A purchase as its buyer signed it (its nft_sold has the
+                // edition and the seller), or an action newer than this code.
+                out.title = tx.type.replace(/_/g, " ");
+                out.hidden = !!event && event.repeated;
+                break;
+            }
+            out.kind = "nft";
+            out.direction = event.direction;
+            // The accounts a title names are written "@name", as in the
+            // other rows; the profile's timeline makes them links instead.
+            const vars = { ...title.vars };
+            title.names.forEach((name) => { vars[name] = "@" + title.vars[name]; });
+            out.title = tk(title.key, vars);
+            const editions = nftEditionsOf(event);
+            const parties = nftPartiesOf(event);
+            out.subtitle = [
+                editions ? tk(editions.key, editions.vars) : null,
+                parties ? `@${parties[0]} \u2192 @${parties[1]}` : null,
+                event.permlink || null,
+            ].filter(Boolean).reduce((line, part) => (line.length ? line.concat(" \u00b7 ", part) : [part]), []);
+            const millis = nftShownMillisOf(event);
+            out.amounts = millis > 0 ? [{ token: "PXS", value: millis / 1000 }] : [];
+            // A sale between two others moved nothing of this account's: the
+            // royalty it was paid, if any, is the entry beside it.
+            out.hidden = event.repeated || event.kind === "resold";
+            break;
+        }
+
         /* ── Fallback: still surface any asset movement the op carries ── */
         default: {
             out.title = tx.type ? tx.type.replace(/_/g, " ") : tk("components.wallet_history.unknown_operation");
@@ -408,6 +452,8 @@ export const KIND_ICON = {
     convert: () => SwapHorizRounded,
     reward: () => RedeemRounded,
     delegation: () => PeopleAltRounded,
+    // The label the NFT pill and the NFTs tabs wear.
+    nft: () => LabelRounded,
     other: () => HelpOutlineRounded,
 };
 
@@ -484,7 +530,17 @@ function clipPayload(payload, max) {
 export function toHistoryRecord(idx, entry, opts) {
     const e = entry || {};
     const { name, payload } = normalizeHistoryOp(e.op);
-    const { data, clipped } = clipPayload(payload, opts && opts.clip);
+    let { data, clipped } = clipPayload(payload, opts && opts.clip);
+    // An nft operation keeps its fields one level down, in its action, and a
+    // mint carries the whole license (up to 72 KiB): clipped like a payload.
+    const action = name === "nft" && opts && opts.clip > 0 ? nftActionOf(payload) : null;
+    if (action) {
+        const inner = clipPayload(action.data, opts.clip);
+        if (inner.clipped) {
+            data = withNftActionData(data, inner.data);
+            clipped = { ...(clipped || {}), ...inner.clipped };
+        }
+    }
     const record = {
         idx,
         type: name,

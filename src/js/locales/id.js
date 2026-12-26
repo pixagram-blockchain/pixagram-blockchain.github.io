@@ -620,7 +620,17 @@ export default {
             "escrow_disputed": "Escrow disengketakan",
             "escrow_approved": "Escrow disetujui",
             "unknown_operation": "Operasi tidak dikenal",
-            "load_more": "Muat lebih banyak"
+            "load_more": "Muat lebih banyak",
+            "nft_minted": "NFT dicetak",
+            "nft_offered": "NFT ditawarkan untuk dijual",
+            "nft_withdrawn": "NFT ditarik dari penjualan",
+            "nft_bought_from": "NFT dibeli dari {{seller}}",
+            "nft_sold_to": "NFT dijual kepada {{buyer}}",
+            "nft_given_to": "NFT diberikan kepada {{to}}",
+            "nft_received_from": "NFT diterima dari {{from}}",
+            "nft_burned": "NFT dibakar",
+            "nft_royalty": "Royalti NFT",
+            "nft_resold": "NFT dijual kembali"
         },
         "pixa_wallet_dialog": {
             "date": "Tanggal:",
@@ -2654,7 +2664,10 @@ export default {
             "nsfw_yes": "NSFW: Ya",
             "updated_the_community_settings": "@{{account}} memperbarui pengaturan komunitas",
             "notification": "Notifikasi",
-            "when_people_interact_with_your_content_youll": "Saat orang berinteraksi dengan konten Anda, Anda akan melihatnya di sini"
+            "when_people_interact_with_your_content_youll": "Saat orang berinteraksi dengan konten Anda, Anda akan melihatnya di sini",
+            "nft_sold": "@{{actor}} membeli NFT Anda seharga {{price}}",
+            "nft_royalty": "@{{actor}} membayar Anda royalti sebesar {{amount}}",
+            "nft_transfer": "@{{actor}} memberi Anda sebuah NFT"
         },
         "menu_content": {
             "add_account": "Tambah akun",
