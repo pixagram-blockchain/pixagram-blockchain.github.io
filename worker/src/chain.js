@@ -1,8 +1,9 @@
 // JSON-RPC client for the Pixa API nodes.
 //
-// The nodes in API_NODES are tried in order. A node that is down, slow or
-// answering with a gateway error is skipped; an answer the chain itself gave
-// ("post does not exist") is final and is not retried on another node.
+// The nodes in API_NODES are tried in order. A node that is down, slow,
+// starting up or answering with a gateway error is skipped; an answer the
+// chain itself gave ("post does not exist") is final and is not retried on
+// another node.
 
 export class RpcError extends Error {
     constructor(message, code) {
@@ -14,7 +15,19 @@ export class RpcError extends Error {
     get notFound() {
         return /does not exist|not found|invalid account|invalid community/i.test(this.message);
     }
+    /**
+     * It says something about the node, not about what was asked. A
+     * blockchain node that is starting answers with status 200 that it could
+     * not find the API; a social index without its database, that it has an
+     * internal error.
+     */
+    get ofNode() {
+        return this.code === -32603 || /could not find (api|method)|internal error|database lock|unavailable|timed? ?out/i.test(this.message);
+    }
 }
+
+/** The chain answered, and the answer is "there is no such thing". */
+export const isMissing = (error) => error instanceof RpcError && (error.notFound || error.code === -32602);
 
 export class UpstreamError extends Error {
     constructor(message) {
@@ -23,10 +36,20 @@ export class UpstreamError extends Error {
     }
 }
 
-function nodes(env) {
-    const list = String(env.API_NODES || "https://api.pixagram.com")
+// A node that failed is asked last for a while, or every call of a page would
+// wait for it again. By API: behind one address the social index (bridge) can
+// be up while the blockchain node (condenser_api) is down.
+const REST_MS = 60_000;
+const resting = new Map(); // "https://node bridge" → until when
+
+/** The nodes in the order to ask them for a method of `api`. */
+function nodes(env, api) {
+    const given = String(env.API_NODES || "https://api.pixagram.com")
         .split(",").map((s) => s.trim().replace(/\/+$/, "")).filter(Boolean);
-    return list.length ? list : ["https://api.pixagram.com"];
+    const list = given.length ? given : ["https://api.pixagram.com"];
+    const now = Date.now();
+    const rests = (node) => (resting.get(`${node} ${api}`) || 0) > now;
+    return [...list.filter((node) => !rests(node)), ...list.filter(rests)];
 }
 
 /**
@@ -37,9 +60,14 @@ function nodes(env) {
 export async function rpc(env, method, params) {
     const timeout = Number(env.API_TIMEOUT_MS) || 2500;
     const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method, params });
+    const api = method.split(".")[0];
     let lastError = null;
+    const failed = (node, reason) => {
+        resting.set(`${node} ${api}`, Date.now() + REST_MS);
+        lastError = new UpstreamError(`${node}: ${reason}`);
+    };
 
-    for (const node of nodes(env)) {
+    for (const node of nodes(env, api)) {
         let res;
         try {
             res = await fetch(node, {
@@ -49,11 +77,11 @@ export async function rpc(env, method, params) {
                 signal: AbortSignal.timeout(timeout),
             });
         } catch (error) {
-            lastError = new UpstreamError(`${node}: ${error && error.message}`);
+            failed(node, error && error.message);
             continue;
         }
         if (!res.ok) {
-            lastError = new UpstreamError(`${node}: HTTP ${res.status}`);
+            failed(node, `HTTP ${res.status}`);
             try { await res.body?.cancel(); } catch { /* nothing to release */ }
             continue;
         }
@@ -61,12 +89,16 @@ export async function rpc(env, method, params) {
         try {
             data = await res.json();
         } catch (error) {
-            lastError = new UpstreamError(`${node}: unreadable answer`);
+            failed(node, "unreadable answer");
             continue;
         }
-        if (data && data.error) {
-            throw new RpcError(String(data.error.message || "RPC error"), data.error.code);
+        const error = data && data.error ? new RpcError(String(data.error.message || "RPC error"), data.error.code) : null;
+        if (error && error.ofNode) {
+            failed(node, error.message.slice(0, 160));
+            continue;
         }
+        resting.delete(`${node} ${api}`);
+        if (error) throw error;
         return data ? data.result : null;
     }
     throw lastError || new UpstreamError("no API node configured");

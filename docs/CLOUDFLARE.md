@@ -77,13 +77,29 @@ for.
 |---|---|
 | Artwork | the whole picture, never cropped, on giant pixels of its own colours; title, author, tags |
 | Written post | title, portal, author, reading time; the cover dissolves into pixels behind them. Without a cover, the rainbow of the landing page in giant pixels |
-| Profile | avatar, name, about, the latest artworks in a row |
+| Profile | avatar, name, about, numbers, and what the account published, on the cover picture of the profile if it has one, else on the rainbow |
 
 All three carry the same two marks: the logo in filigree in the background,
 engraved with fine rainbow waves, and at the bottom right the watermark, the
 logo and PIXAGRAM.COM over the rainbow line. Neither touches the artwork.
 Where a title runs over a light part of a cover, the pixels under it are
 darkened until it can be read.
+
+A profile is arranged by what there is to show:
+
+| The account has | On the image |
+|---|---|
+| four artworks or more | the latest six in a row that runs off the image |
+| one to three artworks | those, large, beside the name; whole unless very long or very tall |
+| only written posts | the latest three, each title on its cover |
+| nothing yet | the name, larger |
+
+An account without an avatar has a tile in a colour of its own with its
+initial, as in the app's hover card. The line at the bottom says how many
+artworks (or posts) there are, how many followers from ten on, and since when
+the account exists. The number of artworks comes from the post index and is
+left out while that is still being filled. Hidden, deleted and NSFW posts are
+not shown.
 
 **A page has two pictures, on purpose.** The share image is in `og:image`, for
 the networks and messengers. Google asks for previews without text or logo, so
@@ -93,9 +109,10 @@ carries `X-Robots-Tag: noindex`, so it does not compete with the artwork in
 Google Images. The plain pictures are not watermarked.
 
 **The address holds a version**, because networks keep a preview for as long as
-its address stays the same. An edited title, a new avatar on a profile or a new
-artwork gives a new address; the old one redirects. After changing the design
-in `card.js`, raise `DESIGN` in `address.js`: every image gets a new address.
+its address stays the same. An edited title, or a new avatar, artwork or
+follower on a profile, gives a new address; the old one redirects. After
+changing the design in `card.js`, raise `DESIGN` in `address.js`: every image
+gets a new address. `PROFILE_DESIGN` does the same for profiles only.
 
 **Fonts.** Titles are set in Industry, read from `src/fonts/industry`. For
 characters it lacks (Chinese, Japanese, Korean, Thai, Cyrillic, Arabic…) the
@@ -105,8 +122,9 @@ India, Burma and Cambodia wrong, so for a title in one of them the image says
 "Pixel art by @author" or "A post by @author" instead. Emoji are left out of
 the image. The title beside the preview is always the author's own.
 
-**What it costs.** Measured with Node on twelve artworks, one image takes about
-0.25 s of CPU (0.35 s at most), then the edge keeps it for 30 days. One that
+**What it costs.** Measured with Node on twelve artworks and 24 profiles, one
+image takes about 0.25 s of CPU (0.6 s at most), then the edge keeps it for 30
+days. One that
 lacks something, a cover whose host did not answer for example, is kept for an
 hour. Sizes are 150 to 260 kB; over 295 kB an image is written again at a lower
 quality, because messengers drop large previews.
@@ -343,7 +361,7 @@ Keep Pages enabled until you are satisfied; then disable it and delete
 | Name | Default | Meaning |
 |---|---|---|
 | `SITE_ORIGIN` | `https://pixagram.com` | written into canonical URLs, previews and sitemaps |
-| `API_NODES` | api.pixagram.com, pixarex.net, merlion.surf | tried in order |
+| `API_NODES` | api.pixagram.com, pixarex.net, merlion.surf | tried in order; one that failed is asked last for a minute |
 | `API_TIMEOUT_MS` | `2500` | per node; a page gives up after 5 s in all |
 | `IMAGE_PROXY_BASE` | the app's image proxy | `""` serves post images from their own address, which the page then blocks (see "Cross-origin isolation") |
 | `ART_UPSCALE` | `on` | `off`: pages use the original WebP (needed on the Free plan) |
@@ -548,8 +566,18 @@ no longer exist. The update of an existing post index was run on a table with
 the old layout: the column is added, the older posts are read again, no address
 is lost. In headless Chrome the app starts on an artwork, a written post and a
 profile, at desktop and phone size, with the content block below the screen and
-inert as before. The Worker has 177 unit tests; those for the share images draw
+inert as before. The Worker has 192 unit tests; those for the share images draw
 real ones, with the Worker's own renderer, encoder and fonts.
+
+The images of profiles were redone the same evening. For all 537 authors in the
+sitemap the page and its image answer, the image at the very address the page
+names; the largest has 277 kB, and one takes about 1 s when it is not in the
+cache. More than fifty were looked at: every kind of profile, light and busy
+covers, long names, texts in Thai, Chinese and Japanese. The blockchain node
+behind api.pixagram.com failed and then restarted during these tests. Pages and
+images came from merlion.surf meanwhile, which is what the rule for failing
+nodes is for (`worker/src/chain.js`): one that does not answer, or says that it
+does not know the API because it is still starting, is passed over.
 
 **The build**, on a clean Linux machine with Node 22, every step of the
 `build` job in order: `npm ci`, the webpack build with `webpack.ci.js` (3 to 4

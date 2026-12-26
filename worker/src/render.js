@@ -5,14 +5,15 @@
 // Everything here comes from the chain and is written by users, so every
 // value goes through esc() (or micromark) before it reaches markup.
 
-import { getDiscussion, getProfile, getAccount, getCommunity, listPosts, olderPosts, RpcError } from "./chain.js";
+import { getDiscussion, getProfile, getAccount, getCommunity, listPosts, olderPosts, isMissing } from "./chain.js";
 import { describeArtwork, describeAvatar, shownPicture } from "./image.js";
 import { renderMarkdown } from "./markdown.js";
 import { coverOf, plainPicture } from "./cover.js";
 import { commentTree, commentsHtml, commentsLd } from "./thread.js";
 import { languageOf, declaredLanguage } from "./language.js";
 import { ORG_ID, website, person, counter, webPage, breadcrumbs, graph } from "./structured.js";
-import { postCardPath, profileCardPath, profileArtworks, portalOf } from "./og/address.js";
+import { postCardPath, profileCardPath, profileWorks, profileStats, portalOf } from "./og/address.js";
+import { publishedBy } from "./sitemap.js";
 import {
     esc, isoDate, humanDate, plainText, opening, truncate, parseMeta, cleanTags, line, profileOf, displayNameOf,
     readingMinutes, isDeleted, isNsfw, isArtworkBody, count, optional, COMMUNITY_RE,
@@ -53,9 +54,6 @@ const notFoundPage = (site) =>
 
 const gonePage = (site) =>
     shellOnly(site, { status: 410, title: "Deleted post | Pixagram", description: "This post was deleted by its author.", ttl: TTL.gone });
-
-/** The chain answered and the answer is "there is no such thing". */
-const isMissing = (error) => error instanceof RpcError && (error.notFound || error.code === -32602);
 
 const nav = (links) =>
     `<nav aria-label="Pixagram">${links.map(([href, label]) => `<a href="${esc(href)}">${esc(label)}</a>`).join(" · ")}</nav>`;
@@ -538,19 +536,21 @@ function ownLinks(profile) {
 }
 
 async function profilePage(env, site, route) {
-    let summary, stored, posts;
-    try {
-        [summary, stored, posts] = await Promise.all([
-            getProfile(env, route.account),
-            // The same account with its avatar, which the summary leaves out.
-            optional(getAccount(env, route.account), null, 2500),
-            listPosts(env, "blog", route.account, { truncate: 240 }).catch(() => []),
-        ]);
-    } catch (error) {
-        if (isMissing(error)) return notFoundPage(site);
-        throw error;
+    // The same account with its avatar, which the summary leaves out.
+    const whole = getAccount(env, route.account);
+    let [summary, stored, posts, index] = await Promise.all([
+        getProfile(env, route.account).catch((error) => { if (isMissing(error)) return null; throw error; }),
+        optional(whole, null, 2500),
+        listPosts(env, "blog", route.account, { truncate: 240 }).catch(() => []),
+        optional(publishedBy(env, route.account), null, 1000),
+    ]);
+    if (!summary || !summary.name) {
+        // The accounts the chain began with (@pixa.team) are not in the
+        // node's social index, which has the summaries. They have a page too.
+        stored = stored || await whole;
+        if (!stored) return notFoundPage(site);
+        summary = { name: stored.name, created: stored.created, post_count: stored.post_count };
     }
-    if (!summary || !summary.name) return notFoundPage(site);
 
     const account = summary.name;
     const info = stored ? profileOf(stored) : (summary.metadata && summary.metadata.profile) || {};
@@ -566,6 +566,7 @@ async function profilePage(env, site, route) {
     const url = site.origin + route.canonical;
     const items = listItems(site, posts);
     const own = items.filter((it) => it.author === account);
+    const works = profileWorks(posts, account, index);
     const language = languageOf([about, ...own.slice(0, 8).map((it) => `${it.title}. ${it.snippet}`)].join(" "));
     const avatar = describeAvatar(account, info, env);
     const picture = avatar ? shownPicture(avatar) : null;
@@ -584,7 +585,7 @@ async function profilePage(env, site, route) {
         (about ? `<p>${esc(about)}</p>` : "") +
         (location ? `<p>Location: ${esc(location)}</p>` : "") +
         (links.length ? `<p>Links: ${links.map((link) => `<a href="${esc(link.address)}" rel="nofollow ugc noopener">${esc(link.label)}</a>`).join(" · ")}</p>` : "") +
-        `<p>${esc(count(followers, "follower", "followers"))} · ${esc(count(following, "following", "following"))} · ${esc(count(written, "post or comment", "posts and comments"))}` +
+        `<p>${works.total && works.total.artworks ? `${esc(count(works.total.artworks, "artwork", "artworks"))} · ` : ""}${esc(count(followers, "follower", "followers"))} · ${esc(count(following, "following", "following"))} · ${esc(count(written, "post or comment", "posts and comments"))}` +
         (summary.created ? ` · joined <time datetime="${esc(isoDate(summary.created))}">${esc(humanDate(summary.created))}</time>` : "") + `</p>` +
         (items.length ? `<h2>Latest posts</h2>${listHtml(items)}` : "") +
         nav([["/", "Pixagram"], ["/trending/", "Trending pixel art"]]), language);
@@ -593,7 +594,9 @@ async function profilePage(env, site, route) {
         "@type": "ImageObject", "@id": url + "#avatar", contentUrl: site.origin + picture.path, url: site.origin + picture.path,
         width: picture.width, height: picture.height, caption: `Avatar of ${who}`,
     } : null;
-    const share = card(site, profileCardPath(account, info, profileArtworks(posts, account)), `${who} on Pixagram`);
+    const stats = profileStats(works, { followers, created: (stored || summary).created });
+    const share = card(site, profileCardPath(account, info, works, stats),
+        [`${who} on Pixagram`, ...stats.filter((fact) => !fact.startsWith("On Pixagram"))].join(" · "));
     const created = isoDate(summary.created);
     const page = webPage(site, {
         type: "ProfilePage", url, name: who, description, language, crumbs: true,

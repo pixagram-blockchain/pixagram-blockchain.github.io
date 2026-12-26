@@ -82,6 +82,20 @@ function setState(db, key, value) {
     return db.prepare("INSERT INTO state (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v").bind(key, String(value));
 }
 
+/**
+ * What one account has published, from the index: how many artworks and
+ * texts, and its latest artworks. null without a database.
+ */
+export async function publishedBy(env, account) {
+    if (!env.DB) return null;
+    const [counts, latest] = await Promise.all([
+        env.DB.prepare("SELECT kind, COUNT(*) AS n FROM posts WHERE author = ? AND flags = 0 GROUP BY kind").bind(account).all(),
+        env.DB.prepare("SELECT permlink FROM posts WHERE author = ? AND kind = 0 AND flags = 0 ORDER BY created DESC LIMIT 6").bind(account).all(),
+    ]);
+    const of = (kind) => (counts.results.find((row) => row.kind === kind) || { n: 0 }).n;
+    return { artworks: of(0), texts: of(1), latest: latest.results.map((row) => row.permlink) };
+}
+
 // ── Keeping the table up to date ─────────────────────────────────────────
 
 const PAGE_SIZE = 20; // the API's maximum

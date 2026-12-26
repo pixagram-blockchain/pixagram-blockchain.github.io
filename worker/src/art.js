@@ -15,7 +15,7 @@
 // an underscore. These pictures carry no watermark: they are the artist's
 // pixels, and what search engines index. The branded share image is og/.
 
-import { getPost, getAccount, RpcError } from "./chain.js";
+import { getPost, getAccount, isMissing } from "./chain.js";
 import { describeArtwork, describeAvatar, encodeScaledPng } from "./image.js";
 import { decodeWebp } from "./webp.js";
 import { parseMeta, profileOf, isDeleted, isNsfw } from "./util.js";
@@ -73,7 +73,7 @@ export async function handleArt(request, env, url) {
     try {
         found = await find(env, artwork, avatar);
     } catch (error) {
-        if (error instanceof RpcError) return plain(404, "Not found");
+        if (isMissing(error)) return plain(404, "Not found");
         return new Response("Chain API unavailable", { status: 503, headers: { "retry-after": "30", "cache-control": "no-store" } });
     }
     if (!found) return plain(404, "Not found");
