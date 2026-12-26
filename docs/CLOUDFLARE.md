@@ -39,6 +39,9 @@ portal it reads the chain API, writes the answer into `index.html` and replies
 | `/_art/@author/permlink.large.png` | the same pixels enlarged by a whole factor to about 1200 px |
 | `/sitemap.xml`, `/sitemaps/*` | every post, author and portal |
 
+The same Worker sends the push notifications (`/_push/*` and its cron
+trigger): see [PUSH.md](PUSH.md).
+
 Rules it follows:
 
 - **Everyone gets the same HTML.** There is no crawler detection.
@@ -255,6 +258,9 @@ Keep Pages enabled until you are satisfied; then disable it and delete
 | `SITEMAP_HEAD_PAGES` | `10` | pages of 20 new posts one Cron run reads |
 | `SITEMAP_BACKFILL_PAGES` | `20` | pages of 20 older posts per run until the chain has been read once |
 
+The `VAPID_*` and `PUSH_*` settings are those of the push notifications:
+[PUSH.md](PUSH.md), "Settings".
+
 ## Cross-origin isolation
 
 Every page and every static file is served with
@@ -411,6 +417,11 @@ Safari does not know the value and serves the page without isolation.
   error if it is not there.
 - Stop `wrangler dev` before running `cf-assets.mjs`: it deletes and rebuilds
   `dist/`.
+- The cron trigger fires every five minutes (`triggers` in
+  `wrangler.jsonc`), for the push notifications. `scheduled()` in
+  `worker/src/index.js` runs the post index on the runs that fall in the
+  first half of each ten minutes, so it keeps its ten-minute rhythm: a
+  trigger changed to another interval changes that too.
 
 ## What was tested, and what was not
 

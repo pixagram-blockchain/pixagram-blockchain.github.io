@@ -38,6 +38,7 @@ import GavelIcon from "@material-ui/icons/Gavel";
 import LockIcon from "@material-ui/icons/LockOutlined";
 import { isStoreBuild, getStoreName } from "../utils/store";
 import LicenseCustomizationDialog from "./LicenseCustomizationDialog";
+import PushSettings from "./PushSettings";
 import { PIXA_LICENSE_BASE } from "../utils/pixa_license";
 import { hasDefaultLicense, resolveDefaultLicense, summarizeLicense } from "../utils/default_license";
 
@@ -248,7 +249,9 @@ const SettingsDialog = (props) => {
     // node the app is temporarily connected to — in memory only, the saved
     // setting is untouched — and null otherwise. Kept live by Index while the
     // dialog is open.
-    const { open, onClose, keepMounted = false, fallbackNode = null, onRetryConfiguredNode = null } = props;
+    // `api`: the PixaProxyAPI instance, for the Notifications section (it
+    // signs the proof that the logged-in account subscribes this device).
+    const { open, onClose, keepMounted = false, fallbackNode = null, onRetryConfiguredNode = null, api: pixaAPI = null } = props;
 
     // The settings "bag" mirrors props.settings (which already uses the _-prefixed keys).
     // _language is local-only and initialised from the document, never read in render.
@@ -814,6 +817,9 @@ const SettingsDialog = (props) => {
                     <Typography variant="caption" component="p" style={{ color: "#9d9d9d", margin: "8px 0px 0px 0px", lineHeight: 1.4 }}>
                         {t("components.settings_dialog.the_nsfw_filter_and_the_toxic_comment")}
                     </Typography>
+                    {/* Push notifications on this device. Renders nothing,
+                        title included, where the site sends none. */}
+                    <PushSettings api={pixaAPI} titleClassName={classes.subTitle} />
                     <Typography component={"h2"} variant={"h6"} className={classes.subTitle}>{t("components.settings_dialog.preferred_payout")}</Typography>
                     <RadioGroup row name="payout" value={_payout}>
                         <FormControlLabel

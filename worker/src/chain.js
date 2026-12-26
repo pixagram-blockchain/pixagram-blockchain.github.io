@@ -90,6 +90,51 @@ export function listCommunities(env, limit = 100) {
     return rpc(env, "bridge.list_communities", { limit });
 }
 
+// ── The calls the push notifications make (src/push) ─────────────────────
+
+/**
+ * An account's notifications, newest first: the list the app's bell shows
+ * (same call, same default score threshold). A node answers `null` for an
+ * account that has none.
+ */
+export async function getNotifications(env, account, limit = 100) {
+    const result = await rpc(env, "bridge.account_notifications", { account, limit });
+    return Array.isArray(result) ? result : [];
+}
+
+/**
+ * Whether `signature` over the 32-byte `hash` is one the chain would take
+ * from `account` for a posting operation: its posting key, its active or
+ * owner key, or an account it gave posting rights to. The node decides, with
+ * the code that checks transactions (verify_authority), so the answer is the
+ * chain's own, multi-signature accounts included.
+ *
+ * @param {string} hash       64 hex characters
+ * @param {string} signature  130 hex characters, as dpixa prints one
+ * @returns {Promise<boolean>}
+ * @throws {UpstreamError} no node could be asked, or the node does not serve the call
+ */
+export async function verifyPostingSignature(env, account, hash, signature) {
+    try {
+        const result = await rpc(env, "database_api.verify_signatures", {
+            hash,
+            signatures: [signature],
+            required_owner: [],
+            required_active: [],
+            required_posting: [account],
+            required_other: [],
+        });
+        return !!(result && result.valid === true);
+    } catch (error) {
+        if (!(error instanceof RpcError)) throw error;
+        // A node without database_api cannot answer the question at all.
+        if (/could not find (method|api)/i.test(error.message)) throw new UpstreamError("verify_signatures is not served: " + error.message);
+        // Anything else is the node's opinion of the input: a signature no
+        // key can be read from, an account name that is not one.
+        return false;
+    }
+}
+
 /**
  * A page of posts with bodies cut to `truncate` characters: twenty artworks
  * are about 60 kB this way instead of 600 kB. The condenser calls return the

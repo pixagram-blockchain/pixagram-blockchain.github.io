@@ -304,7 +304,17 @@
  *     discussion) name the time of the last edit that way; their entities
  *     said 0, and nothing could tell an edited post from one that never was.
  *
- * @version 4.13.0
+ * v4.14.0: A message signed as a logged-in account.
+ *   - AuthAPI#signMessageAs(account, message, keyType = 'posting'): the
+ *     signature of sha256(message) with the account's key, resolved through
+ *     KeyManager like a broadcast's (a locked session asks for its PIN) and
+ *     zeroed the same way. For a service of the site that needs proof the
+ *     account agrees and has the chain node check it
+ *     (database_api.verify_signatures): the push notifications are the first
+ *     (utils/push.js). The message is text the service defines; it is never a
+ *     transaction, which is signed over the chain id.
+ *
+ * @version 4.14.0
  *
  * API Groups and Methods:
  *
@@ -549,6 +559,7 @@
  *   - toWif(username, password, role)
  *   - wifToPublic(wif)
  *   - signMessage(message, wif)
+ *   - signMessageAs(account, message, keyType?)        // with a logged-in account's key
  *   - verifySignature(message, signature, publicKey)
  *
  * formatter (FormatterAPI):
@@ -1981,7 +1992,7 @@ export class PixaProxyAPI {
 
             this._wireSessionEvents();
 
-            console.log('[PixaProxyAPI] Initialized successfully v4.13.0');
+            console.log('[PixaProxyAPI] Initialized successfully v4.14.0');
             return this;
         } catch (error) {
             console.error('[PixaProxyAPI] Initialization failed:', error);
@@ -9231,6 +9242,38 @@ class AuthAPI {
         } finally {
             zeroPrivateKey(privateKey);
         }
+    }
+
+    /**
+     * v4.14.0: sign `message` as a logged-in account — the signature of
+     * sha256(message) with the account's `keyType` key, 130 hex characters.
+     *
+     * The key is resolved like a broadcast's (KeyManager#requestKeyBuffer:
+     * the session's key, or the PIN / key prompt when it is locked or
+     * missing) and lives only inside PixaProxyAPI#_withPrivateKey. Nothing
+     * is sent anywhere: the caller hands the signature to the service that
+     * asked for it, which checks it against the account's authority on
+     * chain (database_api.verify_signatures takes the same hash).
+     *
+     * `message` must be text the asking service defines and shows what is
+     * agreed to. It cannot be passed off as a transaction: those are signed
+     * over the 32-byte chain id followed by the serialized transaction, and
+     * the chain id holds zero bytes, which a message here may not.
+     *
+     * @param {string} account - a logged-in account (the active one)
+     * @param {string} message - what is signed, as text
+     * @param {string} [keyType='posting']
+     * @returns {Promise<string>} the signature, hex
+     */
+    async signMessageAs(account, message, keyType = 'posting') {
+        const normalizedAccount = normalizeAccount(account);
+        if (!normalizedAccount) throw new PixaAPIError('Invalid account parameter', 'INVALID_ACCOUNT');
+        if (typeof message !== 'string' || !message) throw new PixaAPIError('A message is required', 'INVALID_MESSAGE');
+        // Text only: no bytes that could be read as "chain id + transaction".
+        if (message.indexOf('\u0000') !== -1) throw new PixaAPIError('A message cannot contain a zero byte', 'INVALID_MESSAGE');
+        if (!cryptoUtils) throw new PixaAPIError('dpixa crypto is not initialised yet', 'NOT_READY');
+        const key = await this.proxy.keyManager.requestKeyBuffer(normalizedAccount, keyType);
+        return this.proxy._withPrivateKey(key, (pk) => pk.sign(cryptoUtils.sha256(message)).toString());
     }
 
     verifySignature(message, signature, publicKey) {
