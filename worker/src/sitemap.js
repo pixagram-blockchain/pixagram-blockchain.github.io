@@ -11,9 +11,14 @@
 // /sitemap.xml is an index of files of at most URLS_PER_FILE addresses:
 //   /sitemaps/pages.xml             landing page, trending, the portals
 //   /sitemaps/profiles-<n>.xml      one address per author
-//   /sitemaps/posts-<yyyy>-<mm>-<n>.xml
+//   /sitemaps/posts-<yyyy>-<mm>-<n>.xml   each artwork with its picture
+//
+// The same table says which posts are new or were edited since the last run;
+// announcePosts() tells the search engines that take notices (indexnow.js).
 
 import { listPosts, listCommunities } from "./chain.js";
+import { describeArtwork, shownPicture } from "./image.js";
+import { isEnabled, keyOf, notify } from "./indexnow.js";
 import { esc, isoDate, parseMeta, isDeleted, isNsfw, isArtworkBody } from "./util.js";
 
 const URLS_PER_FILE = 5000;
@@ -29,9 +34,11 @@ const SCHEMA = [
         updated TEXT NOT NULL,
         kind INTEGER NOT NULL DEFAULT 0,
         flags INTEGER NOT NULL DEFAULT 0,
+        image TEXT,
         PRIMARY KEY (author, permlink)
     ) WITHOUT ROWID`,
     `CREATE INDEX IF NOT EXISTS posts_created ON posts (created)`,
+    `CREATE INDEX IF NOT EXISTS posts_updated ON posts (updated)`,
     `CREATE TABLE IF NOT EXISTS state (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID`,
 ];
 
@@ -41,7 +48,29 @@ const schemaReady = new WeakSet();
 async function ensureSchema(db) {
     if (schemaReady.has(db)) return;
     await db.batch(SCHEMA.map((sql) => db.prepare(sql)));
+    await addImageColumn(db);
     schemaReady.add(db);
+}
+
+/**
+ * A table made before the sitemap listed pictures has no column for them. It
+ * is added once, and the posts already stored are read again to fill it, a
+ * few pages per run, the way they were read at first.
+ */
+async function addImageColumn(db) {
+    const columns = await db.prepare("PRAGMA table_info(posts)").all();
+    if ((columns.results || []).some((column) => column.name === "image")) return;
+    const newest = await db.prepare("SELECT author, permlink FROM posts ORDER BY created DESC LIMIT 1").first();
+    try {
+        await db.batch([
+            ...(newest ? [setState(db, "backfill_cursor", JSON.stringify({ author: newest.author, permlink: newest.permlink }))] : []),
+            db.prepare("DELETE FROM state WHERE k = 'backfill_done'"),
+            db.prepare("ALTER TABLE posts ADD COLUMN image TEXT"),
+        ]);
+    } catch (error) {
+        // Two requests at once: the other one has added it.
+        if (!/duplicate column/i.test(String(error && error.message))) throw error;
+    }
 }
 
 async function getState(db, key) {
@@ -56,8 +85,11 @@ function setState(db, key, value) {
 // ── Keeping the table up to date ─────────────────────────────────────────
 
 const PAGE_SIZE = 20; // the API's maximum
+// Of each body: enough to tell an artwork from a text, and to read the kind
+// and the size of the picture.
+const BODY_CHARACTERS = 96;
 
-function rowOf(post) {
+function rowOf(post, env) {
     if (!post || post.depth > 0 || !post.author || !post.permlink) return null;
     const category = String(post.category || "");
     if (!/^[a-z0-9\-]{1,64}$/.test(category)) return null;
@@ -68,31 +100,34 @@ function rowOf(post) {
     let flags = 0;
     if (isNsfw(post, meta)) flags |= FLAG_NSFW;
     if (isDeleted(post, meta)) flags |= FLAG_DELETED;
+    const art = isArtworkBody(post.body) ? describeArtwork(post, env) : null;
     return {
         author: post.author, permlink: post.permlink, category, created,
         updated: isoDate(post.last_update || post.updated) || created,
         kind: isArtworkBody(post.body) ? 0 : 1,
         flags,
+        // What follows /_art/@author/permlink: ".large.png", ".webp"…
+        image: art ? shownPicture(art).path.slice(`/_art/@${post.author}/${post.permlink}`.length) : null,
     };
 }
 
 async function store(db, rows, extra = []) {
     const insert = db.prepare(
-        `INSERT INTO posts (author, permlink, category, created, updated, kind, flags) VALUES (?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO posts (author, permlink, category, created, updated, kind, flags, image) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (author, permlink) DO UPDATE SET
-           category = excluded.category, updated = excluded.updated, kind = excluded.kind, flags = excluded.flags`);
-    const statements = rows.map((r) => insert.bind(r.author, r.permlink, r.category, r.created, r.updated, r.kind, r.flags));
+           category = excluded.category, updated = excluded.updated, kind = excluded.kind, flags = excluded.flags, image = excluded.image`);
+    const statements = rows.map((r) => insert.bind(r.author, r.permlink, r.category, r.created, r.updated, r.kind, r.flags, r.image));
     if (statements.length || extra.length) await db.batch([...statements, ...extra]);
 }
 
 /** One page of the newest-first list, after `start` (exclusive). */
 async function page(env, start) {
-    const posts = await listPosts(env, "created", "", { limit: PAGE_SIZE, truncate: 32, start });
+    const posts = await listPosts(env, "created", "", { limit: PAGE_SIZE, truncate: BODY_CHARACTERS, start });
     // A page that starts at a cursor repeats the cursor's post first.
     const fresh = start && posts.length && posts[0].author === start.author && posts[0].permlink === start.permlink
         ? posts.slice(1) : posts;
     const last = posts.length ? { author: posts[posts.length - 1].author, permlink: posts[posts.length - 1].permlink } : null;
-    return { rows: fresh.map(rowOf).filter(Boolean), last, end: posts.length < PAGE_SIZE };
+    return { rows: fresh.map((post) => rowOf(post, env)).filter(Boolean), last, end: posts.length < PAGE_SIZE };
 }
 
 /**
@@ -177,6 +212,39 @@ export async function syncPosts(env) {
     return report;
 }
 
+// ── Announcing what is new ───────────────────────────────────────────────
+
+const ANNOUNCE_AT_ONCE = 2000;
+
+/**
+ * Tells the search engines behind IndexNow about the posts published or
+ * edited since the last notice that was delivered, and about the profiles
+ * they appear on. One that fails is made again by the next run.
+ */
+export async function announcePosts(env, site) {
+    if (!isEnabled(env)) return { skipped: true };
+    const db = env.DB;
+    await ensureSchema(db);
+    // The first time: the last day. The rest is in the sitemap.
+    const since = (await getState(db, "announced")) || new Date(Date.now() - 86_400_000).toISOString().slice(0, 19) + "Z";
+    const rows = (await db.prepare(
+        "SELECT author, permlink, category, created, updated, flags FROM posts WHERE updated > ? ORDER BY updated LIMIT ?")
+        .bind(since, ANNOUNCE_AT_ONCE).all()).results || [];
+    if (!rows.length) return { sent: 0 };
+
+    const urls = [];
+    for (const row of rows) {
+        const shown = site.indexNsfw ? !(row.flags & FLAG_DELETED) : row.flags === 0;
+        const isNew = row.created > since;
+        // A post that is gone is news only to an engine that has seen it.
+        if (shown || !isNew) urls.push(`${site.origin}/${row.category}/@${row.author}/${row.permlink}`);
+        if (shown && isNew) urls.push(`${site.origin}/@${row.author}`);
+    }
+    const report = await notify(await keyOf(db), site.origin, urls);
+    if (!report.error) await setState(db, "announced", rows[rows.length - 1].updated).run();
+    return report;
+}
+
 // ── Writing the files ────────────────────────────────────────────────────
 
 const XML_HEAD = `<?xml version="1.0" encoding="UTF-8"?>\n`;
@@ -188,8 +256,9 @@ const xml = (body, ttl = 3600) =>
     });
 
 const urlset = (entries) =>
-    `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
-    entries.map((e) => `<url><loc>${esc(e.loc)}</loc>${e.lastmod ? `<lastmod>${esc(e.lastmod)}</lastmod>` : ""}</url>`).join("\n") +
+    `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"${entries.some((e) => e.image) ? ` xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"` : ""}>\n` +
+    entries.map((e) => `<url><loc>${esc(e.loc)}</loc>${e.lastmod ? `<lastmod>${esc(e.lastmod)}</lastmod>` : ""}` +
+        (e.image ? `<image:image><image:loc>${esc(e.image)}</image:loc></image:image>` : "") + `</url>`).join("\n") +
     `\n</urlset>\n`;
 
 const notFound = () => new Response("Not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=60" } });
@@ -252,7 +321,7 @@ async function postsFile(env, site, year, month, n) {
     await ensureSchema(env.DB);
     const from = `${year}-${month}`;
     const rows = await env.DB.prepare(
-        `SELECT author, permlink, category, updated FROM posts
+        `SELECT author, permlink, category, updated, image FROM posts
          WHERE created >= ? AND created < ? AND ${visible(site)}
          ORDER BY created, author, permlink LIMIT ? OFFSET ?`)
         .bind(from, from + "~", URLS_PER_FILE, (n - 1) * URLS_PER_FILE).all();
@@ -261,6 +330,7 @@ async function postsFile(env, site, year, month, n) {
     return xml(urlset(list.map((r) => ({
         loc: `${site.origin}/${r.category}/@${r.author}/${r.permlink}`,
         lastmod: r.updated,
+        image: r.image ? `${site.origin}/_art/@${r.author}/${r.permlink}${r.image}` : null,
     }))));
 }
 

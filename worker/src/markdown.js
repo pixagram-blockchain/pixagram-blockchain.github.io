@@ -31,7 +31,7 @@ function htmlToMarkdownish(source) {
 
 /**
  * @param {string} source
- * @param {{imageProxy?: string|null, siteOrigin?: string}} options
+ * @param {{imageProxy?: string|null, siteOrigin?: string, pictures?: boolean}} options
  * @returns {{html: string, firstImage: string|null}}  firstImage is the first
  *          picture's original address (not proxied), for share previews
  */
@@ -49,6 +49,7 @@ export function renderMarkdown(source, options = {}) {
         if (src.startsWith("//")) src = "https:" + src;
         if (!/^https:\/\/[^\s]+$/i.test(src)) return "";            // plaintext http, empty, anything else: dropped
         if (!firstImage) firstImage = src;
+        if (options.pictures === false) return "";
         const shown = proxy && !src.startsWith(proxy) ? proxy + encodeURIComponent(src) : src;
         return `<img src="${encodeAttr(shown)}"${rest.replace(/\s*\/$/, "")} loading="lazy" decoding="async">`;
     });

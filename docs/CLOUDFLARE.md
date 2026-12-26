@@ -30,14 +30,17 @@ portal it reads the chain API, writes the answer into `index.html` and replies
 
 | Address | What is written into the page |
 |---|---|
-| `/pixelart/@author/permlink` (artwork) | title, description, canonical, share preview, the picture as an `<img>`, description, place, tags, `SocialMediaPosting` + `ImageObject` data |
+| `/pixelart/@author/permlink` (artwork) | title, description, canonical, share preview, the picture as an `<img>`, description, size, AI used, license, place, tags, the comments, the author's posts before this one, `SocialMediaPosting` + `ImageObject` data |
 | `/portal-N/@author/permlink` (written post) | the same, with the Markdown body as HTML and `BlogPosting` data |
-| `/@account` | name, about, counts, latest posts, `ProfilePage` data |
+| `/@account` | avatar, name, about, links, counts, latest posts, `ProfilePage` data |
 | `/trending/`, `/trending/tag` | the list as links |
 | `/portal-N` | title, about, newest posts |
 | `/_art/@author/permlink.webp` | the artwork's bytes, as stored on chain |
 | `/_art/@author/permlink.large.png` | the same pixels enlarged by a whole factor to about 1200 px |
-| `/sitemap.xml`, `/sitemaps/*` | every post, author and portal |
+| `/_avatar/@account.webp`, `.large.png` | an account's avatar, the same two ways |
+| `/_og/<version>/@author/permlink.jpg`, `/_og/<version>/@account.jpg` | the share image of a post or a profile, see "Search and sharing" |
+| `/sitemap.xml`, `/sitemaps/*` | every post, author and portal, each artwork with its picture |
+| `/<key>.txt` | the key behind the notices to search engines |
 
 The same Worker sends the push notifications (`/_push/*` and its cron
 trigger): see [PUSH.md](PUSH.md).
@@ -62,13 +65,93 @@ Rules it follows:
 - **Returning visitors are not affected:** their service worker answers
   navigations from its cached shell, as before.
 
+## Search and sharing
+
+### The share image (`worker/src/og/`)
+
+Every artwork, written post and profile has an image of its own for link
+previews: a JPEG of 1200 × 630, drawn by the Worker the first time it is asked
+for.
+
+| Page | What the image shows |
+|---|---|
+| Artwork | the whole picture, never cropped, on giant pixels of its own colours; title, author, tags |
+| Written post | title, portal, author, reading time; the cover dissolves into pixels behind them. Without a cover, the rainbow of the landing page in giant pixels |
+| Profile | avatar, name, about, the latest artworks in a row |
+
+All three carry the same two marks: the logo in filigree in the background,
+engraved with fine rainbow waves, and at the bottom right the watermark, the
+logo and PIXAGRAM.COM over the rainbow line. Neither touches the artwork.
+Where a title runs over a light part of a cover, the pixels under it are
+darkened until it can be read.
+
+**A page has two pictures, on purpose.** The share image is in `og:image`, for
+the networks and messengers. Google asks for previews without text or logo, so
+it is given the plain artwork, cover or avatar: in the structured data
+(`primaryImageOfPage`), in the sitemap and on the page. The share image then
+carries `X-Robots-Tag: noindex`, so it does not compete with the artwork in
+Google Images. The plain pictures are not watermarked.
+
+**The address holds a version**, because networks keep a preview for as long as
+its address stays the same. An edited title, a new avatar on a profile or a new
+artwork gives a new address; the old one redirects. After changing the design
+in `card.js`, raise `DESIGN` in `address.js`: every image gets a new address.
+
+**Fonts.** Titles are set in Industry, read from `src/fonts/industry`. For
+characters it lacks (Chinese, Japanese, Korean, Thai, Cyrillic, Arabic…) the
+Worker asks Google Fonts for a Noto font that holds only the characters of that
+title; visitors' browsers are not involved. The renderer sets the scripts of
+India, Burma and Cambodia wrong, so for a title in one of them the image says
+"Pixel art by @author" or "A post by @author" instead. Emoji are left out of
+the image. The title beside the preview is always the author's own.
+
+**What it costs.** Measured with Node on twelve artworks, one image takes about
+0.25 s of CPU (0.35 s at most), then the edge keeps it for 30 days. One that
+lacks something, a cover whose host did not answer for example, is kept for an
+hour. Sizes are 150 to 260 kB; over 295 kB an image is written again at a lower
+quality, because messengers drop large previews.
+
+NSFW, hidden and deleted posts have no image of their own: they show
+`/og-image.jpg`, or nothing when deleted. `OG_CARDS: "off"` goes back to the
+plain picture as preview.
+
+### What search engines read on a page
+
+- One connected description per page (JSON-LD, a single `@graph`): the page,
+  its breadcrumb, the post with its author and comments, the picture with its
+  license, creator and origin (`digitalSourceType`, when the author declared
+  the AI used).
+- The comments as text, for up to 60 of them. Hidden, deleted and NSFW ones are
+  left out, and so are the pictures in them.
+- "More pixel art by…" / "More from…": links to the posts the author published
+  before. Without them an older post was only reachable through the sitemap.
+- The language of the post, when it is clear: on the content block (`lang`), in
+  the structured data, in `og:locale` and in the `Content-Language` header.
+  About three posts in ten are not in English. `<html lang>` stays the app's.
+- A description made of the author's own first paragraph. A very short one is
+  completed with the author, the date and the tags.
+
+### Telling search engines about new posts
+
+The run that updates the post index every ten minutes also announces what it
+found through [IndexNow](https://www.indexnow.org/documentation): new and
+edited posts, and the profiles they appear on. Bing, Yandex, Naver, Seznam and
+Yep take part. Google does not; it reads the sitemap, which now lists the
+picture of every artwork.
+
+Each notice carries a key that the engines look up at
+`https://pixagram.com/<key>.txt`. The Worker makes that key on its first run
+and keeps it in the database (`indexnow_key` in the table `state`), so there is
+nothing to set up and nothing in the repository. Delete the row to get a new
+one. `INDEXNOW: "off"` stops the notices.
+
 ## What you need
 
 1. **A Cloudflare account on the Workers Paid plan** (5 USD a month, 10 million
    Worker requests included; requests for static files are free). The Free
    plan allows 10 ms of CPU per request. Measured locally, rendering a long
-   written post takes about 15 ms (17 kB of Markdown) and an enlarged PNG
-   about 50 ms, so both would fail there.
+   written post takes about 15 ms (17 kB of Markdown), an enlarged PNG about
+   50 ms and a share image about 250 ms, so all three would fail there.
 2. **The pixagram.com zone on Cloudflare.** A Worker custom domain needs it.
    Today the nameservers are GoDaddy's (`ns29` / `ns30.domaincontrol.com`).
 3. Node 22.13 or later.
@@ -243,6 +326,16 @@ Keep Pages enabled until you are satisfied; then disable it and delete
   10 minutes (2,400 an hour) until the first post of the chain is reached.
   Progress:
   `npx wrangler d1 execute pixagram-seo --remote --command "SELECT COUNT(*) FROM posts; SELECT * FROM state"`.
+- The index of a site that was already running gets a column for the pictures
+  by itself on the first run after the update. The posts it holds are then read
+  once more, 400 every 10 minutes, newest first, to fill it; the sitemap stays
+  complete meanwhile.
+- Share images: `curl -s https://pixagram.com/pixelart/@author/permlink | grep -o 'https://pixagram.com/_og/[^"]*' | head -1`
+  prints the address of one. Networks show a link they already know with the
+  preview they kept; Facebook's Sharing Debugger and LinkedIn's Post Inspector
+  fetch it again.
+- Notices to search engines are logged as `[indexnow] {"sent":…}`. Bing
+  Webmaster Tools lists what it received, once the site is added there.
 - Logs: `npx wrangler tail`.
 
 ## Settings (`worker/wrangler.jsonc`, `vars`)
@@ -254,6 +347,8 @@ Keep Pages enabled until you are satisfied; then disable it and delete
 | `API_TIMEOUT_MS` | `2500` | per node; a page gives up after 5 s in all |
 | `IMAGE_PROXY_BASE` | the app's image proxy | `""` serves post images from their own address, which the page then blocks (see "Cross-origin isolation") |
 | `ART_UPSCALE` | `on` | `off`: pages use the original WebP (needed on the Free plan) |
+| `OG_CARDS` | `on` | `off`: link previews show the plain picture instead of the branded image (needed on the Free plan) |
+| `INDEXNOW` | `on` | `off`: new posts are not announced to Bing, Yandex and the others |
 | `INDEX_NSFW` | `off` | `on`: NSFW posts are rendered, listed and marked `rating: adult` |
 | `SITEMAP_HEAD_PAGES` | `10` | pages of 20 new posts one Cron run reads |
 | `SITEMAP_BACKFILL_PAGES` | `20` | pages of 20 older posts per run until the chain has been read once |
@@ -411,6 +506,10 @@ Safari does not know the value and serves the page without isolation.
 - `worker/src/shell.js` relies on three things in `template.html`:
   `<title>` as a child of `<head>`, `<div id="app">`, and the `loaded` class
   the app sets on `<body>`.
+- `worker/src/og/card.js` holds the logo of
+  `src/images/manifest/icons/master-any.svg` and the watermark of
+  `src/js/utils/watermark.js` as drawings of its own. When the brand changes,
+  change them there too and raise `DESIGN` in `worker/src/og/address.js`.
 - `scripts/cf-assets.mjs` lists what is published. A new top-level file or
   folder the app requests at run time must be added there. It also expects
   one line of the form `var V = "…";` in `service-worker.js` and stops with an
@@ -435,6 +534,22 @@ layout as without the content block. Hostile titles, descriptions, Markdown
 and profile fields were served through the real pipeline and loaded in
 Chrome: nothing ran. 33 unit tests cover routing, rendering, images and the
 sync.
+
+**Search and sharing** (26 Dec 2026), with `wrangler dev` and the live chain
+API. 224 pages taken at random (78 artworks, 78 written posts, 68 profiles):
+the structured data parses, every node it refers to exists, the canonical
+address is the page's own, the plain picture and the share image answer, and
+the four posts that must not be indexed say so. A page takes about 0.3 s when
+the cache does not have it yet, a share image about 0.6 s (one waited 4.9 s for
+its cover's host). The images of a few dozen posts and profiles were looked at,
+and those of the worst cases: white, striped and transparent pictures, very
+long titles, titles in Thai, in Chinese and of nothing but emoji, covers that
+no longer exist. The update of an existing post index was run on a table with
+the old layout: the column is added, the older posts are read again, no address
+is lost. In headless Chrome the app starts on an artwork, a written post and a
+profile, at desktop and phone size, with the content block below the screen and
+inert as before. The Worker has 177 unit tests; those for the share images draw
+real ones, with the Worker's own renderer, encoder and fonts.
 
 **The build**, on a clean Linux machine with Node 22, every step of the
 `build` job in order: `npm ci`, the webpack build with `webpack.ci.js` (3 to 4
@@ -494,10 +609,13 @@ development server runs the worker too. Fifteen unit tests drive
 `upscale-threads.js` against a stand-in worker, with the real waiting times
 on a mocked clock.
 
-**Not tested:** the workflow on GitHub itself (it passes `actionlint`), a
-deploy to a real Cloudflare account, `cf-big-assets.mjs` against real R2 (its
-commands were checked with a stand-in), the custom-domain cut-over, and
-Google's own tools. For cross-origin isolation: Safari itself on a Mac or an
+**Not tested:** for search and sharing: a deploy, Google's Rich Results Test,
+the preview tools of the networks, and a real IndexNow notice (none was sent;
+the request was checked against a stand-in). For the first move to Cloudflare:
+the workflow on GitHub itself (it passes `actionlint`), a deploy to a real
+Cloudflare account, `cf-big-assets.mjs` against real R2 (its commands were
+checked with a stand-in), the custom-domain cut-over, and Google's own tools.
+For cross-origin isolation: Safari itself on a Mac or an
 iPhone, what needs a signed-in account (the post editor, the favourites list,
 the wallet: their pictures were changed by reading the code), the real Google
 and Apple sign-in pages, and the deployed site. For the threaded upscaler:

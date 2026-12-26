@@ -10,7 +10,9 @@
     "test": "node --test"
   },
   "dependencies": {
+    "@jsquash/jpeg": "~1.6.0",
     "@jsquash/webp": "^1.5.0",
+    "@resvg/resvg-wasm": "~2.6.2",
     "micromark": "^4.0.2",
     "micromark-extension-gfm": "^3.0.0"
   },

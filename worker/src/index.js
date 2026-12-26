@@ -10,7 +10,12 @@
 //   /trending/, /trending/tag    a feed       → the list, as links
 //   /portal-123456               a portal     → what it is about, its posts
 //   /_art/@author/permlink.*     an artwork, as an image file (art.js)
+//   /_avatar/@account.*          an account's avatar, the same way
+//   /_og/<version>/@…            the branded share image of a post or a
+//                                profile, drawn here (og/)
 //   /sitemap.xml, /sitemaps/*    the sitemap (sitemap.js)
+//   /<32 hex digits>.txt         the key of the IndexNow notices, when it is
+//                                that one (indexnow.js)
 //   /client/<big file>           build files over the 25 MiB asset limit (R2)
 //   /_push/*                     push notifications: subscribing a device and
 //                                its settings (push/api.js). The cron trigger
@@ -24,7 +29,10 @@ import { matchRoute, splitMeta, looksLikeFile } from "./routes.js";
 import { buildPage, unavailablePage } from "./render.js";
 import { writePage } from "./shell.js";
 import { handleArt, isArtPath } from "./art.js";
-import { handleSitemap, isSitemapPath, syncPosts } from "./sitemap.js";
+import { handleCard } from "./og/index.js";
+import { isCardPath } from "./og/address.js";
+import { isKeyPath, keyFile } from "./indexnow.js";
+import { handleSitemap, isSitemapPath, syncPosts, announcePosts } from "./sitemap.js";
 import { isolate } from "./isolation.js";
 import { handlePush, isPushPath } from "./push/api.js";
 import { dispatchPush } from "./push/dispatch.js";
@@ -40,6 +48,7 @@ function siteOf(env) {
         host: new URL(origin).host,
         imageProxy: proxy || null,
         indexNsfw: String(env.INDEX_NSFW || "off").toLowerCase() === "on",
+        cards: String(env.OG_CARDS || "on").toLowerCase() !== "off",
     };
 }
 
@@ -109,6 +118,8 @@ async function pageResponse(env, site, url, route, onCanonicalHost) {
         "referrer-policy": "strict-origin-when-cross-origin",
         "x-pxg-render": `${route.type}; body=${page.body ? "yes" : "no"}`,
     });
+    // The content's language; <html lang> is the app's own (language.js).
+    if (page.language) headers.set("content-language", page.language);
     if (page.status === 503) headers.set("retry-after", "60");
     // A preview host (workers.dev) must not compete with the real one.
     if (!onCanonicalHost) headers.set("x-robots-tag", "noindex");
@@ -230,6 +241,10 @@ export default {
             if (isArtPath(pathname)) {
                 return await cached(ctx, key, () => handleArt(request, env, url));
             }
+            if (isCardPath(pathname)) {
+                return await cached(ctx, key, () => handleCard(env, site, url));
+            }
+            if (isKeyPath(pathname)) return await keyFile(env, pathname);
 
             // The landing page. With html_handling "none" the asset store
             // serves /index.html only under that name.
@@ -303,7 +318,11 @@ export default {
             ctx.waitUntil(
                 syncPosts(env)
                     .then((report) => console.log("[sitemap] sync", JSON.stringify(report)))
-                    .catch((error) => console.error("[sitemap] sync failed:", error && error.stack || error)));
+                    .catch((error) => console.error("[sitemap] sync failed:", error && error.stack || error))
+                    // What the run found goes to the search engines at once.
+                    .then(() => announcePosts(env, siteOf(env)))
+                    .then((report) => { if (report.sent || report.error) console.log("[indexnow]", JSON.stringify(report)); })
+                    .catch((error) => console.error("[indexnow] failed:", error && error.stack || error)));
         }
     },
 };

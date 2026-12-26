@@ -78,8 +78,38 @@ export function getPost(env, author, permlink) {
     return rpc(env, "bridge.get_post", { author, permlink, observer: "" });
 }
 
+/**
+ * A post with every reply under it, as { "author/permlink": post }. The post
+ * itself is one of the entries, so this takes the place of getPost where the
+ * replies are wanted too. A post that does not exist fails like getPost.
+ */
+export function getDiscussion(env, author, permlink) {
+    return rpc(env, "bridge.get_discussion", { author, permlink, observer: "" });
+}
+
 export function getProfile(env, account) {
     return rpc(env, "bridge.get_profile", { account });
+}
+
+/**
+ * An account as the chain stores it. Its avatar and cover are pictures kept
+ * in the profile metadata, and bridge.get_profile leaves those two empty.
+ * null when there is no such account.
+ */
+export async function getAccount(env, name) {
+    const result = await rpc(env, "condenser_api.get_accounts", [[name]]);
+    const account = Array.isArray(result) ? result[0] : null;
+    return account && account.name === name ? account : null;
+}
+
+/**
+ * What an account's own posts were before one of them, newest first, reblogs
+ * left out, bodies cut to `truncate` characters.
+ */
+export async function olderPosts(env, author, permlink, { limit = 10, truncate = 240 } = {}) {
+    const result = await rpc(env, "condenser_api.get_discussions_by_author_before_date",
+        [author, permlink, "1969-12-31T23:59:59", limit, truncate]);
+    return Array.isArray(result) ? result : [];
 }
 
 export function getCommunity(env, name) {
