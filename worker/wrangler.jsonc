@@ -29,8 +29,8 @@
     // (src/push/store.js). Kept apart: one is a public index, the other is
     // not. Both create their tables themselves.
     "d1_databases": [
-        { "binding": "DB", "database_name": "pixagram-seo" },
-        { "binding": "PUSH_DB", "database_name": "pixagram-push" }
+        { "binding": "DB", "database_name": "pixagram-seo", "database_id": "c765d90b-f154-4b66-928f-c833364326b6" },
+        { "binding": "PUSH_DB", "database_name": "pixagram-push", "database_id": "344b205e-7235-4a89-82ce-81bd012b7364" }
     ],
 
     // /_push/* calls per visitor address: 30 a minute for each kind of call
@@ -81,7 +81,7 @@
         // prints both. The private half is a secret, never written here:
         // `npx wrangler secret put VAPID_PRIVATE_KEY`. While either is
         // missing, push notifications are off and the app offers none.
-        "VAPID_PUBLIC_KEY": "",
+        "VAPID_PUBLIC_KEY": "BJJ7XF3sx-BWAZ_DZD4mhUZ3G8NUI7QAqFdRvjLhsa8F5ucfbsnAigKXZHvkcqfALFidGCkPYrAxUrjpMze5iyg",
         // How a push service can reach the sender: "mailto:…" or "https://…".
         // Empty: SITE_ORIGIN.
         "VAPID_SUBJECT": "",
