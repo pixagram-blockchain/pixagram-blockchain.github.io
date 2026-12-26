@@ -3,7 +3,8 @@
 //
 //   artwork   the whole picture, never cropped, on giant pixels of its own colours
 //   post      the title, with the cover dissolving into pixels behind it
-//   profile   the avatar, who it is, and the latest artworks in a row
+//   profile   who it is, on the cover the person chose, with the latest
+//             artworks or texts
 //
 // Every card carries the same two marks: the logo in filigree, engraved in
 // the background, and the watermark at the bottom right: the wordmark over
@@ -116,6 +117,10 @@ function portrait(canvas, picture, x, y, size, ring) {
         const frame = blank(size + ring * 2, size + ring * 2);
         frame.data.fill(255);
         draw(canvas, frame, x - ring, y - ring, { radius: radius + ring });
+        // A see-through avatar stands on the dark tile the app gives it.
+        const tile = blank(size, size);
+        for (let i = 0; i < tile.data.length; i += 4) tile.data[i] = tile.data[i + 1] = tile.data[i + 2] = 27;
+        draw(canvas, tile, x, y, { radius });
     }
     draw(canvas, resample(picture, size, size, covering(picture, size, size)), x, y, { radius });
 }
@@ -322,53 +327,277 @@ export function postCard(kit, facts) {
 
 // ── Profile ──────────────────────────────────────────────────────────────
 
+const SHORE = 7; // squares: how far down the cover of a profile reaches
+
 /**
- * @param {object} facts  { author: {account, name, avatar}, about, artworks: picture[] }
+ * The cover of a profile across the top, on whole pixels where its size
+ * allows (one of 240 × 80 is shown five times as large). Downwards it comes
+ * apart into squares of its colours, mirrored below like a shore in water.
+ */
+function shore(canvas, picture) {
+    const columns = Math.ceil(WIDTH / CELL), rows = HEIGHT / CELL, high = SHORE * CELL;
+    const crop = covering(picture, WIDTH, high, 0.5);
+    const squares = grade(resample(picture, columns, SHORE, crop), 1.15);
+    const colours = { data: new Uint8ClampedArray(columns * rows * 4), width: columns, height: rows };
+    for (let r = 0; r < rows; r++) {
+        const from = Math.max(0, r < SHORE ? r : SHORE * 2 - 1 - r) * columns * 4;
+        colours.data.set(squares.data.subarray(from, from + columns * 4), r * columns * 4);
+    }
+    mosaic(canvas, colours, CELL, 0, 0, (c, r) =>
+        (r < SHORE ? 0.6 + grain(c, r) * 0.4 : Math.max(0.05, 0.5 - (r - SHORE) * 0.08) * (0.45 + grain(c, r) * 0.75)));
+    draw(canvas, resample(picture, WIDTH, high, crop), 0, 0, {
+        mask: (x, y) => {
+            const c = Math.floor(x / CELL), r = Math.floor(y / CELL);
+            return (SHORE - r) / 3 + (grain(c, r) - 0.5) * 0.9 > 0.6 ? 1 : 0;
+        },
+    });
+}
+
+/** A number that is always the same for the same text. */
+function seedOf(value) {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < value.length; i++) h = Math.imul(h ^ value.charCodeAt(i), 0x01000193);
+    return h >>> 0;
+}
+
+/** Squares in one colour and its neighbours: the ones that belong to `seed`. */
+function hued(seed, columns, rows, light) {
+    const out = { data: new Uint8ClampedArray(columns * rows * 4), width: columns, height: rows };
+    for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < columns; c++) {
+            // From hue, saturation (0.72) and lightness.
+            const hue = ((seed % 360) + ((c + r) / (columns + rows)) * 50) / 30;
+            const l = light * (0.72 + grain(c + (seed % 97), r) * 0.56);
+            const reach = 0.72 * Math.min(l, 1 - l);
+            const o = (r * columns + c) * 4;
+            [0, 8, 4].forEach((shift, i) => {
+                const k = (shift + hue) % 12;
+                out.data[o + i] = 255 * (l - reach * Math.max(-1, Math.min(k - 3, 9 - k, 1)));
+            });
+            out.data[o + 3] = 255;
+        }
+    }
+    return out;
+}
+
+/**
+ * The avatar in its ring. An account without one has a tile in a colour of
+ * its own, with its initial, like the app's hover card.
+ * @returns {string} the initial, or nothing
+ */
+function portraitOf(kit, canvas, author, x, y, size) {
+    portrait(canvas, author.avatar || hued(seedOf(author.account), 6, 6, 0.42), x, y, size, 4);
+    if (author.avatar) return "";
+    const face = kit.faces.bold, letter = author.account[0].toUpperCase(), height = size * 0.6;
+    return text(letter, face, x + (size - measure(letter, face, height)) / 2, y + (size + height * CAPITAL) / 2, height);
+}
+
+/**
+ * Name, handle and about, one under the other, in the room there is.
+ * @returns {{height: number, set: (x: number, y: number) => {svg: string, boxes: number[][]}}}
+ *          y: the top of the name's capitals
+ */
+function identity(kit, facts, { width, height, sizes, nameLines, aboutLines }) {
+    const { bold, book, other } = kit.faces;
+    const handle = "@" + facts.author.account;
+    const name = setIn(facts.author.name, [bold, other]);
+    const called = name || { text: handle, face: bold };
+    // On one line if that leaves it large enough, else on two.
+    const oneLine = sizes.filter((size) => size >= 48 && measure(called.text, called.face, size) <= width);
+    const heading = fit(called, { width, maxLines: oneLine.length ? 1 : nameLines, sizes: oneLine.length ? oneLine : sizes });
+    const under = heading.size * (CAPITAL + (heading.lines.length - 1) * LEADING);
+    const handleAt = under + (name ? 47 : 0);
+    const aboutAt = handleAt + (name ? 50 : 56);
+    const about = setIn(facts.about, [book, other]);
+    const most = Math.min(aboutLines, 1 + Math.floor((height - 8 - aboutAt) / (32 * LEADING)));
+    const block = about && most > 0 ? fit(about, { width, maxLines: most, sizes: [32, 29] }) : null;
+    return {
+        height: 8 + (block ? aboutAt + (block.lines.length - 1) * block.size * LEADING : handleAt),
+        set(x, y) {
+            const baseline = y + heading.size * CAPITAL;
+            return {
+                svg: lines(heading, x, baseline) + (name ? text(handle, book, x, y + handleAt, 35, "#cfcfcf") : "") +
+                    (block ? lines(block, x, y + aboutAt, SOFT) : ""),
+                boxes: [
+                    ...places(heading, x, baseline), ...(name ? [place(handle, book, x, y + handleAt, 35)] : []),
+                    ...(block ? places(block, x, y + aboutAt) : []),
+                ],
+            };
+        },
+    };
+}
+
+/**
+ * One to three pictures, whole, as large as they fit together: [left, top,
+ * width, height] each. Of several, a very long or very tall one is cut to
+ * leave room for the others.
+ */
+export function gallery(pictures, width, height, gap) {
+    const alone = pictures.length === 1;
+    const shapes = pictures.map((picture) => picture.width / picture.height).map((shape) => (alone ? shape : Math.min(2, Math.max(0.6, shape))));
+    const sum = (values) => values.reduce((total, value) => total + value, 0);
+    let at = 0;
+    const next = (length) => { const start = at; at += length + gap; return start; };
+
+    // side by side
+    const h = Math.min(height, (width - gap * (shapes.length - 1)) / sum(shapes));
+    const options = [shapes.map((shape) => [next(shape * h), 0, shape * h, h])];
+    // one above the other
+    at = 0;
+    const w = Math.min(width, (height - gap * (shapes.length - 1)) / sum(shapes.map((shape) => 1 / shape)));
+    options.push(shapes.map((shape) => [0, next(w / shape), w, w / shape]));
+    // one of three large, the other two stacked beside it, or under it in a row
+    if (shapes.length === 3) {
+        for (const lead of [0, 1, 2]) {
+            const others = [0, 1, 2].filter((i) => i !== lead);
+            const [a, b, c] = [shapes[lead], ...others.map((i) => shapes[i])];
+            const spots = (first, second, third) => { const out = []; out[lead] = first; out[others[0]] = second; out[others[1]] = third; return out; };
+
+            const stacked = 1 / (1 / b + 1 / c); // the shape of the two together
+            const tall = Math.min(height, (width - gap + gap * stacked) / (a + stacked)), side = (tall - gap) * stacked;
+            options.push(spots([0, 0, a * tall, tall], [a * tall + gap, 0, side, side / b], [a * tall + gap, side / b + gap, side, side / c]));
+
+            const wide = Math.min(width, (height - gap + gap / (b + c)) / (1 / a + 1 / (b + c))), low = (wide - gap) / (b + c);
+            options.push(spots([0, 0, wide, wide / a], [0, wide / a + gap, b * low, low], [b * low + gap, wide / a + gap, c * low, low]));
+        }
+    }
+    // The arrangement where all of them are large, not one at the cost of another.
+    const score = (boxes) => sum(boxes.map(([, , across, down]) => Math.log(across * down)));
+    return options.reduce((best, one) => (score(one) > score(best) ? one : best)).map((box) => box.map(Math.round));
+}
+
+/** How light a picture is, by its lighter parts, 0 to 255. */
+function lightOf(picture) {
+    const values = [];
+    for (let i = 0; i < picture.data.length; i += 4) values.push((picture.data[i] * 54 + picture.data[i + 1] * 183 + picture.data[i + 2] * 19) >> 8);
+    return values.sort((a, b) => a - b)[Math.floor(values.length * 0.94)] || 1;
+}
+
+/**
+ * The latest texts of an account that has no artworks: a panel for each, its
+ * title on its cover.
+ * @returns {{svg: string, boxes: number[][]}} boxes: [left, top, width, height] of the panels
+ */
+function panels(kit, canvas, written, x, y, width, height) {
+    const { bold, other } = kit.faces;
+    const gap = 16, tall = Math.round(Math.min(230, (height - gap * (written.length - 1)) / written.length));
+    const boxes = [];
+    let svg = "", top = Math.round(y + (height - tall * written.length - gap * (written.length - 1)) / 2);
+    for (const post of written) {
+        const ground = post.cover || hued(seedOf(post.title), 15, 6, 0.4);
+        const panel = resample(ground, width, tall, covering(ground, width, tall, 0.4));
+        // Dark enough for white letters, whatever the cover; darkest where a line begins.
+        const light = lightOf(resample(panel, 32, 12));
+        dim(panel, (px) => Math.min(1, (62 + (px / width) * 78) / light));
+        const title = fit(setIn(post.title, [bold, other]) || { text: `A post by @${post.author}`, face: bold }, {
+            width: width - 64, maxLines: 3, maxHeight: tall - 34, sizes: written.length === 1 ? [48, 44, 40, 36, 32] : [35, 32, 29, 26],
+        });
+        const under = title.size * (CAPITAL + (title.lines.length - 1) * LEADING);
+        const first = (tall - under) / 2 + title.size * CAPITAL;
+        // A dark cover may still have bright lines where the letters go.
+        calm(panel, 24, 0, places(title, 32, first), 92);
+        draw(canvas, panel, x, top, { radius: 24 });
+        svg += lines(title, x + 32, top + first);
+        boxes.push([x, top, width, tall]);
+        top += tall + gap;
+    }
+    return { svg, boxes };
+}
+
+/**
+ * Three arrangements, by what the account has published:
+ *
+ *   four artworks or more   who it is beside the avatar, the artworks in a
+ *                           row that runs off the card, like the wall of the
+ *                           landing page
+ *   up to three artworks,   who it is on the left, those large on the right
+ *   or only texts
+ *   nothing yet             who it is, larger
+ *
+ * The ground is the cover the person chose for the profile, else the rainbow.
+ *
+ * @param {object} facts  { author: {account, name, avatar}, about, cover: picture|null,
+ *                          artworks: picture[], written: {title, author, cover: picture|null}[], stats: string[] }
+ *   stats: the line at the bottom, the most important first: what does not fit is left out
  */
 export function profileCard(kit, facts) {
-    const { bold, book, other } = kit.faces;
-    const { author, artworks } = facts;
+    const { book } = kit.faces;
+    const { author, artworks, written, stats } = facts;
     const canvas = blank(WIDTH, HEIGHT);
-    rainbowGround(canvas);
-    dim(canvas, (x, y) => footlight(y) * 0.8);
+    const x = 56, wall = artworks.length > 3;
 
-    const x = 56;
-    const size = artworks.length ? 208 : 300;
-    const top = artworks.length ? 48 : 110;
-    const left = author.avatar ? x + size + 40 : x;
-    const width = WIDTH - EDGE - left;
+    if (facts.cover) shore(canvas, facts.cover);
+    else rainbowGround(canvas);
+    dim(canvas, (px, py) => {
+        if (!facts.cover) return footlight(py) * 0.8;
+        if (!wall) return 0.92;
+        // Beside the avatar the name lies on the cover: darker there, square by square.
+        const c = Math.floor(px / CELL), r = Math.floor(py / CELL);
+        return Math.min(0.96, Math.max(0.2, 0.24 + ((c - 9) / 14) * 0.7 + (grain(c, r + 40) - 0.5) * 0.18));
+    });
 
-    const handle = "@" + author.account;
-    const name = setIn(author.name, [bold, other]);
-    const heading = fit(name || { text: handle, face: bold }, { width, maxLines: 1, sizes: [80, 72, 64, 56, 50] });
-    let y = top + (name ? 66 : 84);
-    let body = lines(heading, left, y);
-    const boxes = places(heading, left, y);
-    if (name) {
-        y += 46;
-        body += text(handle, book, left, y, 36, "#c4c4c4");
-        boxes.push(place(handle, book, left, y, 36));
+    // What the numbers say, in the corner the watermark leaves free.
+    let shown = stats.length;
+    const joined = () => stats.slice(0, shown).join(" · ");
+    while (shown > 1 && measure(joined(), book, 28) > 640) shown--;
+    const foot = HEIGHT - FOOT - 8;
+    let body = "";
+    if (shown) {
+        calm(canvas, CELL, 0, [place(joined(), book, x, foot, 28)], 50);
+        body += text(joined(), book, x, foot, 28, "#c8c8c8");
     }
-    const about = setIn(facts.about, [book, other]);
-    if (about) {
-        const block = fit(about, { width, maxLines: 2, sizes: [32, 29] });
-        body += lines(block, left, y + 50, SOFT);
-        boxes.push(...places(block, left, y + 50));
-    }
-    calm(canvas, CELL, 0, boxes, 80);
-    if (author.avatar) portrait(canvas, author.avatar, x, top, size, 4);
 
-    // The latest artworks in a row that runs off the card, like the wall of
-    // the landing page.
-    const tile = 222, row = 292;
     const pictures = [];
-    let at = x;
-    for (const picture of artworks) {
-        if (at >= WIDTH) break;
-        const w = Math.round(Math.min(tile * 1.5, Math.max(tile * 0.74, (tile * picture.width) / picture.height)));
-        draw(canvas, resample(picture, w, tile, covering(picture, w, tile, 0.3)), at, row, { radius: 24 });
-        pictures.push([at, row, w, tile]);
-        at += w + 18;
+    const hang = (picture, left, top, width, height, crop) => {
+        draw(canvas, resample(picture, width, height, crop), left, top, { radius: 24 });
+        pictures.push([left, top, width, height]);
+    };
+    const introduce = (who, left, top, size, textLeft, textTop) => {
+        const { svg, boxes } = who.set(textLeft, textTop);
+        calm(canvas, CELL, 0, boxes, 80);
+        body += svg + portraitOf(kit, canvas, author, left, top, size);
+        pictures.push([left, top, size, size]);
+    };
+
+    if (wall) {
+        const size = 208, top = 44, left = x + size + 40, tile = 222;
+        const who = identity(kit, facts, { width: WIDTH - EDGE - left, height: size, sizes: [80, 72, 64, 56, 50], nameLines: 1, aboutLines: 2 });
+        introduce(who, x, top, size, left, top + (size - who.height) / 2);
+        const natural = artworks.map((picture) => Math.min(tile * 1.5, Math.max(tile * 0.74, (tile * picture.width) / picture.height)));
+        // A few upright ones would end in the middle of the card: they are
+        // cut wider, up to the edge the watermark ends at.
+        const free = WIDTH - EDGE - x - 18 * (artworks.length - 1);
+        const wider = Math.min(1.4, Math.max(1, free / natural.reduce((sum, width) => sum + width, 0)));
+        let at = x;
+        artworks.forEach((picture, i) => {
+            if (at >= WIDTH) return;
+            const width = Math.round(natural[i] * wider);
+            hang(picture, at, 288, width, tile, covering(picture, width, tile, 0.3));
+            at += width + 18;
+        });
+        return finish(kit, canvas, body, { pictures });
+    }
+
+    const some = artworks.length + written.length > 0;
+    const size = some ? 180 : 224, highest = 54, lowest = 526, gap = 40;
+    const who = identity(kit, facts, {
+        width: some ? 500 : 1040, height: lowest - highest - size - gap,
+        sizes: some ? [72, 66, 60, 54, 48, 42] : [96, 86, 76, 66, 58], nameLines: 2, aboutLines: 3,
+    });
+    // In the middle of its column; on a cover at the top, where that is.
+    const top = facts.cover ? highest : Math.round(highest + (lowest - highest - size - gap - who.height) / 2);
+    introduce(who, x, top, size, x, top + size + gap);
+
+    const right = { left: 600, top: 54, width: 560, height: 446 };
+    if (artworks.length) {
+        const spots = gallery(artworks, right.width, right.height, 18);
+        const across = Math.max(...spots.map(([l, , w]) => l + w)), down = Math.max(...spots.map(([, t, , h]) => t + h));
+        spots.forEach(([l, t, w, h], i) => hang(artworks[i],
+            right.left + right.width - across + l, right.top + Math.round((right.height - down) / 2) + t, w, h, covering(artworks[i], w, h, 0.4)));
+    } else if (written.length) {
+        const { svg, boxes } = panels(kit, canvas, written, right.left, right.top, right.width, right.height);
+        body += svg;
+        pictures.push(...boxes);
     }
     return finish(kit, canvas, body, { pictures });
 }

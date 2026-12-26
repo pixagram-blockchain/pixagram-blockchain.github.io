@@ -4,7 +4,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { readFileSync } from "node:fs";
-import { postCardPath, profileCardPath, profileArtworks, parseCardPath } from "../src/og/address.js";
+import { postCardPath, profileCardPath, profileWorks, profileStats, parseCardPath } from "../src/og/address.js";
+import { buildPage } from "../src/render.js";
+import { matchRoute } from "../src/routes.js";
 import { encodeScaledPng, base64ToBytes } from "../src/image.js";
 
 // Lets Node import what only the Workers bundler understands: a .wasm file is
@@ -22,7 +24,7 @@ export async function load(url, context, next) {
 
 const { handleCard } = await import("../src/og/index.js");
 const engine = await import("../src/og/engine.js");
-const { artworkCard, postCard, profileCard, WIDTH, HEIGHT } = await import("../src/og/card.js");
+const { artworkCard, postCard, profileCard, gallery, WIDTH, HEIGHT } = await import("../src/og/card.js");
 const { printable, setIn, extraFont, measure, fit, clip, heightOf } = await import("../src/og/type.js");
 const { resample, covering, calm } = await import("../src/og/raster.js");
 
@@ -171,23 +173,171 @@ test("a title Industry cannot print is set in a font made of its characters", as
     assert.deepEqual([offline.status, offline.headers.get("cache-control")], [200, "public, max-age=3600"]);
 });
 
-test("a profile's card: its avatar and its own latest artworks", async () => {
-    const listed = (permlink, extra = {}) => ({ author: "alice", permlink, depth: 0, category: "pixelart", body: WEBP, json_metadata: "{}", ...extra });
-    const posts = [listed("one"), listed("reblog", { author: "bob" }), listed("words", { body: "text" }), listed("adult", { json_metadata: '{"nsfw":true}' }), listed("two")];
-    assert.deepEqual(profileArtworks(posts, "alice"), ["one", "two"]);
+const listed = (permlink, extra = {}) => ({ author: "alice", permlink, title: "Title " + permlink, depth: 0, category: "pixelart", body: WEBP, json_metadata: "{}", last_update: "2026-12-18T20:14:00", ...extra });
+const names = (count, prefix = "art") => Array.from({ length: count }, (_, i) => prefix + (i + 1));
 
-    const profile = { name: "Alice A.", about: "Maker", profile_image: WEBP };
-    const path = profileCardPath("alice", profile, ["one", "two"]);
+test("what a profile shows: its own latest artworks, or its texts when it has none", () => {
+    const mixed = [listed("one"), listed("reblog", { author: "bob" }), listed("words", { body: "text" }), listed("adult", { json_metadata: '{"nsfw":true}' }), listed("gone", { json_metadata: '{"tags":["deleted"]}' }), listed("reply", { depth: 1 }), listed("two")];
+    const works = profileWorks(mixed, "alice", null);
+    assert.deepEqual([works.artworks, works.written, works.total], [["one", "two"], [], { artworks: 2, texts: 1 }]);
+    const texts = profileWorks(names(5, "text").map((permlink) => listed(permlink, { body: "words" })), "alice", null);
+    assert.deepEqual([texts.artworks, texts.written.map((post) => post.permlink)], [[], ["text1", "text2", "text3"]]);
+    assert.deepEqual(texts.written[0], { permlink: "text1", title: "Title text1", updated: "2026-12-18T20:14:00" });
+    assert.deepEqual(profileWorks(null, "alice", null), { artworks: [], written: [], total: null });
+
+    // reblogs fill the list: the index still knows the account's own
+    const reblogs = [listed("new"), ...names(19).map((permlink) => listed(permlink, { author: "bob" }))];
+    assert.deepEqual(profileWorks(reblogs, "alice", { artworks: 9, texts: 1, latest: ["new", "old", "older"] }).artworks, ["new", "old", "older"]);
+});
+
+test("a number is shown only when it is known", () => {
+    const full = names(20).map((permlink) => listed(permlink));
+    const total = (posts, index) => profileWorks(posts, "alice", index).total;
+    assert.deepEqual(total(full, { artworks: 87, texts: 3, latest: [] }), { artworks: 87, texts: 3 });
+    assert.equal(total(full, { artworks: 4, texts: 0, latest: [] }), null, "an index that is still being filled");
+    assert.equal(total(full, null), null);
+    assert.deepEqual(total(full.slice(0, 19), null), { artworks: 19, texts: 0 }, "a list that is not full holds all there is");
+
+    const stats = (artworks, texts, followers, created = "2026-11-14T19:00:51") => profileStats({ total: { artworks, texts } }, { followers, created });
+    assert.deepEqual(stats(87, 3, 15), ["87 artworks", "15 followers", "since Nov 2026"]);
+    assert.deepEqual(stats(1, 0, 9), ["1 artwork", "since Nov 2026"]);
+    assert.deepEqual(stats(0, 1, 1234), ["1 post", "1.2K followers", "since Nov 2026"]);
+    assert.deepEqual(stats(0, 0, 0), ["On Pixagram since November 2026"]);
+    assert.deepEqual(stats(0, 0, 0, "nonsense"), []);
+    assert.deepEqual(profileStats({ total: null }, { followers: 0, created: undefined }), []);
+});
+
+test("everything a profile's image shows is in its address", () => {
+    const profile = { name: "Alice A.", about: "Maker", profile_image: WEBP, cover_image: WEBP };
+    const works = { artworks: ["one", "two"], written: [] }, stats = ["2 artworks"];
+    const path = profileCardPath("alice", profile, works, stats);
+    assert.equal(profileCardPath("alice", { ...profile, website: "https://example.org" }, works, stats), path, "what is not on it changes nothing");
+    for (const [what, other] of [
+        ["name", profileCardPath("alice", { ...profile, name: "Alice B." }, works, stats)], ["about", profileCardPath("alice", { ...profile, about: "" }, works, stats)],
+        ["avatar", profileCardPath("alice", { ...profile, profile_image: "" }, works, stats)], ["cover", profileCardPath("alice", { ...profile, cover_image: "" }, works, stats)],
+        ["artworks", profileCardPath("alice", profile, { ...works, artworks: ["three", "one"] }, stats)], ["numbers", profileCardPath("alice", profile, works, ["3 artworks"])],
+        ["a text's title", profileCardPath("alice", profile, { artworks: [], written: [{ permlink: "a", title: "b", updated: "" }] }, stats)],
+    ]) assert.notEqual(other, path, what);
+});
+
+/** A chain with one account; `posts` its blog, `followers` null for an account the social index does not know. */
+const accountChain = (profile, posts, { followers = 0, whole = (permlink) => art({ permlink }) } = {}) => {
     const asked = [];
-    const { result: res } = await request(path, {
-        "condenser_api.get_accounts": [account({ profile_image: WEBP })], "condenser_api.get_discussions_by_blog": posts,
-        "bridge.get_post": ({ permlink }) => { asked.push(permlink); return art({ permlink }); },
-    });
-    assert.equal(res.status, 200);
-    assert.deepEqual(asked.sort(), ["one", "two"]);
-    // a new artwork or another avatar is another address
-    assert.notEqual(profileCardPath("alice", profile, ["three", "one"]), path);
-    assert.notEqual(profileCardPath("alice", { ...profile, profile_image: "" }, ["one", "two"]), path);
+    return {
+        asked,
+        "condenser_api.get_accounts": [{ ...account(profile), created: "2026-11-14T19:00:51", post_count: posts.length }],
+        "condenser_api.get_discussions_by_blog": followers === null ? new Error("tag/blog: account does not exist") : posts,
+        "bridge.get_profile": followers === null ? new Error('Assert Exception:[{"alice": "account does not exist"}]') : { name: "alice", created: "2026-11-14T19:00:51", post_count: posts.length, stats: { followers, following: 0 } },
+        "bridge.get_post": ({ permlink }) => { asked.push(permlink); return whole(permlink); },
+    };
+};
+
+/** The address the profile page names, and what is answered there. */
+async function profileImage(chain, web) {
+    const { result: page } = await online(chain, () => 404, () => buildPage(env, site, matchRoute("/@alice")));
+    const path = page.image.url.replace(site.origin, "");
+    const { result: res, asked } = await request(path, chain, web);
+    return { page, path, res, asked };
+}
+
+test("the page and the image agree, whatever the account has", async () => {
+    const texts = names(2, "text").map((permlink) => listed(permlink, { body: "Some words" }));
+    for (const [what, chain, posts] of [
+        ["six artworks", accountChain({ profile_image: WEBP, cover_image: WEBP }, names(8).map((permlink) => listed(permlink)), { followers: 12 }), names(6)],
+        ["two artworks", accountChain({}, names(2).map((permlink) => listed(permlink))), names(2)],
+        ["only texts", accountChain({ profile_image: WEBP }, texts, { whole: (permlink) => written({ permlink }) }), ["text1", "text2"]],
+        ["nothing at all", accountChain({ name: "", about: "" }, []), []],
+        ["an account as old as the chain", accountChain({}, [], { followers: null }), []],
+    ]) {
+        const { page, res } = await profileImage(chain, () => 404);
+        assert.equal(page.status, 200, what);
+        assert.equal(res.status, 200, `${what}: ${res.headers.get("location")}`);
+        assert.deepEqual(chain.asked.sort(), posts, what);
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        assert.deepEqual(sizeOfJpeg(bytes), { width: 1200, height: 630 }, what);
+        assert.match(res.headers.get("cache-control"), what === "only texts" ? /max-age=3600/ : /immutable/, what); // its cover's host does not answer
+    }
+});
+
+test("an image made while part of the chain does not answer is kept briefly, and leads nowhere else", async () => {
+    const chain = { ...accountChain({}, [listed("one")]), "bridge.get_profile": "DOWN" };
+    const { result: res } = await request("/_og/00000000/@alice.jpg", chain);
+    assert.deepEqual([res.status, res.headers.get("cache-control")], [200, "public, max-age=3600"]);
+    // a node that is starting up says that it knows no such API: the account is not missing for that
+    const { result: starting } = await request("/_og/00000000/@alice.jpg", { ...chain, "condenser_api.get_accounts": new Error("Assert Exception:Could not find API condenser_api") });
+    assert.deepEqual([starting.status, starting.headers.get("location"), starting.headers.get("cache-control")], [302, "/og-image.jpg", "no-store"]);
+    // without the account itself there is nothing to draw
+    const { result: none } = await request("/_og/00000000/@alice.jpg", { ...chain, "condenser_api.get_accounts": "DOWN" });
+    assert.deepEqual([none.status, none.headers.get("location")], [302, "/og-image.jpg"]);
+});
+
+test("what was hidden since it was listed is not in the image", async () => {
+    const seen = [];
+    for (const stats of [{ gray: true }, { hide: true }, {}]) {
+        const chain = accountChain({}, [listed("one")], { whole: (permlink) => art({ permlink, stats }) });
+        const { res } = await profileImage(chain);
+        seen.push(Buffer.from(await res.arrayBuffer()).toString("base64"));
+    }
+    assert.equal(seen[0], seen[1]);
+    assert.notEqual(seen[0], seen[2]);
+});
+
+const flatPicture = (width, height, colour) => ({ width, height, data: new Uint8ClampedArray(width * height * 4).map((_, i) => (i % 4 === 3 ? 255 : colour[i % 4])) });
+const pixelOf = (card, x, y) => [...card.data.slice((y * WIDTH + x) * 4, (y * WIDTH + x) * 4 + 3)];
+
+test("one to three artworks hang whole, side by side or stacked, none of them tiny", () => {
+    const shapes = [[288, 288], [288, 150], [180, 288], [288, 216], [64, 200], [400, 90]];
+    const sets = shapes.flatMap((a) => [[a], ...shapes.flatMap((b) => [[a, b], ...shapes.map((c) => [a, b, c])])]);
+    for (const set of sets) {
+        const boxes = gallery(set.map(([width, height]) => ({ width, height })), 560, 446, 18);
+        assert.equal(boxes.length, set.length);
+        boxes.forEach(([x, y, w, h], i) => {
+            assert.ok(x >= 0 && y >= 0 && x + w <= 561 && y + h <= 447, `${set} ${boxes}`);
+            const shape = set[i][0] / set[i][1], shown = set.length === 1 ? shape : Math.min(2, Math.max(0.6, shape));
+            assert.ok(Math.abs(w / h - shown) < 0.03 * shown, `whole, but for the very long and the very tall: ${set[i]} at ${w} × ${h}`);
+            assert.ok(Math.min(w, h) >= (set.length === 1 ? 100 : 80), `${set}: ${boxes}`);
+            boxes.slice(0, i).forEach(([a, b, c, d]) => assert.ok(x >= a + c || a >= x + w || y >= b + d || b >= y + h, `apart: ${boxes}`));
+        });
+    }
+});
+
+test("an account without a picture has a tile with its initial, in a colour of its own", async () => {
+    const kit = await engine.kit();
+    const card = (name) => profileCard(kit, { author: { account: name, name: "", avatar: null }, about: "", cover: null, artworks: [], written: [], stats: [] });
+    const alice = card("alice"), bob = card("bob");
+    // the tile is 224 wide at x = 56, in the middle of the column; the letter is white
+    const row = [...Array(HEIGHT).keys()].filter((y) => pixelOf(alice, 168, y).every((v) => v === 255));
+    assert.ok(row.length > 5, "white in the middle of the tile");
+    const [r, g, b] = pixelOf(alice, 76, 260);
+    assert.ok(Math.max(r, g, b) - Math.min(r, g, b) > 60, `a colour, not a grey: ${[r, g, b]}`);
+    assert.notDeepEqual(pixelOf(alice, 76, 260), pixelOf(bob, 76, 260));
+    assert.deepEqual(card("alice").data, alice.data, "always the same one");
+});
+
+test("the cover a person chose is the ground of the profile's image", async () => {
+    const kit = await engine.kit();
+    const facts = { author: { account: "alice", name: "Alice", avatar: null }, about: "", artworks: [], written: [], stats: ["On Pixagram since November 2026"] };
+    const plain = profileCard(kit, { ...facts, cover: null }), covered = profileCard(kit, { ...facts, cover: flatPicture(240, 80, [200, 40, 160]) });
+    const [r, g, b] = pixelOf(covered, 640, 20);
+    assert.ok(r > 150 && g < 60 && b > 110, `the cover's colour across the top: ${[r, g, b]}`);
+    assert.ok(pixelOf(covered, 640, 590)[0] < 60, "dark at the foot, where the watermark is");
+    assert.notDeepEqual(pixelOf(plain, 640, 20), pixelOf(covered, 640, 20));
+});
+
+test("an avatar one can see through stands on a dark tile", async () => {
+    const kit = await engine.kit();
+    const ghost = { width: 8, height: 8, data: new Uint8ClampedArray(256) };
+    const card = profileCard(kit, { author: { account: "alice", name: "", avatar: ghost }, about: "", cover: null, artworks: names(4).map(() => flatPicture(32, 32, [9, 9, 9])), written: [], stats: [] });
+    assert.deepEqual(pixelOf(card, 160, 148), [27, 27, 27]);
+});
+
+test("the numbers never reach the watermark: the last ones are left out", async () => {
+    const kit = await engine.kit();
+    const facts = { author: { account: "alice", name: "", avatar: null }, about: "", cover: null, artworks: [], written: [] };
+    const ink = (card, from, to) => { let n = 0; for (let y = 560; y < 600; y++) for (let x = from; x < to; x++) if (Math.min(...pixelOf(card, x, y)) > 150) n++; return n; };
+    const card = profileCard(kit, { ...facts, stats: ["123.4K artworks", "987.6K followers", "since September 2026 and long before that"] });
+    assert.ok(ink(card, 56, 500) > 200);
+    assert.equal(ink(card, 698, 712), 0);
 });
 
 test("addresses", () => {
@@ -220,7 +370,9 @@ test("the watermark is on every card, in the same place", async () => {
         artworkCard(kit, { picture: flat, title: "White", author, tags: [] }),
         postCard(kit, { cover: flat, detail: true, title: "White", section: "Portal", author, note: "1 min read" }),
         postCard(kit, { cover: null, detail: true, title: "None", section: "", author, note: "1 min read" }),
-        profileCard(kit, { author, about: "", artworks: [] }),
+        profileCard(kit, { author, about: "", cover: null, artworks: [], written: [], stats: ["On Pixagram since November 2026"] }),
+        profileCard(kit, { author, about: "", cover: flat, artworks: [flat, flat], written: [], stats: [] }),
+        profileCard(kit, { author, about: "", cover: flat, artworks: [flat, flat, flat, flat], written: [], stats: [] }),
     ]) {
         const pixel = (x, y) => [...card.data.slice((y * WIDTH + x) * 4, (y * WIDTH + x) * 4 + 3)];
         // the rainbow line, from red to violet
@@ -306,7 +458,7 @@ test("the filigree is engraved in the ground, not in the pictures", async () => 
     };
     const author = { account: "alice", name: "", avatar: red };
     const kit = await engine.kit();
-    const profile = profileCard(kit, { author, about: "", artworks: [red, red, red, red, red] });
+    const profile = profileCard(kit, { author, about: "", cover: null, artworks: [red, red, red, red, red], written: [], stats: [] });
     // the fourth and the fifth of the row lie where the logo is
     assert.deepEqual([...colours(profile, 800, 320, 980, 490)], ["255,0,0"]);
     assert.deepEqual([...colours(profile, 1050, 320, 1190, 490)], ["255,0,0"]);

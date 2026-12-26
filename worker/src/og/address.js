@@ -5,7 +5,7 @@
 //
 // Social networks keep a preview for as long as its address stays the same,
 // some for good. So the address carries a version made of everything the card
-// shows: an edited title, a new avatar on a profile or a new design is a new
+// shows: an edited title, a new artwork on a profile or a new design is a new
 // address, and the next share shows it. An old address leads to the new one
 // (og/index.js), so links shared before stay good.
 //
@@ -46,25 +46,83 @@ export function postCardPath(post) {
     return `/_og/${version}/@${post.author}/${post.permlink}.jpg`;
 }
 
-/** The artworks a profile card shows: the account's own, newest first, from its blog as listPosts returns it. */
-export function profileArtworks(posts, account, limit = 6) {
-    const out = [];
-    for (const post of posts || []) {
-        if (out.length >= limit) break;
-        if (!post || post.author !== account || post.depth > 0 || !post.permlink || !isArtworkBody(post.body)) continue;
+/** Raise it when the drawing of a profile changes, and only that. */
+const PROFILE_DESIGN = 2;
+
+const LIST_LENGTH = 20; // chain.js, listPosts
+const MOST_ARTWORKS = 6;
+const MOST_TEXTS = 3;
+
+/**
+ * What a profile card shows of what the account published, newest first: its
+ * artworks, or its texts when it has none.
+ *
+ * @param {object[]} posts      its blog as listPosts returns it: reblogs are in it
+ * @param {string} account
+ * @param {object|null} index   sitemap.js, publishedBy()
+ * @returns {{artworks: string[], written: {permlink: string, title: string, updated: string}[], total: {artworks: number, texts: number}|null}}
+ *          total: how many there are, when that is known
+ */
+export function profileWorks(posts, account, index) {
+    const own = (posts || []).filter((post) => {
+        if (!post || post.author !== account || post.depth > 0 || !post.permlink) return false;
         const meta = parseMeta(post.json_metadata);
-        if (!isDeleted(post, meta) && !isNsfw(post, meta)) out.push(post.permlink);
-    }
+        return !isDeleted(post, meta) && !isNsfw(post, meta);
+    });
+    const artworks = own.filter((post) => isArtworkBody(post.body)).map((post) => post.permlink);
+    // A list that is not full holds all there is. Else the index knows, unless
+    // it has less than the list: then it is new and still being filled.
+    const listed = { artworks: artworks.length, texts: own.length - artworks.length };
+    const total = posts && posts.length < LIST_LENGTH ? listed
+        : index && index.artworks + index.texts >= own.length ? { artworks: index.artworks, texts: index.texts } : null;
+    // Many reblogs push the account's own artworks out of the list.
+    for (const permlink of (index && index.latest) || []) if (!artworks.includes(permlink)) artworks.push(permlink);
+    return {
+        artworks: artworks.slice(0, MOST_ARTWORKS),
+        written: artworks.length ? [] : own.slice(0, MOST_TEXTS)
+            .map((post) => ({ permlink: post.permlink, title: line(post.title), updated: String(post.last_update || post.updated || "") })),
+        total,
+    };
+}
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** 1234 → "1.2K", as the app writes it. */
+const compact = (value) =>
+    (value >= 1e6 ? (value / 1e6).toFixed(1) + "M" : value >= 1e3 ? (value / 1e3).toFixed(1) + "K" : String(value));
+
+/**
+ * The line under a profile card: "87 artworks", "15 followers", "since Nov
+ * 2026". A number nobody has yet reason to be proud of is not in it.
+ *
+ * @param {object} works  profileWorks()
+ * @param {{followers: number, created: string}} facts
+ */
+export function profileStats(works, { followers, created }) {
+    const out = [];
+    const { artworks, texts } = works.total || { artworks: 0, texts: 0 };
+    if (artworks) out.push(`${compact(artworks)} ${artworks === 1 ? "artwork" : "artworks"}`);
+    else if (texts) out.push(`${compact(texts)} ${texts === 1 ? "post" : "posts"}`);
+    if (followers >= 10) out.push(`${compact(followers)} followers`);
+    const since = /^(\d{4})-(\d{2})/.exec(String(created || ""));
+    const month = since && MONTHS[since[2] - 1];
+    if (month) out.push(out.length ? `since ${month.slice(0, 3)} ${since[1]}` : `On Pixagram since ${month} ${since[1]}`);
     return out;
 }
 
+/** Stands for a picture kept in a profile, without reading all of it. */
+const sign = (value) => (typeof value === "string" ? [value.length, value.slice(-64)] : 0);
+
 /**
  * @param {string} account
- * @param {object} profile      its profile fields (util.js, profileOf)
- * @param {string[]} artworks   profileArtworks()
+ * @param {object} profile   its profile fields (util.js, profileOf)
+ * @param {object} works     profileWorks()
+ * @param {string[]} stats   profileStats()
  */
-export function profileCardPath(account, profile, artworks) {
-    const avatar = typeof profile.profile_image === "string" ? profile.profile_image : "";
-    const version = versionOf([displayNameOf(profile, account), line(profile.about), avatar.length, avatar.slice(-64), artworks]);
+export function profileCardPath(account, profile, works, stats) {
+    const version = versionOf([
+        PROFILE_DESIGN, displayNameOf(profile, account), line(profile.about), sign(profile.profile_image), sign(profile.cover_image),
+        works.artworks, works.written.map((post) => [post.permlink, post.title, post.updated]), stats,
+    ]);
     return `/_og/${version}/@${account}.jpg`;
 }

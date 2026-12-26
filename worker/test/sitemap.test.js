@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { syncPosts, announcePosts, handleSitemap } from "../src/sitemap.js";
+import { syncPosts, announcePosts, handleSitemap, publishedBy } from "../src/sitemap.js";
 import { keyFile } from "../src/indexnow.js";
 
 // The slice of the D1 API the Worker uses, over an in-memory SQLite database.
@@ -223,4 +223,22 @@ test("new, edited and removed posts are announced once, and again when it fails"
         assert.deepEqual(await announcePosts(off, site), { skipped: true });
         assert.equal((await keyFile(off, `/${key}.txt`)).status, 404);
     } finally { globalThis.fetch = real; }
+});
+
+test("the index knows what one account has published", async () => {
+    const DB = fakeD1();
+    const env = { DB, API_NODES: "https://node.test" };
+    const by = (author, n, extra = {}) => make(n, { author, permlink: "p" + n, ...extra });
+    const api = chain([
+        ...Array.from({ length: 8 }, (_, i) => by("ann", 20 - i, { body: PICTURE })), by("ann", 9, { body: "Some text" }),
+        by("ann", 8, { body: PICTURE, json_metadata: '{"nsfw":true}' }), by("bob", 7, { body: PICTURE }),
+    ]);
+    try {
+        await syncPosts(env);
+        const ann = await publishedBy(env, "ann");
+        assert.deepEqual([ann.artworks, ann.texts], [8, 1]);
+        assert.deepEqual(ann.latest, ["p20", "p19", "p18", "p17", "p16", "p15"]);
+        assert.deepEqual(await publishedBy(env, "nobody"), { artworks: 0, texts: 0, latest: [] });
+        assert.equal(await publishedBy({}, "ann"), null);
+    } finally { api.restore(); }
 });

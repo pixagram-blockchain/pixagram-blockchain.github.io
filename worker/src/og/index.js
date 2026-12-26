@@ -7,12 +7,13 @@
 // month; when it cannot be drawn at all, the answer leads to the plain
 // picture, so a shared link never shows an empty box.
 
-import { getPost, getAccount, listPosts, RpcError } from "../chain.js";
-import { describeArtwork, describeAvatar, shownPicture } from "../image.js";
+import { getPost, getAccount, getProfile, listPosts, isMissing } from "../chain.js";
+import { describeArtwork, describeAvatar, describePicture, shownPicture } from "../image.js";
 import { renderMarkdown } from "../markdown.js";
 import { coverOf, plainPicture } from "../cover.js";
+import { publishedBy } from "../sitemap.js";
 import { parseMeta, profileOf, displayNameOf, line, plainText, cleanTags, readingMinutes, isDeleted, isNsfw, isArtworkBody, optional, COMMUNITY_RE } from "../util.js";
-import { parseCardPath, postCardPath, profileCardPath, profileArtworks, portalOf } from "./address.js";
+import { parseCardPath, postCardPath, profileCardPath, profileWorks, profileStats, portalOf } from "./address.js";
 import { artworkCard, postCard, profileCard } from "./card.js";
 import { kit, industry, decodePicture, decodeGradient, encodeCard } from "./engine.js";
 import { extraFont, readFont } from "./type.js";
@@ -109,20 +110,37 @@ async function fontFor(texts, lost) {
 
 const soft = (promise, lost) => promise.catch((error) => { lost.push(String(error && error.message)); return null; });
 
-async function authorFacts(env, name, account, lost) {
+/** A picture out of a profile: written into it, as the app does, or at an address. */
+async function profilePicture(site, value, lost) {
+    const uri = typeof value === "string" ? value.trim() : "";
+    const written = describePicture(uri, "", {});
+    if (written) return soft(decodePicture(written.bytes), lost);
+    return /^https:/i.test(uri) ? coverPicture(site, uri, lost) : null;
+}
+
+async function authorFacts(site, name, account, lost) {
     if (!account) lost.push(`account ${name}`);
     const profile = account ? profileOf(account) : {};
-    const avatar = describeAvatar(name, profile, env);
-    return {
-        account: name,
-        name: displayNameOf(profile, name),
-        avatar: avatar ? await soft(decodePicture(avatar.bytes), lost) : null,
-    };
+    return { account: name, name: displayNameOf(profile, name), avatar: await profilePicture(site, profile.profile_image, lost) };
+}
+
+/** The picture of a written post's cover (cover.js, coverOf), or null. */
+const postCover = (site, cover, lost) =>
+    (!cover ? null
+        : cover.svg ? soft(decodeGradient(cover.svg), lost)
+            : cover.bytes ? soft(decodePicture(cover.bytes), lost)
+                : coverPicture(site, cover.url, lost));
+
+/** Moderated away, deleted or adult: not on the page (render.js), so not in an image either. */
+function isHidden(post, meta) {
+    const stats = post.stats || {};
+    return stats.gray === true || stats.hide === true || isDeleted(post, meta) || isNsfw(post, meta);
 }
 
 /**
- * @returns {Promise<null | {path: string, fallback?: string, plain?: boolean, draw?: (lost: string[]) => Promise<object>}>}
+ * @returns {Promise<null | {path: string, unsure?: string, fallback?: string, plain?: boolean, draw?: (lost: string[]) => Promise<object>}>}
  *          path: where this card is now, or what is shown instead of one
+ *          unsure: what could not be read of the facts that make its address
  *          fallback: what is shown when it cannot be drawn
  *          plain: the page has a picture without text on it as well
  */
@@ -144,7 +162,7 @@ async function cardOfPost(env, site, { account, permlink }) {
             fallback: shownPicture(art).path,
             plain: true,
             draw: async (lost) => {
-                const [picture, author] = await Promise.all([decodePicture(art.bytes), authorFacts(env, account, stored, lost)]);
+                const [picture, author] = await Promise.all([decodePicture(art.bytes), authorFacts(site, account, stored, lost)]);
                 const tags = cleanTags(meta, String(post.category || "")).filter((tag) => !COMMUNITY_RE.test(tag)).slice(0, 5);
                 return artworkCard(await kit(await fontFor([title, author.name], lost)), { picture, title, author, tags });
             },
@@ -159,13 +177,7 @@ async function cardOfPost(env, site, { account, permlink }) {
         plain: !!plainPicture(cover, firstImage),
         draw: async (lost) => {
             const section = portalOf(post);
-            const [picture, author] = await Promise.all([
-                !cover ? null
-                    : cover.svg ? soft(decodeGradient(cover.svg), lost)
-                        : cover.bytes ? soft(decodePicture(cover.bytes), lost)
-                            : coverPicture(site, cover.url, lost),
-                authorFacts(env, account, stored, lost),
-            ]);
+            const [picture, author] = await Promise.all([postCover(site, cover, lost), authorFacts(site, account, stored, lost)]);
             return postCard(await kit(await fontFor([title, author.name, section], lost)), {
                 cover: picture, detail: !(cover && cover.svg), title, section, author,
                 note: `${readingMinutes(plainText(post.body))} min read`,
@@ -175,24 +187,51 @@ async function cardOfPost(env, site, { account, permlink }) {
 }
 
 async function cardOfProfile(env, site, { account }) {
-    const [stored, posts] = await Promise.all([getAccount(env, account), listPosts(env, "blog", account, { truncate: 240 }).catch(() => [])]);
+    // The accounts the chain began with are not in the node's social index:
+    // it says so, and they have no posts and no followers.
+    const known = (promise, nothing) => promise.catch((error) => { if (isMissing(error)) return nothing; throw error; });
+    const [stored, posts, summary, index] = await Promise.all([
+        getAccount(env, account),
+        optional(known(listPosts(env, "blog", account, { truncate: 240 }), []), null, 4000),
+        optional(known(getProfile(env, account), {}), null, 2500),
+        env.DB ? optional(publishedBy(env, account), null, 1500) : {},
+    ]);
     if (!stored) return null;
     const profile = profileOf(stored);
-    const artworks = profileArtworks(posts, account);
+    const works = profileWorks(posts, account, index && index.latest ? index : null);
+    const stats = profileStats(works, { followers: Number(summary && summary.stats && summary.stats.followers) || 0, created: stored.created });
+    const missing = [posts ? "" : "posts", summary ? "" : "followers", index ? "" : "index"].filter(Boolean);
     return {
-        path: profileCardPath(account, profile, artworks),
+        path: profileCardPath(account, profile, works, stats),
+        unsure: missing.join(", "),
         fallback: GENERIC,
         plain: !!describeAvatar(account, profile, env),
         draw: async (lost) => {
-            const [author, ...pictures] = await Promise.all([
-                authorFacts(env, account, stored, lost),
-                ...artworks.map((permlink) => soft((async () => {
-                    const art = describeArtwork(await getPost(env, account, permlink), env);
-                    return art ? decodePicture(art.bytes) : null;
-                })(), lost)),
+            const whole = (permlink) => soft(getPost(env, account, permlink), lost);
+            const artwork = async (permlink) => {
+                const post = await whole(permlink);
+                if (!post || isHidden(post, parseMeta(post.json_metadata))) return null;
+                const art = describeArtwork(post, env);
+                return art ? soft(decodePicture(art.bytes), lost) : null;
+            };
+            const text = async ({ permlink, title }) => {
+                const post = await whole(permlink);
+                if (!post) return { title, author: account, cover: null };
+                const meta = parseMeta(post.json_metadata);
+                if (isHidden(post, meta)) return null;
+                return { title, author: account, cover: await postCover(site, coverOf(meta, renderMarkdown(post.body, {}).firstImage), lost) };
+            };
+            const [author, cover, artworks, written] = await Promise.all([
+                authorFacts(site, account, stored, lost),
+                profilePicture(site, profile.cover_image, lost),
+                Promise.all(works.artworks.map(artwork)),
+                Promise.all(works.written.map(text)),
             ]);
             const about = line(profile.about).slice(0, 220);
-            return profileCard(await kit(await fontFor([author.name, about], lost)), { author, about, artworks: pictures.filter(Boolean) });
+            const font = await fontFor([author.name, about, ...works.written.map((post) => post.title)], lost);
+            return profileCard(await kit(font), {
+                author, about, cover, stats, artworks: artworks.filter(Boolean), written: written.filter(Boolean),
+            });
         },
     };
 }
@@ -206,16 +245,18 @@ export async function handleCard(env, site, url) {
     try {
         card = asked.permlink ? await cardOfPost(env, site, asked) : await cardOfProfile(env, site, asked);
     } catch (error) {
-        if (error instanceof RpcError) return notFound();
+        if (isMissing(error)) return notFound();
         console.warn("[og] chain API:", error && error.message);
         return redirect(GENERIC, 0);
     }
     if (!card) return notFound();
     // An older version (the post was edited since), or nothing to draw.
-    if (card.path !== url.pathname) return redirect(card.path, 300);
+    // Not while part of the facts could not be read: the version made without
+    // them would be wrong again a minute later.
+    if (card.path !== url.pathname && !card.unsure) return redirect(card.path, 300);
 
     try {
-        const lost = [];
+        const lost = card.unsure ? [card.unsure] : [];
         const jpeg = await encodeCard(await card.draw(lost));
         if (lost.length) console.warn("[og] left out:", url.pathname, lost.join("; "));
         const headers = new Headers({
