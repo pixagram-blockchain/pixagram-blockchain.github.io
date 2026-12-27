@@ -61,7 +61,7 @@ import Backdrop from "@material-ui/core/Backdrop";
 import Fade from "@material-ui/core/Fade";
 import CircularProgress from "@material-ui/core/CircularProgress";
 import shareContent from "../utils/share";
-import { idle, cancelIdle } from "../utils/idle";
+import { idle, cancelIdle, warm } from "../utils/idle";
 import { bindAvatarCache, cachedAvatars, rememberAccounts } from "../utils/avatarCache";
 import { createShareFlow } from "../utils/shareArtwork";
 import getIT from "../data/pixaLogoWhite";
@@ -3641,9 +3641,9 @@ function Index({ classes, history, settings: rawSettings }) {
     // when the "show NSFW" setting is OFF (_nsfw_enabled === false). Left to
     // PaperCard, the FIRST card to mount pays the whole cold cost on the render
     // path: dynamic import + worker spawn + ORT session init + wasm fetch. We
-    // hoist that here and run it in requestIdleCallback so the model loads (and
-    // the IndexedDB verdict cache primes) before the user reaches the feed,
-    // without competing with first paint. PaperCard then reuses the already-warm
+    // hoist that here and run it at idle, once the first cards are on screen
+    // (warm, utils/idle), so the model loads (and the IndexedDB verdict cache
+    // primes) without competing with the posts for the connection. PaperCard then reuses the already-warm
     // detector and primed cache. When filtering is OFF nothing is classified, so
     // we don't import the module at all (and release a previously-warmed one).
     // Skipped on the marketing landing ("home"), which renders no classified
@@ -3675,7 +3675,7 @@ function Index({ classes, history, settings: rawSettings }) {
         if (nsfwModRef.current) return;
 
         let cancelled = false;
-        const idleId = idle(() => {
+        const stop = warm(() => {
             if (cancelled) return;
             import("../utils/nsfw")
                 .then((m) => {
@@ -3695,7 +3695,7 @@ function Index({ classes, history, settings: rawSettings }) {
 
         return () => {
             cancelled = true;
-            cancelIdle(idleId);
+            stop();
         };
     }, [processedSettings, page.name]);
 
@@ -4180,9 +4180,10 @@ function Index({ classes, history, settings: rawSettings }) {
             if (cancelled || i >= importers.length) return;
             importers[i++]().catch(() => {}).then(() => { if (!cancelled) id = idle(next); });
         };
-        id = idle(next);
+        const stop = warm(next);
         return () => {
             cancelled = true;
+            stop();
             cancelIdle(id);
         };
     }, [apiReady, page.name]);

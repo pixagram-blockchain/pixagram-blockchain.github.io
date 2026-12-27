@@ -13,7 +13,7 @@ import { CellMeasurer } from "@pixagram/virtualized/dist/es/index";
 import MasonryExtended from "../components/MasonryExtended";
 import useWindowDimensions from "../hooks/useWindowDimensions";
 import useMasonryGrid, { useCellExit, DELETE_EXIT_DELAY_MS } from "../hooks/useMasonryGrid";
-import { idle, cancelIdle } from "../utils/idle";
+import { warm } from "../utils/idle";
 import viewCache, { postsSignature, sameAuthors } from "../utils/viewCache";
 import { loadAvatars } from "../utils/avatarCache";
 import useVoteSync from "../hooks/useVoteSync";
@@ -97,8 +97,8 @@ const styles = theme => ({
         animation: `$slideInFromTop 300ms ${EASE} 0ms`,
         "@global": {
             "@keyframes slideInFromTop": {
-                "0%": { transform: "translateY(-96px)", filter: "opacity(0)" },
-                "100%": { transform: "translateY(0px)", filter: "opacity(1)" },
+                "0%": { transform: "translateY(-96px)", opacity: 0 },
+                "100%": { transform: "translateY(0px)", opacity: 1 },
             },
         },
         backgroundColor: "#101010",
@@ -121,8 +121,8 @@ const styles = theme => ({
         animation: `$slideInFromBottom 300ms ${EASE} 0ms`,
         "@global": {
             "@keyframes slideInFromBottom": {
-                "0%": { transform: "translateY(160px)", filter: "opacity(0)" },
-                "100%": { transform: "translateY(0px)", filter: "opacity(1)" },
+                "0%": { transform: "translateY(160px)", opacity: 0 },
+                "100%": { transform: "translateY(0px)", opacity: 1 },
             },
         },
         // env() lifts the FAB above the Android gesture nav bar when Chrome
@@ -147,7 +147,7 @@ const styles = theme => ({
             },
             transition: `background 225ms ${EASE} 75ms`,
             "& .MuiTouchRipple-root": {
-                filter: "opacity(1)",
+                opacity: 1,
                 "& .MuiTouchRipple-child": {
                     backgroundImage: `radial-gradient(circle at 50% 50%,
                         magenta 0%, blue 20%, cyan 40%, green 60%, yellow 80%, red 100%)`,
@@ -1890,8 +1890,7 @@ const Feed = ({ classes, settings, pathname, api }) => {
     // Skipped once the dialog is open (React.lazy is loading it anyway).
     useEffect(() => {
         if (postNav.createDialogOpen || !loggedInUser) return;
-        const id = idle(() => { loadNewPost().catch(() => {}); });
-        return () => cancelIdle(id);
+        return warm(() => { loadNewPost().catch(() => {}); });
     }, [postNav.createDialogOpen, loggedInUser]);
 
     // Mount the (now-lazy) post viewer on first open and keep it mounted so
@@ -1909,8 +1908,7 @@ const Feed = ({ classes, settings, pathname, api }) => {
     // Skipped once mounted (React.lazy is fetching it anyway).
     useEffect(() => {
         if (postDialogMounted) return;
-        const id = idle(() => { loadPostDialog().catch(() => {}); });
-        return () => cancelIdle(id);
+        return warm(() => { loadPostDialog().catch(() => {}); });
     }, [postDialogMounted]);
 
     // Mount the (now-lazy) edit/delete dialogs on first use and keep them
@@ -1922,8 +1920,7 @@ const Feed = ({ classes, settings, pathname, api }) => {
     }, [editPostData, deletePostData]);
     useEffect(() => {
         if (ownPostDialogsMounted || !loggedInUser) return;
-        const id = idle(() => { loadOwnPostDialogs().catch(() => {}); });
-        return () => cancelIdle(id);
+        return warm(() => { loadOwnPostDialogs().catch(() => {}); });
     }, [ownPostDialogsMounted, loggedInUser]);
 
     const locales = settings._selected_locales_code;

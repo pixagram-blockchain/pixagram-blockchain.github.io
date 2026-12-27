@@ -3,6 +3,7 @@
 import * as React from "preact/compat";
 import { Masonry, createMasonryCellPositioner as createBaseCellPositioner } from "@pixagram/virtualized/dist/es/index";
 import { EASE } from "../theme/motion";
+import { markContentShown } from "../utils/idle";
 
 // ── MasonryExtended ────────────────────────────────────────────────────
 // Single shared subclass replacing the four per-page copies (Feed,
@@ -850,6 +851,7 @@ class MasonryExtended extends Masonry {
             const ms = (performance.now() - this._renderStart) / this._mounted;
             this._cellMs += (ms - this._cellMs) * 0.3;
             this._mounted = 0;
+            markContentShown(); // downloads for later may start (utils/idle)
         }
         if (!this._relayoutOn) return;
         const cache = this.props.cellMeasurerCache;
