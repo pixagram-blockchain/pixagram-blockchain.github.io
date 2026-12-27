@@ -7,12 +7,13 @@
 //
 //   /pixelart/@author/permlink   a post       → its content, as HTML
 //   /@account                    a profile    → who it is, its latest posts
+//   /@account/nfts               its NFTs tab → the NFTs it created
 //   /trending/, /trending/tag    a feed       → the list, as links
 //   /portal-123456               a portal     → what it is about, its posts
 //   /_art/@author/permlink.*     an artwork, as an image file (art.js)
 //   /_avatar/@account.*          an account's avatar, the same way
-//   /_og/<version>/@…            the branded share image of a post or a
-//                                profile, drawn here (og/)
+//   /_og/<version>/…             the branded share image of a post, a profile
+//                                or its NFTs tab, drawn here (og/)
 //   /sitemap.xml, /sitemaps/*    the sitemap (sitemap.js)
 //   /<32 hex digits>.txt         the key of the IndexNow notices, when it is
 //                                that one (indexnow.js)

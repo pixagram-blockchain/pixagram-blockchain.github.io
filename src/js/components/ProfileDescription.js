@@ -138,7 +138,7 @@ const ProfileDescription = React.memo(({ classes, account }) => {
                 <ListItem>
                     <ListItemText
                         secondary={
-                            <Typography style={{fontSize: "12px", color: "#ccc", lineHeight: "1.4rem"}} component="span" variant="body1">
+                            <Typography style={{fontSize: "16px", color: "#ccc", lineHeight: "1.5rem", overflowWrap: "anywhere"}} component="span" variant="body1">
                                 {description}
                             </Typography>
                         }

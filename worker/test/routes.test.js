@@ -18,6 +18,11 @@ test("profiles keep one canonical address for every tab", () => {
     assert.equal(r.canonical, "/@top.witness");
     assert.equal(matchRoute("/@alice").tab, "");
     assert.equal(matchRoute("/@alice/comments").tab, "comments");
+    // but for the NFTs a person created: a page of its own (not the wallet's tab)
+    for (const path of ["/@alice/nfts", "/@alice/nfts/", "/@alice/nfts+settings"]) {
+        assert.deepEqual(matchRoute(path), { type: "profile", account: "alice", tab: "nfts", canonical: "/@alice/nfts" }, path);
+    }
+    assert.equal(matchRoute("/@alice/wallet/nfts").canonical, "/@alice");
 });
 
 test("posts and portals", () => {

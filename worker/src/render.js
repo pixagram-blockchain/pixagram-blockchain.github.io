@@ -5,15 +5,16 @@
 // Everything here comes from the chain and is written by users, so every
 // value goes through esc() (or micromark) before it reaches markup.
 
-import { getDiscussion, getProfile, getAccount, getCommunity, listPosts, olderPosts, isMissing } from "./chain.js";
+import { getDiscussion, getProfile, getAccount, getCommunity, listPosts, listCreatedNfts, olderPosts, isMissing } from "./chain.js";
 import { describeArtwork, describeAvatar, shownPicture } from "./image.js";
 import { renderMarkdown } from "./markdown.js";
 import { coverOf, plainPicture } from "./cover.js";
 import { commentTree, commentsHtml, commentsLd } from "./thread.js";
 import { languageOf, declaredLanguage } from "./language.js";
 import { ORG_ID, website, person, counter, webPage, breadcrumbs, graph } from "./structured.js";
-import { postCardPath, profileCardPath, profileWorks, profileStats, portalOf } from "./og/address.js";
+import { postCardPath, profileCardPath, profileWorks, profileStats, portalOf, nftWorks, nftsCardPath } from "./og/address.js";
 import { publishedBy } from "./sitemap.js";
+import { createdNfts } from "./nfts.js";
 import {
     esc, isoDate, humanDate, plainText, opening, truncate, parseMeta, cleanTags, line, profileOf, displayNameOf,
     readingMinutes, isDeleted, isNsfw, isArtworkBody, count, optional, COMMUNITY_RE,
@@ -538,11 +539,13 @@ function ownLinks(profile) {
 async function profilePage(env, site, route) {
     // The same account with its avatar, which the summary leaves out.
     const whole = getAccount(env, route.account);
-    let [summary, stored, posts, index] = await Promise.all([
+    let [summary, stored, posts, index, minted] = await Promise.all([
         getProfile(env, route.account).catch((error) => { if (isMissing(error)) return null; throw error; }),
         optional(whole, null, 2500),
         listPosts(env, "blog", route.account, { truncate: 240 }).catch(() => []),
         optional(publishedBy(env, route.account), null, 1000),
+        // Only how many: they have a page of their own, linked from this one.
+        optional(listCreatedNfts(env, route.account, 1), null, 1000),
     ]);
     if (!summary || !summary.name) {
         // The accounts the chain began with (@pixa.team) are not in the
@@ -567,6 +570,7 @@ async function profilePage(env, site, route) {
     const items = listItems(site, posts);
     const own = items.filter((it) => it.author === account);
     const works = profileWorks(posts, account, index);
+    const nfts = Number(minted && minted.total) || 0;
     const language = languageOf([about, ...own.slice(0, 8).map((it) => `${it.title}. ${it.snippet}`)].join(" "));
     const avatar = describeAvatar(account, info, env);
     const picture = avatar ? shownPicture(avatar) : null;
@@ -587,6 +591,7 @@ async function profilePage(env, site, route) {
         (links.length ? `<p>Links: ${links.map((link) => `<a href="${esc(link.address)}" rel="nofollow ugc noopener">${esc(link.label)}</a>`).join(" · ")}</p>` : "") +
         `<p>${works.total && works.total.artworks ? `${esc(count(works.total.artworks, "artwork", "artworks"))} · ` : ""}${esc(count(followers, "follower", "followers"))} · ${esc(count(following, "following", "following"))} · ${esc(count(written, "post or comment", "posts and comments"))}` +
         (summary.created ? ` · joined <time datetime="${esc(isoDate(summary.created))}">${esc(humanDate(summary.created))}</time>` : "") + `</p>` +
+        (nfts ? `<p><a href="/@${esc(account)}/nfts">${esc(count(nfts, "NFT", "NFTs"))} created by ${esc(name)}</a></p>` : "") +
         (items.length ? `<h2>Latest posts</h2>${listHtml(items)}` : "") +
         nav([["/", "Pixagram"], ["/trending/", "Trending pixel art"]]), language);
 
@@ -648,6 +653,84 @@ async function profilePage(env, site, route) {
     });
 }
 
+// ── The NFTs tab of a profile ────────────────────────────────────────────
+
+const PICTURED_NFTS = 12; // of those listed, how many with their artwork
+
+/** The NFTs an account created, whoever holds their editions now. */
+async function nftsPage(env, site, route) {
+    // Without the NFTs there is nothing to say here: like a feed that cannot
+    // be read, the page is then left to the app, and not kept.
+    const [stored, created] = await Promise.all([getAccount(env, route.account), createdNfts(env, route.account)]);
+    if (!stored) return notFoundPage(site);
+
+    const account = stored.name;
+    const info = profileOf(stored);
+    const displayName = displayNameOf(info, account);
+    const who = displayName ? `${displayName} (@${account})` : `@${account}`;
+    const url = site.origin + route.canonical;
+    const items = created.items.filter((item) => !item.nsfw || site.indexNsfw).map((item) => ({
+        ...item,
+        path: `/${item.category}/@${item.author}/${item.permlink}`,
+        name: item.title || `${item.width ? "Pixel art" : "Post"} by @${item.author}`,
+        // Leads to the file as it is on chain where there is no enlarged one (art.js).
+        picture: item.width ? `/_art/@${item.author}/${item.permlink}.large.png` : null,
+    }));
+    const total = created.all ? items.length : created.total;
+    const heading = `NFTs by ${who}`;
+    const latest = items.slice(0, 3).map((item) => `“${truncate(item.name, 40)}”`).join(", ");
+    const description = truncate(total
+        ? `${count(total, "NFT", "NFTs")} created by ${who} on Pixagram, stored 100% on-chain. Latest: ${latest}.`
+        : `${who} has not created an NFT on Pixagram yet.`, 200);
+    const trail = [["Pixagram", "/"], [who, "/@" + account], ["NFTs", route.canonical]];
+
+    const listing = items.map((item, i) => {
+        const minted = isoDate(item.minted);
+        return `<li>` + (item.picture && i < PICTURED_NFTS
+            ? `<img src="${esc(item.picture)}" width="${item.width}" height="${item.height}" alt="${esc(`${item.name} — NFT by @${account}`)}" loading="lazy" decoding="async" fetchpriority="low"> ` : "") +
+            `<a href="${esc(item.path)}">${esc(item.name)}</a>` +
+            (item.editions ? ` — ${esc(count(item.editions, "edition", "editions"))}` : "") +
+            (minted ? `, minted <time datetime="${esc(minted)}">${esc(humanDate(item.minted))}</time>` : "") + `</li>`;
+    }).join("");
+    const body = wrap("nfts",
+        trailHtml(trail) + `<h1>${esc(heading)}</h1><p>${esc(description)}</p>` +
+        (listing ? `<ol>${listing}</ol>` : "") +
+        nav([["/", "Pixagram"], [`/@${account}`, `More from @${account}`], ["/trending/", "Trending pixel art"]]));
+
+    const avatar = describeAvatar(account, info, env);
+    const picture = avatar ? shownPicture(avatar) : null;
+    const works = nftWorks(created, stored.created);
+    const share = card(site, nftsCardPath(account, info, works), [heading, ...works.stats.filter((fact) => !fact.startsWith("On Pixagram"))].join(" · "));
+    const plain = picture ? { url: site.origin + picture.path, width: picture.width, height: picture.height, alt: `Avatar of ${who}` } : null;
+    const image = plain ? { "@type": "ImageObject", "@id": url + "#image", contentUrl: plain.url, url: plain.url, width: plain.width, height: plain.height, caption: plain.alt } : null;
+    return basePage(site, {
+        // A tab with nothing in it is not worth a place in search results.
+        robots: items.length ? "index, follow, max-image-preview:large" : "noindex, follow",
+        title: `${truncate(heading, 90)} | Pixagram`,
+        socialTitle: truncate(heading, 90),
+        description,
+        canonical: url,
+        ...(share ? { image: share } : { twitterCard: "summary", ...(plain ? { image: plain } : {}) }),
+        author: who,
+        jsonLd: [graph(
+            webPage(site, {
+                type: "CollectionPage", url, name: heading, description, crumbs: true,
+                image: image ? { "@id": url + "#image" } : share && share.url,
+                about: person(site, account, displayName),
+                ...(items.length ? {
+                    main: {
+                        "@type": "ItemList",
+                        numberOfItems: total,
+                        itemListElement: items.map((item, i) => ({ "@type": "ListItem", position: i + 1, url: site.origin + item.path, name: item.name })),
+                    },
+                } : {}),
+            }),
+            image, breadcrumbs(site, url, trail), website(site))],
+        body,
+        ttl: TTL.profile,
+    });
+}
+
 // ── Entry ────────────────────────────────────────────────────────────────
 
 /**
@@ -660,7 +743,7 @@ export async function buildPage(env, site, route) {
         case "post": return postPage(env, site, route);
         case "feed": return feedPage(env, site, route);
         case "community": return communityPage(env, site, route);
-        case "profile": return profilePage(env, site, route);
+        case "profile": return route.tab === "nfts" ? nftsPage(env, site, route) : profilePage(env, site, route);
         case "feedpersonal":
             // A reader's own feed: nothing in it is the same for two people.
             return shellOnly(site, { title: "Your feed | Pixagram", robots: "noindex, nofollow" });

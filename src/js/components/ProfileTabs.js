@@ -4,7 +4,7 @@ import Tab from "@material-ui/core/Tab";
 import ButtonBase from "@material-ui/core/ButtonBase";
 import History from "@material-ui/icons/History";
 import Image from "@material-ui/icons/Image";
-import Reply from "@material-ui/icons/Reply";
+import Label from "@material-ui/icons/LabelRounded";
 import Comment from "@material-ui/icons/CommentRounded";
 import AddAPhoto from "@material-ui/icons/AddAPhoto";
 import Tooltip from "@material-ui/core/Tooltip";
@@ -22,6 +22,7 @@ import { isPlainClick } from "../utils/link";
 // would then disagree with the tabs it points at. Both are built inside the
 // component now, memoised on the resolved strings so vnode identity stays
 // stable across scroll ticks exactly as before.
+const ICONS = [Image, Label, Comment, History];
 const LABEL_ROW = { display: "inline-flex", alignItems: "center" };
 const LABEL_TEXT = { marginLeft: 8 };
 
@@ -93,10 +94,11 @@ const ProfileTabs = React.memo(({
     useLanguage();
 
     const postsLabel = t("components.profile_tabs.posts");
+    const nftsLabel = t("components.pixa_wallet_dialog.nfts");
     const commentsLabel = t("words.comments");
-    const repliesLabel = t("components.profile_tabs.replies");
     const historyLabel = t("words.history");
-    const labelDeps = [postsLabel, commentsLabel, repliesLabel, historyLabel];
+    // In the order of Profile's TAB_NAMES.
+    const labels = [postsLabel, nftsLabel, commentsLabel, historyLabel];
 
     // The click rule of a link, for the tabs that are one: a modified click
     // is the browser's and changes nothing here.
@@ -108,19 +110,13 @@ const ProfileTabs = React.memo(({
         onChange(event, value);
     }, [hrefs, onChange]);
 
-    const MOBILE_ICONS = React.useMemo(() => [
-        <Tooltip title={postsLabel}><Image /></Tooltip>,
-        <Tooltip title={commentsLabel}><Comment /></Tooltip>,
-        <Tooltip title={repliesLabel}><Reply /></Tooltip>,
-        <Tooltip title={historyLabel}><History /></Tooltip>,
-    ], labelDeps);
+    const MOBILE_ICONS = React.useMemo(
+        () => labels.map((label, i) => <Tooltip title={label}>{React.createElement(ICONS[i])}</Tooltip>),
+        labels);
 
-    const DESKTOP_LABELS = React.useMemo(() => [
-        <span style={LABEL_ROW}><Image /><span style={LABEL_TEXT}>{postsLabel}</span></span>,
-        <span style={LABEL_ROW}><Comment /><span style={LABEL_TEXT}>{commentsLabel}</span></span>,
-        <span style={LABEL_ROW}><Reply /><span style={LABEL_TEXT}>{repliesLabel}</span></span>,
-        <span style={LABEL_ROW}><History /><span style={LABEL_TEXT}>{historyLabel}</span></span>,
-    ], labelDeps);
+    const DESKTOP_LABELS = React.useMemo(
+        () => labels.map((label, i) => <span style={LABEL_ROW}>{React.createElement(ICONS[i])}<span style={LABEL_TEXT}>{label}</span></span>),
+        labels);
 
     // ── Create button (mobile, own profile) ────────────────────────────
     // The circle at the bottom bar's centre, bigger than the bar: where a
@@ -168,26 +164,14 @@ const ProfileTabs = React.memo(({
             onChange={handleChange}
             fullwidth={true}
         >
-            <Tab
-                {...tabLink(hrefs, 0)}
-                icon={lessThan960w ? MOBILE_ICONS[0] : undefined}
-                label={lessThan960w ? undefined : DESKTOP_LABELS[0]}
-            />
-            <Tab
-                {...tabLink(hrefs, 1)}
-                icon={lessThan960w ? MOBILE_ICONS[1] : undefined}
-                label={lessThan960w ? undefined : DESKTOP_LABELS[1]}
-            />
-            <Tab
-                {...tabLink(hrefs, 2)}
-                icon={lessThan960w ? MOBILE_ICONS[2] : undefined}
-                label={lessThan960w ? undefined : DESKTOP_LABELS[2]}
-            />
-            <Tab
-                {...tabLink(hrefs, 3)}
-                icon={lessThan960w ? MOBILE_ICONS[3] : undefined}
-                label={lessThan960w ? undefined : DESKTOP_LABELS[3]}
-            />
+            {labels.map((_, i) => (
+                <Tab
+                    key={i}
+                    {...tabLink(hrefs, i)}
+                    icon={lessThan960w ? MOBILE_ICONS[i] : undefined}
+                    label={lessThan960w ? undefined : DESKTOP_LABELS[i]}
+                />
+            ))}
         </Tabs>
     );
 }, sameProps);

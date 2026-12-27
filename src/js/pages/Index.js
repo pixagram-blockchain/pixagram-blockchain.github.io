@@ -456,14 +456,15 @@ function buildPageSteps(pageName) {
                 },
                 {
                     target: '[data-tour="profile-tabs"] .MuiTab-root:nth-child(2)',
-                    title: t("words.comments"),
-                    content: t("components.tour.comments_theyve_written_on_other_peoples_posts"),
+                    title: t("components.pixa_wallet_dialog.nfts"),
+                    content: t("components.tour.every_nft_this_user_created_with"),
                     onEnter: () => clickProfileTab(1),
                 },
                 {
                     target: '[data-tour="profile-tabs"] .MuiTab-root:nth-child(3)',
-                    title: t("components.profile_tabs.replies"),
-                    content: t("components.tour.replies_other_people_have_left_them"),
+                    title: t("words.comments"),
+                    // The tab holds both: what they wrote and what they were answered.
+                    content: `${t("components.tour.comments_theyve_written_on_other_peoples_posts")} ${t("components.tour.replies_other_people_have_left_them")}`,
                     onEnter: () => clickProfileTab(2),
                 },
                 {

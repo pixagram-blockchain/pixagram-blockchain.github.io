@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { readFileSync } from "node:fs";
-import { postCardPath, profileCardPath, profileWorks, profileStats, parseCardPath } from "../src/og/address.js";
+import { postCardPath, profileCardPath, profileWorks, profileStats, parseCardPath, nftWorks, nftsCardPath } from "../src/og/address.js";
 import { buildPage } from "../src/render.js";
 import { matchRoute } from "../src/routes.js";
 import { encodeScaledPng, base64ToBytes } from "../src/image.js";
@@ -24,7 +24,7 @@ export async function load(url, context, next) {
 
 const { handleCard } = await import("../src/og/index.js");
 const engine = await import("../src/og/engine.js");
-const { artworkCard, postCard, profileCard, gallery, WIDTH, HEIGHT } = await import("../src/og/card.js");
+const { artworkCard, postCard, profileCard, nftsCard, gallery, WIDTH, HEIGHT } = await import("../src/og/card.js");
 const { printable, setIn, extraFont, measure, fit, clip, heightOf } = await import("../src/og/type.js");
 const { resample, covering, calm } = await import("../src/og/raster.js");
 
@@ -280,6 +280,74 @@ test("what was hidden since it was listed is not in the image", async () => {
     }
     assert.equal(seen[0], seen[1]);
     assert.notEqual(seen[0], seen[2]);
+});
+
+/** accountChain with NFTs: `editions` by permlink, newest first. */
+const nftChain = (editions, more = {}) => {
+    const permlinks = Object.keys(editions);
+    return {
+        ...accountChain({ profile_image: WEBP }, []),
+        "pixamind_nft.list_created": { nfts: permlinks.map((permlink) => ({ author: "alice", permlink, editions: editions[permlink] })), total: permlinks.length, has_more: false },
+        "pixamind_content.get_content_metadata": ({ posts }) => posts.map(([author, permlink]) => ({ author, permlink, title: permlink, category: "pixelart", content: { nsfw: permlink === "adult" } })),
+        ...more,
+    };
+};
+
+test("the NFTs tab has an image of its own, and its page names it", async () => {
+    for (const [what, chain, posts] of [
+        ["seven NFTs", nftChain(Object.fromEntries(names(7).map((permlink) => [permlink, 10]))), names(6)],
+        ["two, one of them adult", nftChain({ art1: 1, adult: 5 }), ["art1"]],
+        ["none", nftChain({}), []],
+    ]) {
+        const read = [];
+        chain["bridge.get_post"] = ({ permlink }) => { read.push(permlink); return art({ permlink }); };
+        const { result: page } = await online(chain, () => 404, () => buildPage(env, site, matchRoute("/@alice/nfts")));
+        const { result: res } = await request(page.image.url.replace(site.origin, ""), chain);
+        assert.equal(res.status, 200, `${what}: ${res.headers.get("location")}`);
+        assert.match(res.headers.get("cache-control"), /immutable/, what);
+        assert.deepEqual(sizeOfJpeg(new Uint8Array(await res.arrayBuffer())), { width: 1200, height: 630 }, what);
+        assert.deepEqual(read.sort(), posts, what);
+    }
+    const chain = nftChain({ art1: 1 });
+    const { result: old } = await request("/_og/00000000/nfts/@alice.jpg", chain);
+    assert.equal(old.status, 302);
+    assert.match(old.headers.get("location"), /^\/_og\/[0-9a-f]{8}\/nfts\/@alice\.jpg$/);
+    // the indexer is down: drawn without them, kept briefly, and leading nowhere else
+    const { result: down } = await request("/_og/00000000/nfts/@alice.jpg", { ...chain, "pixamind_nft.list_created": "DOWN" });
+    assert.deepEqual([down.status, down.headers.get("cache-control")], [200, "public, max-age=3600"]);
+    assert.equal((await request("/_og/00000000/nfts/@alice.jpg", { ...chain, "condenser_api.get_accounts": [] })).result.status, 404);
+});
+
+test("what the image of an NFTs tab counts, and when its address changes", () => {
+    const item = (permlink, editions, nsfw = false) => ({ permlink, editions, nsfw });
+    const since = "2026-11-14T19:00:51";
+    const works = nftWorks({ items: [item("a", 10), item("b", 1), item("c", 5, true)], total: 3, all: true }, since);
+    assert.deepEqual(works, { nfts: [{ permlink: "a", editions: 10 }, { permlink: "b", editions: 1 }], stats: ["2 NFTs", "11 editions"] });
+    assert.deepEqual(nftWorks({ items: [item("a", 10)], total: 1234, all: false }, since).stats, ["1.2K NFTs"], "no editions counted in part");
+    assert.deepEqual(nftWorks({ items: [item("a", 1)], total: 1, all: true }, since).stats, ["1 NFT", "1 edition"]);
+    assert.deepEqual(nftWorks({ items: [], total: 0, all: true }, since), { nfts: [], stats: ["On Pixagram since November 2026"] });
+    assert.deepEqual(nftWorks(null, since), { nfts: [], stats: [] });
+
+    const path = nftsCardPath("alice", { name: "Alice" }, works);
+    assert.deepEqual(parseCardPath(path), { version: path.slice(5, 13), account: "alice", permlink: "", tab: "nfts" });
+    assert.equal(nftsCardPath("alice", { name: "Alice", about: "not on it" }, works), path);
+    for (const other of [nftsCardPath("alice", { name: "Alicia" }, works), nftsCardPath("alice", { name: "Alice", cover_image: WEBP }, works), nftsCardPath("alice", { name: "Alice" }, { ...works, nfts: works.nfts.slice(1) })]) {
+        assert.notEqual(other, path);
+    }
+    assert.equal(parseCardPath("/_og/0a1b2c3d/@alice/nfts.jpg").permlink, "nfts", "a post may be called that");
+});
+
+test("every NFT says how many editions it has, never half off the card", async () => {
+    const kit = await engine.kit();
+    const card = (editions) => nftsCard(kit, {
+        author: { account: "alice", name: "Alice", avatar: null }, cover: null, stats: [],
+        nfts: names(4).map((_, i) => ({ picture: flatPicture(96, 96, [40, 90, 200]), editions: i === 3 ? editions : 0 })),
+    });
+    // four squares of 286 from x = 56: the last one begins at 968 and runs off
+    const long = card(10000), none = card(0);
+    assert.notDeepEqual(card(1).data, none.data);
+    assert.deepEqual([...long.data.slice(-400)], [...none.data.slice(-400)]);
+    for (let y = 226; y < 512; y += 3) assert.deepEqual(pixelOf(long, WIDTH - 1, y), pixelOf(none, WIDTH - 1, y));
 });
 
 const flatPicture = (width, height, colour) => ({ width, height, data: new Uint8ClampedArray(width * height * 4).map((_, i) => (i % 4 === 3 ? 255 : colour[i % 4])) });

@@ -16,6 +16,7 @@ import NftPill from "./NftPill";
 import { FILTER_BAR_STYLES } from "./WalletHistory";
 import PixaSupra from "../icons/PixaSupra";
 import { useScrollParentWindowing, useEndReached } from "../hooks/useScrollParentWindowing";
+import usePrices from "../hooks/usePrices";
 import { t, tnode, getLocaleCode, useLanguage } from "../utils/text";
 import { isPlainClick, link } from "../utils/link";
 import { buildPostUrl, profilePath, POST_DRAWER_TAB_HASHES } from "../utils/constants";
@@ -65,6 +66,11 @@ const { useState, useReducer, useEffect, useLayoutEffect, useCallback, useMemo, 
  * Mature artworks follow the cards of the feed: blurred, and no way in, while
  * "show NSFW" is off, on the author's label or the on-device verdict (the
  * same cache, under the same id); a store build shows nothing instead.
+ *
+ * CreatedNfts, the second export, is the same masonry on the NFTs tab of a
+ * profile: every NFT the account created, and no checkbox. That page is a
+ * storefront and not a balance, so the footer of its cards says what an
+ * edition can be bought at and how many are for sale, whoever sells them.
  * ════════════════════════════════════════════════════════════════════════ */
 
 const STORE_HIDE = isStoreBuild();
@@ -277,6 +283,18 @@ const BASIS_KEYS = {
     floor: "components.post_dialog.floor_price",
 };
 
+/** An amount of PXS, over what it is in the display currency. */
+const Price = ({ classes, value, pxsUsd, fiatRate, currency }) => (
+    <div className={classes.value}>
+        <span className={classes.price + " monospace"}>
+            {formatNumber(value, { min: 1, max: 3 })} <PixaSupra style={SUPRA_ICON} />
+        </span>
+        <span className={classes.fiat + " monospace"}>
+            <span className={classes.about}>≈</span> {formatNumber(value * pxsUsd * fiatRate, { min: 2, max: 2 })} {currency}
+        </span>
+    </div>
+);
+
 /** The footer: what the value goes by on the left, the value on the right. */
 const Worth = ({ classes, row, pxsUsd, fiatRate, currency }) => {
     // What the account holds in all, as in the wallet's total. What is not in
@@ -299,16 +317,28 @@ const Worth = ({ classes, row, pxsUsd, fiatRate, currency }) => {
                     {basis}{row.worth > each ? " · " + formatAmount(millisToNumber(each), NFT_SYMBOL, NFT_DECIMALS) : ""}
                 </span>
             </div>
-            {each > 0 ? (
-                <div className={classes.value}>
-                    <span className={classes.price + " monospace"}>
-                        {formatNumber(value, { min: 1, max: 3 })} <PixaSupra style={SUPRA_ICON} />
-                    </span>
-                    <span className={classes.fiat + " monospace"}>
-                        <span className={classes.about}>≈</span> {formatNumber(value * pxsUsd * fiatRate, { min: 2, max: 2 })} {currency}
-                    </span>
-                </div>
-            ) : null}
+            {each > 0 ? <Price classes={classes} value={value} pxsUsd={pxsUsd} fiatRate={fiatRate} currency={currency} /> : null}
+        </div>
+    );
+};
+
+/** The footer on a profile: how many editions are for sale, and the lowest price, else the last one paid. */
+const Offer = ({ classes, row, pxsUsd, fiatRate, currency }) => {
+    const price = row.floor || row.lastSale;
+    const value = millisToNumber(price);
+    const basis = row.floor > 0 ? t("components.post_dialog.floor_price")
+        : row.lastSale > 0 ? t("components.post_dialog.last_sale") : t("components.pixa_wallet_dialog.nft_never_sold");
+    return (
+        <div className={classes.footer + (row.floor > 0 ? "" : " " + classes.notCounted)}>
+            <div className={classes.facts}>
+                <span className={classes.editions}>
+                    {row.forSale > 0
+                        ? t("components.post_dialog.for_sale_2", { availableEdition_count: formatInteger(row.forSale) })
+                        : t("components.post_dialog.no_editions_for_sale_2")}
+                </span>
+                <span className={classes.basis}>{basis}</span>
+            </div>
+            {price > 0 ? <Price classes={classes} value={value} pxsUsd={pxsUsd} fiatRate={fiatRate} currency={currency} /> : null}
         </div>
     );
 };
@@ -318,7 +348,7 @@ const SUPRA_ICON = Object.freeze({ width: 22, height: 22, verticalAlign: "middle
 const NO_WAY_IN = Object.freeze({ "data-nav": "" });
 
 const NftCard = React.memo(function NftCard({
-    classes, api, row, cell, view, avatar, origin, account, own, pxsUsd, fiatRate, currency, onOpen, onOpenAuthor,
+    classes, api, row, cell, view, avatar, origin, account, own, market, pxsUsd, fiatRate, currency, onOpen, onOpenAuthor,
 }) {
     useLanguage();
     const id = `${row.author}_${row.permlink}`;
@@ -350,6 +380,7 @@ const NftCard = React.memo(function NftCard({
         <a className={classes.name} {...link(profilePath(username), () => onOpenAuthor(username))}>@{username}</a>
     );
 
+    const Footer = market ? Offer : Worth;
     const getImgData = useCallback(async () => (artwork ? pngdby.get_new_img_data(artwork) : null), [artwork]);
     // As in PaperCard: the corners the renderer rounds.
     const corners = view.renderer === "xbrz" || view.renderer === "tri" ? 21 : 0;
@@ -417,16 +448,16 @@ const NftCard = React.memo(function NftCard({
                 ) : (
                     <img src={src} alt="" decoding="async" draggable={false} style={{ filter: mature ? "blur(24px)" : "none" }} />
                 )}
-                {row.creator ? <NftPill label={t("components.pixa_wallet_dialog.nft_creator")} /> : null}
+                {row.creator && !market ? <NftPill label={t("components.pixa_wallet_dialog.nft_creator")} /> : null}
             </ButtonBase>
-            <Worth classes={classes} row={row} pxsUsd={pxsUsd} fiatRate={fiatRate} currency={currency} />
+            <Footer classes={classes} row={row} pxsUsd={pxsUsd} fiatRate={fiatRate} currency={currency} />
         </div>
     );
 });
 
 // ── The masonry ────────────────────────────────────────────────────────────
 
-const Masonry = ({ rows, origins, more, onMore, ...card }) => {
+const Masonry = ({ rows, origins, more, onMore, columns, ...card }) => {
     const { classes } = card;
     useAvatars(card.api, rows);
     const box = useRef(null);
@@ -445,7 +476,7 @@ const Masonry = ({ rows, origins, more, onMore, ...card }) => {
         return () => observer.disconnect();
     }, []);
 
-    const layout = useMemo(() => layOut(rows, width), [rows, width]);
+    const layout = useMemo(() => layOut(rows, width, columns), [rows, width, columns]);
     const bands = Math.ceil(layout.height / BAND);
     const { listRef, start, end } = useScrollParentWindowing(bands, BAND, OVERSCAN);
     useEndReached({
@@ -459,7 +490,7 @@ const Masonry = ({ rows, origins, more, onMore, ...card }) => {
     const setBox = useCallback((el) => { box.current = el; listRef.current = el; }, []);
 
     return (
-        <div ref={setBox} className={classes.masonry} style={{ height: layout.height }} data-wallet-nfts="">
+        <div ref={setBox} className={classes.masonry} style={{ height: layout.height, marginTop: card.market ? 0 : undefined }} data-wallet-nfts="">
             {layout.cells.map((cell, i) => (
                 cell.top < end * BAND && cell.top + cell.height > start * BAND
                     ? (
@@ -556,6 +587,65 @@ const WalletNfts = ({ classes, source, holdings, pxsUsd, fiatRate, currency, own
                 <div className={classes.foot}><CircularProgress size={24} color="secondary" /></div>
             ) : rows.length === 0 ? (
                 <Typography variant="body2" className={classes.empty}>{t("components.pixa_wallet_dialog.no_nfts_found")}</Typography>
+            ) : null}
+        </div>
+    );
+};
+
+// ── The NFTs tab of a profile ──────────────────────────────────────────────
+
+/**
+ * Every NFT an account created, inside whatever scrolls around it. The page
+ * shows its own empty state when there are none.
+ *
+ * @param {object}   props
+ * @param {object}   props.source      the reader (hooks/useCreatedNfts), null until it started
+ * @param {object}   props.holdings    its latest snapshot
+ * @param {object[]} props.rows        what to list of holdings.created
+ * @param {number}   props.columns     of the masonry — the posts grid's
+ * @param {object}   props.api
+ * @param {boolean}  props.own         the profile is the viewer's own: "Created by you"
+ * @param {function} props.onOpenPost    (address) => void
+ * @param {function} props.onOpenAuthor  (username) => void
+ */
+const CreatedNftsBase = ({ classes, source, holdings, rows, columns, api, own, onOpenPost, onOpenAuthor }) => {
+    useLanguage();
+    const view = useView();
+    const { pxsUsdPrice, fiatRate, currency } = usePrices(api);
+    const more = holdings.createdMore;
+    const onMore = useCallback(() => { if (source) source.moreCreated(); }, [source]);
+    // A page whose NFTs are all filtered out leaves nothing to scroll to.
+    useEffect(() => { if (more && rows.length === 0) onMore(); }, [more, rows, onMore]);
+
+    return (
+        <div>
+            {rows.length > 0 ? (
+                <Masonry
+                    classes={classes}
+                    api={api}
+                    rows={rows}
+                    origins={null}
+                    more={more}
+                    onMore={onMore}
+                    columns={columns}
+                    view={view}
+                    account={source && source.account}
+                    own={own}
+                    market
+                    pxsUsd={pxsUsdPrice}
+                    fiatRate={fiatRate}
+                    currency={currency}
+                    onOpen={onOpenPost}
+                    onOpenAuthor={onOpenAuthor}
+                />
+            ) : null}
+            {holdings.createdPhase === "error" ? (
+                <div className={classes.foot}>
+                    <Typography variant="body2" className={classes.note}>{t("components.pixa_wallet_dialog.nfts_not_loaded")}</Typography>
+                    <Button variant="outlined" size="small" onClick={() => source && source.loadCreated(true)}>{t("components.search_results.try_again")}</Button>
+                </div>
+            ) : waitingFor(holdings.createdPhase) || more ? (
+                <div className={classes.foot}><CircularProgress size={24} color="secondary" /></div>
             ) : null}
         </div>
     );
@@ -735,5 +825,7 @@ const styles = {
     // As in the History tab.
     empty: { color: "#666", padding: 16 },
 };
+
+export const CreatedNfts = withStyles(styles)(CreatedNftsBase);
 
 export default withStyles(styles)(WalletNfts);

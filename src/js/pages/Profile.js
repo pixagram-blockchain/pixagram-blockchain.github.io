@@ -30,6 +30,7 @@ import { blogRowsToCards, reblogAuthorsOf } from "../utils/reblog";
 import { promotionFieldsOf } from "../utils/promotion";
 import { nftFieldsOf } from "../utils/nft";
 import { historyFieldsOf } from "../utils/postHistory";
+import useCreatedNfts from "../hooks/useCreatedNfts";
 import { useMintNftDialog, useMintedCards } from "../hooks/useNftMint";
 import { pendingNavigation } from "../utils/link";
 import { resolveThreadRoot, resolveThreadUrl } from "../utils/threadRoot";
@@ -40,21 +41,20 @@ import Typography from "@material-ui/core/Typography";
 import CircularProgress from "@material-ui/core/CircularProgress";
 import ImageMeasurer from "../components/ImageMeasurer";
 import PaperCardComment from "../components/PaperCardComment";
-import PaperCardReply from "../components/PaperCardReply";
 import timeAgo from "../utils/TimeAgo";
 import ProfileTabs from "../components/ProfileTabs";
 import ProfileMobileCard from "../components/ProfileMobileCard";
 import ProfileSidebar from "../components/ProfileSidebar";
-import TimelineEvent, { parseTimestamp, getTimelineEventIcon } from "../components/TimelineEvent";
+import TimelineEvent, { TimelineHeading, parseTimestamp, getTimelineEventIcon } from "../components/TimelineEvent";
 import EditProfileDialog from "../components/EditProfileDialog";
 import DeleteCommentModal from "../components/DeleteCommentModal";
-import Timeline from "@material-ui/lab/Timeline";
 import Fab from "@material-ui/core/Fab";
 import PhotoCameraRounded from "@material-ui/icons/PhotoCameraRounded";
 
 import { t, useLanguage, getLocaleCode } from "../utils/text";
 import { toHistoryRecord, ownString } from "../utils/chainOps";
 import { nftEventOf, nftTitleOf } from "../utils/nftHistory";
+import { timelineSideOf, createTimelinePositioner, COMMITTED } from "../utils/timelineColumns";
 
 // ── Deferred wallet import ─────────────────────────────────────────────
 // Single loader shared by React.lazy and the idle prefetch below, so both
@@ -99,6 +99,11 @@ const LazyBlogPostDialog = React.lazy(loadBlogPostDialog);
 const NO_POST = Object.freeze({});
 // The promote dialog before its first use: not mounted at all.
 const PROMOTE_CLOSED = Object.freeze({ open: false, data: null });
+
+// ── Deferred NFTs tab ──────────────────────────────────────────────────
+// The market cards are the wallet's (WalletNfts): loaded with the tab's first
+// showing, so a visit that stays on the posts never fetches them.
+const LazyCreatedNfts = React.lazy(() => import("../components/WalletNfts").then(m => ({ default: m.CreatedNfts })));
 
 // ── Deferred profile-picture viewer ────────────────────────────────────
 // PictureDialog is PostDialog's image half (render pool, hero animation) —
@@ -395,8 +400,29 @@ const styles = theme => ({
     // image's ButtonBase). The FAB is positioned against it — see menuButton.
     walletButtons: { position: "relative", flex: "0 0 42px", width: 42, margin: "16px 0px 16px 16px" },
     walletMobileButtons: { height: 0, padding: "0px 16px", backgroundColor: "transparent", borderRadius: "0px 0px 16px 16px", textAlign: "center" },
-    masonryTimeline: { paddingTop: "16px !important", "& > .ReactVirtualized__Masonry": { paddingLeft: "0px !important", paddingRight: "396px !important", [theme.breakpoints.down("sm")]: { paddingRight: "0px !important" }, "& > .ReactVirtualized__Masonry__innerScrollContainer": { "& div": { textAlign: "end", zIndex: "1" }, "& .MuiPaper-root": { zIndex: 1 }, "& .MuiTimelineSeparator-root": { zIndex: 0 }, "& .MuiTimelineOppositeContent-root": { flex: "0" }, [theme.breakpoints.down("sm")]: { "& .MuiTimelineOppositeContent-root": { display: "none" } } } } },
+    // The History tab: rows as wide as the page, whose cards sit left
+    // (received) or right (committed) of the line down the middle. The line
+    // is one element behind them all; `--tl-width`, the rows' width, says
+    // where the middle is.
+    masonryTimeline: {
+        paddingTop: "16px !important",
+        "& > .ReactVirtualized__Masonry": {
+            [theme.breakpoints.up("md")]: { paddingLeft: "0px !important", paddingRight: "396px !important" },
+            "& > .ReactVirtualized__Masonry__innerScrollContainer::before": {
+                content: '""', position: "absolute", top: 8, bottom: 144, left: "calc(var(--tl-width) / 2 - 3px)",
+                width: 6, borderRadius: 3, backgroundColor: "#000",
+            },
+        },
+    },
     masonry: { overflow: "hidden overlay !important", contain: "style layout", "& > .ReactVirtualized__Masonry": { zIndex: 0, position: "absolute", margin: 0, scrollBehavior: "smooth", overscrollBehavior: "none", boxSizing: "content-box !important", touchAction: "pan-y", overflow: "hidden overlay !important", padding: "86px 380px 32px 16px", [theme.breakpoints.down("sm")]: { padding: "100px 16px 32px 16px", width: "calc(100% - 32px)" }, contain: "style layout size", "& > .ReactVirtualized__Masonry__innerScrollContainer": { top: "auto !important", left: "auto !important", overflow: "initial !important", position: "absolute !important", paddingBottom: "144px", boxSizing: "content-box", contain: "style layout size", "& > div": { contain: "style layout" } } } }, // containment on the cell wrappers only (see Feed.js); no will-change: scroll-position
+    // The NFTs tab lays its own masonry out (WalletNfts): this is the box that
+    // scrolls it, where the cards of the grids above are.
+    nftsScroller: {
+        zIndex: 0, position: "absolute", boxSizing: "content-box", scrollBehavior: "smooth", overscrollBehavior: "none", touchAction: "pan-y",
+        overflow: "hidden overlay", contain: "strict", padding: "86px 412px 32px 16px",
+        [theme.breakpoints.down("sm")]: { padding: "100px 16px 32px 16px" },
+        "& > div": { paddingBottom: 144 },
+    },
     inline: { display: 'inline' },
     emptyState: { display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: "100%", minHeight: "calc(var(--app-h, 100vh) - 200px)", padding: "48px 24px", textAlign: "center", userSelect: "none", animation: `$fadeIn 600ms ${E} 0ms`, "@global": { "@keyframes fadeIn": { "0%": { filter: "opacity(0)", transform: "translateY(24px)" }, "100%": { filter: "opacity(1)", transform: "translateY(0px)" } } } },
     emptyStateIcon: { width: 96, height: 96, borderRadius: "32px", backgroundColor: "#1a1a1a", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 24, "& svg": { width: 48, height: 48, color: "#444" } },
@@ -423,43 +449,60 @@ const styles = theme => ({
     metadataSwipeableViews: { padding: "72px 16px 4px 16px", overflow: "overlay", height: "100%", [theme.breakpoints.down("sm")]: { paddingTop: "0px !important" } },
     communitiesTitle: {}, communitiesDescription: {},
     metaListHeader: { color: "#ebebeb", backgroundColor: "#66666630", borderRadius: "21px", marginTop: 8, marginBottom: 8 },
-    timelineSeparator: { zIndex: "0 !important" },
-    timelineEventPaper: { padding: '12px 16px', backgroundColor: "#1a1a1a", borderRadius: "21px", display: "inline-block" },
+    // A row overlaps the empty half of its neighbours, whose cards must stay
+    // clickable: only its own card and dot take the pointer.
+    timelineRow: {
+        display: "flex", alignItems: "flex-start", boxSizing: "border-box", padding: "0 16px", pointerEvents: "none",
+        "& $timelineEventPaper, & $timelineDot": { pointerEvents: "auto" },
+    },
+    timelineRowCommitted: {
+        flexDirection: "row-reverse",
+        "& $timelineHalf": { textAlign: "start" },
+        "& $timelineDot::before": { right: "auto", left: "100%" },
+    },
+    timelineRowCompact: {
+        padding: 0,
+        "& $timelineEventPaper": { padding: "10px 12px", borderRadius: "16px" },
+        "& $timelineEventTime": { margin: "4px 12px" },
+        "& $timelineDot": { width: 28, height: 28, margin: "6px 8px" },
+        "& $timelineDot::before": { width: 8, top: 11 },
+        "& $timelineDot .MuiSvgIcon-root": { fontSize: "1rem" },
+    },
+    timelineHalf: { flex: "1 1 0", minWidth: 0, textAlign: "end" },
+    timelineHeading: { fontFamily: '"Industry Book"', fontSize: "14px", fontWeight: "bold", color: "#989898", padding: "0 16px 12px 16px" },
+    timelineEventPaper: { padding: '12px 16px', backgroundColor: "#1a1a1a", borderRadius: "21px", display: "inline-block", maxWidth: "100%", boxSizing: "border-box", textAlign: "start", overflowWrap: "anywhere" },
     timelineEventTitle: { fontFamily: '"Industry Book"', fontSize: "14px", fontWeight: "bold", color: "#ccc", marginBottom: "4px" },
     timelineEventDescription: { fontSize: "12px", color: "#aaa", lineHeight: "1.4" },
     timelineEventTime: { fontSize: "11px", color: "#777", margin: "4px 16px" },
     timelineDot: {
-        backgroundColor: "#000 !important",
-        boxShadow: "0 0 8px #0000004d !important",
-        color: "#999",
-        cursor: "pointer",
-        marginTop: 6,
-        marginBottom: 6,
-        borderRadius: "21px",
+        position: "relative",
+        flex: "none",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        width: 40,
+        height: 40,
+        margin: "4px 16px",
+        backgroundColor: TIMELINE_DOT_BACKGROUND,
+        boxShadow: "0 0 8px #0000004d",
+        color: TIMELINE_DOT_COLOR,
+        borderRadius: "50%",
         // The dot opens the transaction inspector (TimelineEvent makes it a
         // button when Profile passes onInspect).
+        cursor: "pointer",
         transition: "color 160ms cubic-bezier(0.4, 0, 0.2, 1)",
         "&[role=button]:hover": { color: "#e8e8e8" },
         "&:focus-visible": { outline: "2px solid rgba(255,255,255,0.6)", outlineOffset: "2px" },
-        // The ::before pseudo-element is the short horizontal "ear" bridging
-        // the dot to the card. Its height now matches the connector width (6px)
-        // so the joinery looks continuous.
-        "&::before": { content: '""', width: "64px", position: "absolute", backgroundColor: "#000000", height: "6px", top: "21px", right: "9px", borderRadius: "3px", zIndex: "-1" },
-        // Scope the MuiSvgIcon-root tweak to icons inside the timeline dot so it
-        // doesn't bleed into the rest of the app (where icons have their own
-        // sizing). fill: currentColor + 6px padding gives the dot an even ring.
-        "& .MuiSvgIcon-root": { fill: "currentColor", width: "1em", height: "1em", padding: "6px", fontSize: "1.25rem" },
-        [theme.breakpoints.down("sm")]: {}
+        // The short "ear" that bridges the dot to its card, as thick as the
+        // line down the middle.
+        "&::before": { content: '""', position: "absolute", top: 17, right: "100%", width: 16, height: 6, backgroundColor: TIMELINE_DOT_BACKGROUND },
+        "& .MuiSvgIcon-root": { fill: "currentColor", fontSize: "1.25rem" },
     },
-    // Connector is the vertical line between dots. Wider (6px) + rounded (3px)
-    // so it reads as the same visual element as the dot's ::before ear.
-    timelineConnector: { width: "6px", backgroundColor: "#000000", borderRadius: "3px" },
     // Inline clickable username inside a timeline title. Mirrors the link
     // affordance used elsewhere in the profile (cursor pointer + subtle hover).
     timelineUsername: { cursor: "pointer", color: "#fff", "&:hover": { textDecoration: "underline" } },
     // Inline clickable post reference (permlink/title) inside the description.
     timelinePostLink: { cursor: "pointer", color: "#ccc", "&:hover": { textDecoration: "underline", color: "#fff" } },
-    timelineContainer: { "&.MuiTimeline-root": { padding: 0, margin: 0, marginBlock: 0 }, "& .MuiTimelineItem-root": { minHeight: "107px !important", contain: "layout style", "&:before": { flex: 0, padding: 0 } }, "& .MuiTimelineItem-missingOppositeContent:before": { display: "none" }, "& .MuiTimelineContent-root": { paddingTop: 0, paddingBottom: "16px" }, "& .MuiTimelineOppositeContent-root": { display: "none" } },
 });
 
 
@@ -467,7 +510,13 @@ const styles = theme => ({
 // ║  2. PURE HELPERS (unchanged logic)                                  ║
 // ╚══════════════════════════════════════════════════════════════════════╝
 
-const TAB_NAMES = ['posts', 'comments', 'replies', 'history'];
+// The tabs in the order the bar shows them, by the name each has in the URL.
+// Everything kept per tab (lists, flags, grids) is indexed by the place here.
+const TAB_NAMES = ['posts', 'nfts', 'comments', 'history'];
+const [TAB_POSTS, TAB_NFTS, TAB_COMMENTS, TAB_HISTORY] = TAB_NAMES.keys();
+const perTab = (value) => TAB_NAMES.map(() => value);
+// Addresses of tabs that no longer exist → the tab that holds their rows.
+const TAB_ALIASES = { replies: 'comments' };
 // The wallet's tabs, in order: a view's place here is its tab's value.
 const WALLET_VIEW_NAMES = ['power', 'pixa', 'supra', 'nfts', 'history'];
 
@@ -479,8 +528,8 @@ const parseProfilePathname = (pathname) => {
     const hi = s.indexOf('#'); if (hi !== -1) s = s.slice(0, hi);
     s = s.replace(/\/{2,}/g, '/');
     if (!s.startsWith('/')) s = '/' + s;
-    const m = s.match(/^\/@([a-z0-9\.\-]+)(\/(posts|comments|replies|history))?(\/(followers|following|wallet)(\/(overview|power|pixa|supra|nfts|history))?)?/);
-    if (m) return { username: m[1] || '', tab: m[3] || 'posts', modal: m[5] || '', walletView: m[7] || 'overview' };
+    const m = s.match(/^\/@([a-z0-9\.\-]+)(\/(posts|nfts|comments|replies|history))?(\/(followers|following|wallet)(\/(overview|power|pixa|supra|nfts|history))?)?/);
+    if (m) return { username: m[1] || '', tab: TAB_ALIASES[m[3]] || m[3] || 'posts', modal: m[5] || '', walletView: m[7] || 'overview' };
     // The loose `/@<name>/` match is the source of truth for username
     // extraction on community-post URLs and any other URL that mentions an
     // account. It runs BEFORE `parsePostUrl` — that helper is owned by
@@ -905,6 +954,13 @@ const parseAccountHistoryToTimeline = (historyOps, username) => {
                     ev.community = d.parent_permlink || '';
                     ev.isBlog = isCommunityPermlink(d.parent_permlink);
                     ev.contentType = ev.isBlog ? "blog" : "art";
+                } else if (d.author !== username) {
+                    // Someone's reply to this account. The link opens the
+                    // reply itself, in its thread.
+                    ev.type = "reply_received";
+                    ev.author = d.author||''; ev.postAuthor = d.author||''; ev.postPermlink = d.permlink||'';
+                    ev.postTitle = d.parent_permlink||'';
+                    ev.commentPreview = ownString((d.body||'').slice(0,120));
                 } else {
                     ev.type = "comment_created";
                     ev.author = d.parent_author||''; ev.postAuthor = d.parent_author||''; ev.postPermlink = d.parent_permlink||'';
@@ -918,7 +974,7 @@ const parseAccountHistoryToTimeline = (historyOps, username) => {
             case 'author_reward': ev.type = "author_reward"; ev.pxp = d.vesting_payout||'0'; ev.pxs = d.pxs_payout||d.sbd_payout||'0'; ev.usdValue = '0'; ev.postAuthor = d.author||username; ev.postPermlink = d.permlink||''; ev.postTitle = d.permlink||''; break;
             case 'limit_order_create': case 'fill_order': ev.type = "market_order"; ev.fromCurrency = (d.amount_to_sell||'').includes('PXS')?'PXS':'PIXA'; ev.toCurrency = ev.fromCurrency==='PIXA'?'PXS':'PIXA'; ev.fromAmount = d.amount_to_sell||d.current_pays||'0'; ev.toAmount = d.min_to_receive||d.open_pays||'0'; break;
             case 'claim_reward_balance': ev.type = "curation_reward"; ev.pxp = d.reward_vests||d.reward_pixa||'0'; ev.pxs = d.reward_pxs||'0'; ev.usdValue = '0'; ev.postTitle = 'Reward claim'; break;
-            case 'transfer_to_vesting': ev.type = "outgoing_transfer"; ev.to = d.to||username; ev.amount = d.amount||'0'; ev.currency = 'PIXA'; ev.memo = 'Power Up'; break;
+            case 'transfer_to_vesting': if (d.from && d.from !== username) { ev.type = "incoming_transfer"; ev.from = d.from; } else { ev.type = "outgoing_transfer"; ev.to = d.to||username; } ev.amount = d.amount||'0'; ev.currency = 'PIXA'; ev.memo = 'Power Up'; break;
             case 'account_create': ev.type = "account_create"; ev.creator = d.creator||''; ev.newAccount = d.new_account_name||''; ev.fee = d.fee||'0'; ev.memo = d.json_metadata||''; break;
             case 'account_created': ev.type = "account_created"; ev.creator = d.creator||''; ev.newAccount = d.new_account_name||''; ev.initialDelegation = d.initial_delegation||'0'; ev.initialVestingShares = d.initial_vesting_shares||'0'; break;
             case 'account_update2': ev.type = "profile_update"; ev.account = d.account||username; ev.postingJsonMetadata = d.posting_json_metadata||''; ev.jsonMetadata = d.json_metadata||''; break;
@@ -948,6 +1004,7 @@ const parseAccountHistoryToTimeline = (historyOps, username) => {
             }
             default: continue;
         }
+        ev.side = timelineSideOf(ev, username);
         // The chain view of the event — op, payload, transaction and block —
         // for the transaction inspector. Long strings are clipped (see
         // TIMELINE_RECORD_CLIP).
@@ -1419,7 +1476,7 @@ const useProfileData = (api, pathname) => {
 };
 
 // ── useTabData ─────────────────────────────────────────────────────────
-// Per-tab bookkeeping (posts 0, comments 1, replies 2, history 3).
+// Per-tab bookkeeping: one bit per tab.
 const tabBit = (cat) => 1 << cat;
 
 // Who a row is: author/permlink for posts, comments and replies, the
@@ -1434,24 +1491,22 @@ const rowIdentity = (x) => {
     return String(x.id);
 };
 
-// The height-relevant content of a row, per list tab (comments 1, replies
-// 2, history 3): what has to change for its measured height to go stale.
+// The height-relevant content of a row, per list tab (comments, history):
+// what has to change for its measured height to go stale.
 // Handed to that tab's MasonryExtended as `cellLayoutKey` (rowLayoutKey):
 // a row whose shape changes is re-measured in place and the rows past it
 // re-flow. Votes, payouts and avatars repaint in place and are deliberately
 // left out. (The posts grid uses PaperCard's own paperCardLayoutKey.)
-const ROW_SHAPES = [
-    null,
-    (c) => `${rowIdentity(c)}|${c.title}|${c.body}`,
-    (r) => `${rowIdentity(r)}|${r.title}|${r.body}|${(r.replyTo && r.replyTo.username) || ''}`,
-    (e) => rowIdentity(e),
-];
+const ROW_SHAPES = {
+    [TAB_COMMENTS]: (c) => `${rowIdentity(c)}|${c.title}|${c.body}|${(c.replyTo && c.replyTo.username) || ''}`,
+    [TAB_HISTORY]: (e) => rowIdentity(e),
+};
 // One string per row object and text epoch (a render then costs a WeakMap
 // lookup per cell). The epoch — see textEpochRef in the page — moves when
 // the rows' copy reflows without the rows changing: a language switch, a
 // web font arriving. It is part of every key, so the tab's MasonryExtended
 // re-measures its rows in place and glides the rest into position.
-const ROW_SHAPE_CACHE = [null, new WeakMap(), new WeakMap(), new WeakMap()];
+const ROW_SHAPE_CACHE = TAB_NAMES.map(() => new WeakMap());
 const rowLayoutKey = (cat, row, epoch = 0) => {
     if (!row) return undefined;
     const cache = ROW_SHAPE_CACHE[cat];
@@ -1480,6 +1535,26 @@ const keepLoadedTail = (prev, fresh) => {
     const inFresh = new Set(fresh.map(rowIdentity));
     const tail = prev.slice(at + 1).filter((x) => !inFresh.has(rowIdentity(x)));
     return tail.length ? fresh.concat(tail) : fresh;
+};
+
+// ── Comments tab: two lists, one view ──────────────────────────────────
+// The tab shows what the account wrote under other posts and what others
+// answered to it, newest first. The node serves those as two lists, each
+// paged on its own, so one page of each can reach back very different
+// lengths of time. A list that still has pages to load only vouches for the
+// time down to its last loaded row: rows of the other list older than that
+// are held back until it catches up, otherwise a later page would land in
+// the middle of what is already being read. An account answering itself is
+// in both lists; the row counts once.
+const oldestDate = (rows) => rows.reduce((min, x) => Math.min(min, x.date), Infinity);
+// How far back a list vouches for: everything once it is fully loaded, and
+// nothing to wait for while it has no row at all.
+const listFloor = (rows, hasMore) => (hasMore && rows.length ? oldestDate(rows) : -Infinity);
+const mergeCommentRows = (comments, replies, floor) => {
+    const own = new Set(comments.map(rowIdentity));
+    return comments.concat(replies.filter((r) => !own.has(rowIdentity(r))))
+        .filter((x) => x.date >= floor)
+        .sort((a, b) => b.date - a.date);
 };
 
 // Phase-2 patch (voter profiles) onto a list that may carry a kept tail:
@@ -1521,6 +1596,8 @@ const useTabData = (api, account, category, ready) => {
     const [posts, setPosts] = useState([]);
     // A post minted as an NFT from here: its card is restated at once.
     useMintedCards(api, setPosts);
+    // The two lists behind the comments tab (mergeCommentRows): written by
+    // the account, and answered to it.
     const [comments, setComments] = useState([]);
     const [replies, setReplies] = useState([]);
     const [timeline, setTimeline] = useState([]);
@@ -1530,6 +1607,16 @@ const useTabData = (api, account, category, ready) => {
     // attempts. Reset to true whenever the tab is (re)loaded from scratch.
     const [hasMorePosts, setHasMorePosts] = useState(true);
     const [hasMoreComments, setHasMoreComments] = useState(true);
+    const [hasMoreReplies, setHasMoreReplies] = useState(true);
+    // The last row of the replies as the node returned them — its order is
+    // the last update's, not the date shown — where the next page starts.
+    const repliesCursorRef = useRef(null);
+    const commentsFloor = listFloor(comments, hasMoreComments);
+    const repliesFloor = listFloor(replies, hasMoreReplies);
+    const commentRows = useMemo(
+        () => mergeCommentRows(comments, replies, Math.max(commentsFloor, repliesFloor)),
+        [comments, replies, commentsFloor, repliesFloor],
+    );
     const [hasMoreTimeline, setHasMoreTimeline] = useState(true);
     // Lowest RAW account-history index fetched so far — the timeline's
     // pagination floor. Tracked from the raw node responses rather than the
@@ -1557,14 +1644,16 @@ const useTabData = (api, account, category, ready) => {
     // on the tab being read; counted, so two loads of one tab can't clear
     // each other's flag (the first one back used to switch the shared flag
     // off while the other was still running).
-    const busyRef = useRef([0, 0, 0, 0]);
+    const busyRef = useRef(perTab(0));
     const isTabBusy = useCallback((cat) => busyRef.current[cat] > 0, []);
     // Newest full load per tab: a reload answering late must not overwrite
     // a newer one's rows.
-    const loadGenRef = useRef([0, 0, 0, 0]);
+    const loadGenRef = useRef(perTab(0));
     // The lists as last rendered — what a reload merges into / compares with.
     const listsRef = useRef(null);
-    listsRef.current = [posts, comments, replies, timeline];
+    listsRef.current = { [TAB_POSTS]: posts, [TAB_COMMENTS]: commentRows, [TAB_HISTORY]: timeline };
+    const threadsRef = useRef(null);
+    threadsRef.current = { comments, replies };
     // The authors of the posts this profile reblogged, by name, as their
     // accounts are read (readReblogAuthors): a reload or a next page reuses
     // them, so a reblog's card is complete at once the second time.
@@ -1598,7 +1687,23 @@ const useTabData = (api, account, category, ready) => {
     // Resolves once this attempt has committed (or given up), so
     // pull-to-refresh can wait on it.
     const loadTabDataRef = useRef(null);
-    const retryTimersRef = useRef([0, 0, 0, 0]);
+    const retryTimersRef = useRef(perTab(0));
+    // Second phase of a page of replies: the accounts of their authors, of
+    // the accounts they answer and of their voters, read in one request and
+    // patched into the cards. `isCurrent` tells whether the page still belongs
+    // on screen once they arrive.
+    const patchReplyAccounts = useCallback((rows, owner, isCurrent) => {
+        const names = [...new Set(rows.flatMap(x => [...(x.active_votes || []).map(v => v?.voter), x.author, x.parent_author]).filter(Boolean))];
+        if (!names.length) return;
+        api.accounts.getAccounts(names).then(a => {
+            if (!isCurrent() || !Array.isArray(a)) return;
+            const vp = {}; if (owner.name) vp[owner.name] = owner.image;
+            const fa = a.filter(Boolean);
+            fa.forEach(x => { const n = x.name || x._entity_id; if (n) vp[n] = x._profile?.profile_image || ''; });
+            const patched = overlayPendingVotes(transformRepliesToCardFormat(rows, owner, vp, fa));
+            setReplies(list => patchRows(list, patched));
+        }).catch(() => {});
+    }, [api]);
     const loadTabData = useCallback(async (cat, attempt = 0) => {
         if (!account?.name) return;
         if (!api?.initialized) {
@@ -1636,7 +1741,7 @@ const useTabData = (api, account, category, ready) => {
         try {
             const prev = () => listsRef.current[cat];
             switch (cat) {
-                case 0: {
+                case TAB_POSTS: {
                     // Fetch user's latest posts via database.getDiscussions("blog", { tag })
                     // — the canonical database-API path. Falls back to the bridge
                     // get_account_posts path if the database call fails or returns
@@ -1683,67 +1788,57 @@ const useTabData = (api, account, category, ready) => {
                     }
                     break;
                 }
-                case 1: {
-                    const res = await firstRows(
-                        () => api.content.getDiscussionsByComments({ tag: name, start_author: name, limit: 20 }),
-                    );
+                case TAB_COMMENTS: {
+                    // Both lists together, so the grid is laid out once.
+                    const [res, r] = await Promise.all([
+                        firstRows(() => api.content.getDiscussionsByComments({ tag: name, start_author: name, limit: 20 })),
+                        bounded(() => api.content.getRepliesByLastUpdate(name, '', 20), TAB_READ_TIMEOUT_MS),
+                    ]);
                     if (!isLatest()) return;
+                    // Either one failing is retried; the other's rows show
+                    // meanwhile.
                     const c = res.rows;
-                    if (!c.length) {
-                        failed = res.failed;
-                        suspectEmpty = !failed && hasChainContent;
-                        if (failed || suspectEmpty) break;
-                    }
-                    // Two-phase (mirrors case 0): every comment here is authored
-                    // by the profile owner, whose avatar is `account` — already
-                    // loaded — so the tab is VISUALLY COMPLETE now. Only
-                    // voter-list profile images need the extra fetch, so defer
-                    // it and patch in place — avatar swaps don't change card
-                    // height, and both phases map/sort the same `c`.
-                    const ownOnly = {}; if (account?.name) ownOnly[account.name] = account.image;
-                    const buildComments = (vp) => overlayPendingVotes(c.map((x,i)=>enrichCommentForCard(x,account,i,vp)).sort((a,b)=>b.date-a.date));
-                    const fresh = buildComments(ownOnly);
-                    const merged = keepLoadedTail(prev(), fresh);
-                    if (merged === fresh) setHasMoreComments(true);
-                    setComments(merged);
-                    if (c.length) {
-                        fetchVoterProfiles(c, account, api)
-                            .then(vp => {
-                                if (!isLatest()) return;
-                                const patched = buildComments(vp);
-                                setComments(list => patchRows(list, patched));
-                            })
-                            .catch(() => {});
-                    }
-                    break;
-                }
-                case 2: {
-                    const r = await bounded(() => api.content.getRepliesByLastUpdate(name, '', 20), TAB_READ_TIMEOUT_MS);
-                    if (!isLatest()) return;
-                    if (isFailure(r)) { failed = true; break; }
-                    const rr = Array.isArray(r) ? r : [];
-                    // Two-phase (mirrors case 0 and the feeds' onAvatars path):
-                    // commit text-ready reply cards NOW and resolve the
-                    // author/voter accounts in the background. (No load-more on
-                    // this tab, so no tail to keep: the fresh page is the list.)
+                    failed = res.failed || isFailure(r);
+                    suspectEmpty = !failed && !c.length && hasChainContent;
+                    // Two-phase (mirrors the posts): every comment here is
+                    // authored by the profile owner, whose avatar is
+                    // `account` — already loaded — and every reply is
+                    // readable without its author's picture. Those and the
+                    // voter-list images are patched in place afterwards;
+                    // avatar swaps don't change card height.
                     const ownOnly = {}; if (account.name) ownOnly[account.name] = account.image;
-                    const fresh = overlayPendingVotes(transformRepliesToCardFormat(rr, account, ownOnly, []));
-                    setReplies(fresh);
-                    const relAccs = rr.flatMap(x=>[x.author,x.parent_author].filter(Boolean));
-                    const allVotes = rr.flatMap(x=>x.active_votes||[]);
-                    const allToFetch = [...new Set([...allVotes.map(v=>v?.voter).filter(Boolean),...relAccs])];
-                    if (allToFetch.length) {
-                        api.accounts.getAccounts(allToFetch).then(a => {
-                            if (!isLatest() || !Array.isArray(a)) return;
-                            const vp = {}; if (account.name) vp[account.name] = account.image;
-                            const fa = a.filter(Boolean);
-                            fa.forEach(x => { const n=x.name||x._entity_id; if(n) vp[n]=x._profile?.profile_image||''; });
-                            setReplies(overlayPendingVotes(transformRepliesToCardFormat(rr, account, vp, fa)));
-                        }).catch(() => {});
+                    // Never wipe comments already on screen with a failed or
+                    // suspect empty answer.
+                    if (c.length || !(res.failed || suspectEmpty)) {
+                        const buildComments = (vp) => overlayPendingVotes(c.map((x,i)=>enrichCommentForCard(x,account,i,vp)).sort((a,b)=>b.date-a.date));
+                        const fresh = buildComments(ownOnly);
+                        const merged = keepLoadedTail(threadsRef.current.comments, fresh);
+                        if (merged === fresh) setHasMoreComments(true);
+                        setComments(merged);
+                        if (c.length) {
+                            fetchVoterProfiles(c, account, api)
+                                .then(vp => {
+                                    if (!isLatest()) return;
+                                    const patched = buildComments(vp);
+                                    setComments(list => patchRows(list, patched));
+                                })
+                                .catch(() => {});
+                        }
+                    }
+                    if (!isFailure(r)) {
+                        const rr = Array.isArray(r) ? r : [];
+                        const fresh = overlayPendingVotes(transformRepliesToCardFormat(rr, account, ownOnly, []));
+                        const merged = keepLoadedTail(threadsRef.current.replies, fresh);
+                        if (merged === fresh) {
+                            setHasMoreReplies(true);
+                            repliesCursorRef.current = rr[rr.length - 1] || null;
+                        }
+                        setReplies(merged);
+                        patchReplyAccounts(rr, account, isLatest);
                     }
                     break;
                 }
-                case 3: {
+                case TAB_HISTORY: {
                     const hr = await bounded(() => api.accounts.getAccountHistory(name, -1, 100), TAB_READ_TIMEOUT_MS);
                     if (!isLatest()) return;
                     if (isFailure(hr)) { failed = true; break; }
@@ -1786,7 +1881,7 @@ const useTabData = (api, account, category, ready) => {
             return;
         }
         setLoadedMask(m => m | tabBit(cat));
-    }, [api, account]);
+    }, [api, account, patchReplyAccounts]);
     loadTabDataRef.current = loadTabData;
     // Pending retries die with the page.
     useEffect(() => () => { retryTimersRef.current.forEach(t => t && clearTimeout(t)); }, []);
@@ -1809,6 +1904,7 @@ const useTabData = (api, account, category, ready) => {
         };
         setPosts(fix);
         setComments(fix);
+        setReplies(fix);
     }, [account?.image]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // ── Reset on profile switch ────────────────────────────────────────
@@ -1839,20 +1935,23 @@ const useTabData = (api, account, category, ready) => {
         reblogAuthorsRef.current = {};
         setHasMorePosts(true);
         setHasMoreComments(true);
+        setHasMoreReplies(true);
+        repliesCursorRef.current = null;
         setHasMoreTimeline(true);
         // Nothing loaded and nothing in flight for the new profile yet. (The
         // emptied lists clear the grid's layout: MasonryExtended re-flows from
         // index 0 with nothing left to place.)
         setLoadedMask(0);
-        busyRef.current = [0, 0, 0, 0];
+        busyRef.current = perTab(0);
     }
 
+    // (The NFTs tab has its own reader, useCreatedNfts.)
     // Load the visible tab on a tab switch and on a profile switch — once
     // that profile has REALLY loaded (`ready`, see readyName in
     // useProfileData). Keyed on the name alone, this used to fire for the
     // `{ name }` placeholder committed while the API initializes, bail on
     // the cold API, and never fire again for the real account (same name).
-    useEffect(() => { if (account?.name && ready) loadTabData(category); }, [account?.name, ready, category]); // eslint-disable-line
+    useEffect(() => { if (account?.name && ready && category !== TAB_NFTS) loadTabData(category); }, [account?.name, ready, category]); // eslint-disable-line
 
     // ── Refresh on new content for THIS profile ────────────────────────
     // When the user publishes a new post or comment, the relevant tab on
@@ -1861,7 +1960,7 @@ const useTabData = (api, account, category, ready) => {
     // actually changes:
     //
     //   post_published    → posts tab (top-level blog entries)
-    //   comment_published → comments tab (replies authored by this user)
+    //   comment_published → comments tab (comments authored by this user)
     //   content_deleted   → whichever tab might contain the deleted entry
     //   reblog_done       → posts tab: a post this account reblogged joins
     //                       its blog, one it took back leaves it
@@ -1882,7 +1981,7 @@ const useTabData = (api, account, category, ready) => {
         if (!api?.eventEmitter || !account?.name) return;
         const profileName = account.name.toLowerCase();
 
-        const timers = { 0: null, 1: null, 3: null }; // posts, comments, timeline
+        const timers = {}; // per tab
         const schedule = (tabIndex) => {
             if (timers[tabIndex]) clearTimeout(timers[tabIndex]);
             timers[tabIndex] = setTimeout(() => {
@@ -1895,21 +1994,21 @@ const useTabData = (api, account, category, ready) => {
             if ((payload?.author || '').toLowerCase() !== profileName) return;
             // Posts tab always; timeline shows the new op in account history.
             // Comments tab is unaffected by a top-level post.
-            schedule(0);
-            schedule(3);
+            schedule(TAB_POSTS);
+            schedule(TAB_HISTORY);
         };
         const onCommentPublished = (payload) => {
             if ((payload?.author || '').toLowerCase() !== profileName) return;
-            schedule(1);
-            schedule(3);
+            schedule(TAB_COMMENTS);
+            schedule(TAB_HISTORY);
         };
         const onContentDeleted = (payload) => {
             if ((payload?.author || '').toLowerCase() !== profileName) return;
             // We don't know whether it was a post or a comment — refetch
             // both to be safe. Cheap given the typical 20-row page size.
-            schedule(0);
-            schedule(1);
-            schedule(3);
+            schedule(TAB_POSTS);
+            schedule(TAB_COMMENTS);
+            schedule(TAB_HISTORY);
         };
 
         // Edits behave like deletions for refetch purposes: title/tags/nsfw
@@ -1917,9 +2016,9 @@ const useTabData = (api, account, category, ready) => {
         // must drop out of its tab.
         const onContentUpdated = (payload) => {
             if ((payload?.author || '').toLowerCase() !== profileName) return;
-            schedule(0);
-            schedule(1);
-            schedule(3);
+            schedule(TAB_POSTS);
+            schedule(TAB_COMMENTS);
+            schedule(TAB_HISTORY);
         };
 
         // A reblog is the ACCOUNT's act, not the author's: it is this
@@ -1927,7 +2026,7 @@ const useTabData = (api, account, category, ready) => {
         // post or takes a reblog back (the card menu, on any page).
         const onReblogDone = (payload) => {
             if ((payload?.account || '').toLowerCase() !== profileName) return;
-            schedule(0);
+            schedule(TAB_POSTS);
         };
 
         api.eventEmitter.on('post_published', onPostPublished);
@@ -1973,9 +2072,9 @@ const useTabData = (api, account, category, ready) => {
     // drops its page if the reader switched profiles while it was out — it
     // used to append the previous profile's rows to the new one.
     const loadMorePosts = useCallback(async () => {
-        if (!api || busyRef.current[0] > 0 || !hasMorePosts || !account?.name || !posts.length) return; const last = posts[posts.length-1]; if (!last?.permlink) return;
+        if (!api || busyRef.current[TAB_POSTS] > 0 || !hasMorePosts || !account?.name || !posts.length) return; const last = posts[posts.length-1]; if (!last?.permlink) return;
         const name = account.name;
-        busyRef.current[0] += 1;
+        busyRef.current[TAB_POSTS] += 1;
         try {
             // Paginate via database.getDiscussions("blog", …) using the last
             // visible post as the cursor. Bridge fallback mirrors the initial
@@ -2021,34 +2120,62 @@ const useTabData = (api, account, category, ready) => {
                 setHasMorePosts(false);
             }
         } catch {}
-        finally { if (currentNameRef.current === name) busyRef.current[0] = Math.max(0, busyRef.current[0] - 1); }
+        finally { if (currentNameRef.current === name) busyRef.current[TAB_POSTS] = Math.max(0, busyRef.current[TAB_POSTS] - 1); }
     }, [api, account, posts, hasMorePosts]);
 
+    const loadMoreOwnComments = useCallback(async (name) => {
+        const last = comments[comments.length-1]; if (!last?.permlink) { setHasMoreComments(false); return; }
+        const PAGE = 20;
+        const c = await api.content.getDiscussionsByComments({tag:name,start_author:name,start_permlink:last.permlink,limit:PAGE})
+            .then(r => Array.isArray(r) ? r : []).catch(() => []);
+        if (currentNameRef.current !== name) return;
+        // Same cursor handling as loadMorePosts: strip the cursor row only
+        // if the node echoed it; an exclusive node returns new rows only.
+        const fresh = rowsAfterCursor(c, rowAuthor(last) || name, last.permlink, comments);
+        if (fresh.length) {
+            const nc = overlayPendingVotes(fresh.map((x,i)=>enrichCommentForCard(x,account,comments.length+i)));
+            setComments(prev=>[...prev,...nc]);
+            if (c.length < PAGE) setHasMoreComments(false);
+        } else {
+            setHasMoreComments(false);
+        }
+    }, [api, account, comments]);
+
+    const loadMoreReplies = useCallback(async (name) => {
+        const cursor = repliesCursorRef.current;
+        if (!cursor?.author || !cursor.permlink) { setHasMoreReplies(false); return; }
+        // The page starts at a reply, named by its own author; the node finds
+        // the account it answers from there. Should it read that author as
+        // the account whose replies are wanted, its rows are not this
+        // profile's and are dropped.
+        const r = await api.content.getRepliesByLastUpdate(cursor.author, cursor.permlink, 20)
+            .then(x => Array.isArray(x) ? x : []).catch(() => []);
+        if (currentNameRef.current !== name) return;
+        const fresh = rowsAfterCursor(r, cursor.author, cursor.permlink, replies).filter(x => x.parent_author === name);
+        if (!fresh.length) { setHasMoreReplies(false); return; }
+        repliesCursorRef.current = fresh[fresh.length - 1];
+        const cards = overlayPendingVotes(transformRepliesToCardFormat(fresh, account, {}, []));
+        setReplies(prev => [...prev, ...cards].sort((a, b) => b.date - a.date));
+        patchReplyAccounts(fresh, account, () => currentNameRef.current === name);
+    }, [api, account, replies, patchReplyAccounts]);
+
+    // The next page of the comments tab comes from the list that holds the
+    // other one back (mergeCommentRows): the one whose loaded rows reach the
+    // least far into the past. A list with no row yet has nothing to page from.
     const loadMoreComments = useCallback(async () => {
-        if (!api || busyRef.current[1] > 0 || !hasMoreComments || !account?.name || !comments.length) return; const last = comments[comments.length-1]; if (!last?.permlink) return;
+        if (!api || busyRef.current[TAB_COMMENTS] > 0 || !account?.name) return;
+        const floor = Math.max(commentsFloor, repliesFloor);
+        if (floor === -Infinity) return;
         const name = account.name;
-        busyRef.current[1] += 1;
+        busyRef.current[TAB_COMMENTS] += 1;
         try {
-            const PAGE = 20;
-            const c = await api.content.getDiscussionsByComments({tag:name,start_author:name,start_permlink:last.permlink,limit:PAGE})
-                .then(r => Array.isArray(r) ? r : []).catch(() => []);
-            if (currentNameRef.current !== name) return;
-            // Same cursor handling as loadMorePosts: strip the cursor row only
-            // if the node echoed it; an exclusive node returns new rows only.
-            const fresh = rowsAfterCursor(c, rowAuthor(last) || name, last.permlink, comments);
-            if (fresh.length) {
-                const nc = overlayPendingVotes(fresh.map((x,i)=>enrichCommentForCard(x,account,comments.length+i)));
-                setComments(prev=>[...prev,...nc]);
-                if (c.length < PAGE) setHasMoreComments(false);
-            } else {
-                setHasMoreComments(false);
-            }
+            await (commentsFloor === floor ? loadMoreOwnComments(name) : loadMoreReplies(name));
         } catch {}
-        finally { if (currentNameRef.current === name) busyRef.current[1] = Math.max(0, busyRef.current[1] - 1); }
-    }, [api, account, comments, hasMoreComments]);
+        finally { if (currentNameRef.current === name) busyRef.current[TAB_COMMENTS] = Math.max(0, busyRef.current[TAB_COMMENTS] - 1); }
+    }, [api, account, commentsFloor, repliesFloor, loadMoreOwnComments, loadMoreReplies]);
 
     const loadMoreTimeline = useCallback(async () => {
-        if (!api || busyRef.current[3] > 0 || !hasMoreTimeline || !account?.name || !timeline.length) return;
+        if (!api || busyRef.current[TAB_HISTORY] > 0 || !hasMoreTimeline || !account?.name || !timeline.length) return;
         // Pagination cursor: the lowest RAW account-history index fetched so
         // far (timelineFloorRef), NOT the lowest parsed _histIndex — a page
         // can legitimately parse to zero events or dedup to zero new ids, and
@@ -2068,7 +2195,7 @@ const useTabData = (api, account, category, ready) => {
         // the effective floor of the history.
         if (!isFinite(fromIndex) || fromIndex <= 1) { setHasMoreTimeline(false); return; }
         const name = account.name;
-        busyRef.current[3] += 1;
+        busyRef.current[TAB_HISTORY] += 1;
         try {
             const from = fromIndex - 1;
             // Clamp the limit near the head of the history: condenser-lineage
@@ -2098,7 +2225,7 @@ const useTabData = (api, account, category, ready) => {
                 setHasMoreTimeline(false);
             }
         } catch {}
-        finally { if (currentNameRef.current === name) busyRef.current[3] = Math.max(0, busyRef.current[3] - 1); }
+        finally { if (currentNameRef.current === name) busyRef.current[TAB_HISTORY] = Math.max(0, busyRef.current[TAB_HISTORY] - 1); }
     }, [api, account, timeline, hasMoreTimeline]);
 
     const handleVoteChange = useCallback((permlink, voter, weight) => {
@@ -2135,12 +2262,13 @@ const useTabData = (api, account, category, ready) => {
     }, []);
 
     return useMemo(() => ({
-        posts, comments, replies, timeline, loadedMask, isTabBusy,
+        // `comments`: both lists as the tab shows them (mergeCommentRows).
+        posts, comments: commentRows, timeline, loadedMask, isTabBusy,
         loadMorePosts, loadMoreComments, loadMoreTimeline, handleVoteChange, setPosts, markPostDeleted,
         // Pull-to-refresh: reload one tab from its first page (keeps any
         // deeper pages that still line up — keepLoadedTail).
         reloadTab: loadTabData,
-    }), [posts, comments, replies, timeline, loadedMask, isTabBusy,
+    }), [posts, commentRows, timeline, loadedMask, isTabBusy,
         loadMorePosts, loadMoreComments, loadMoreTimeline, handleVoteChange, markPostDeleted, loadTabData]);
 };
 
@@ -2199,15 +2327,17 @@ const useScrollFlag = (store, predicate) => {
 
 // ── useMasonryGrid (multi-tab) ─────────────────────────────────────────
 const GUTTER = 16;
+// Rows of the history too narrow for full-size dots beside two cards.
+const isTimelineCompact = (rowWidth) => rowWidth < 560;
 const SCROLL_MS = 380;
 
-const useMasonryGrid = ({ windowWidth, windowHeight, isMobile, overscanByPixels, artworkAheadPx, loadMoreThreshold, category, loadMoreFn, isTabBusy }) => {
-    const masonryRefs = useRef([null,null,null,null]);
+const useMasonryGrid = ({ windowWidth, windowHeight, isMobile, overscanByPixels, artworkAheadPx, loadMoreThreshold, category, loadMoreFn, isTabBusy, timelineSideAt }) => {
+    const masonryRefs = useRef(perTab(null));
     const rootRef = useRef(null);
     const [rootDims, setRootDims] = useState({width:0,height:0});
     const [selectedPostIndex, setSelectedPostIndex] = useState(0);
 
-    const scrollTopRef = useRef([0,0,0,0]);
+    const scrollTopRef = useRef(perTab(0));
     const scrollYRef = useRef(0);
     const topScrollByIndex = useRef([]);
     const heightByIndex = useRef([]);
@@ -2243,7 +2373,7 @@ const useMasonryGrid = ({ windowWidth, windowHeight, isMobile, overscanByPixels,
     const trackScroll = useCallback((cat, top) => {
         if (cat !== categoryRef.current) return false;
         const prevTop = scrollTopRef.current[cat], prevY = scrollYRef.current;
-        const yBound = cat === 0 ? 64 : 72;
+        const yBound = cat === TAB_POSTS ? 64 : 72;
         const y = Math.min(Math.max(-yBound, prevY - (top - prevTop)), yBound);
         if (top === prevTop && y === prevY) return false;
         scrollTopRef.current[cat] = top; scrollYRef.current = y;
@@ -2252,27 +2382,39 @@ const useMasonryGrid = ({ windowWidth, windowHeight, isMobile, overscanByPixels,
     }, [scrollStore]);
 
     const columnCount = useMemo(() => {
-        if (category !== 0) return 1;
+        if (category === TAB_HISTORY) return 1;
         if (windowWidth >= 1920) return 3;
         if (windowWidth >= 1280) return 2;
         return 1;
     }, [windowWidth, category]);
 
-    const gutterSize = category === 3 ? 0 : GUTTER;
+    const gutterSize = category === TAB_HISTORY ? 0 : GUTTER;
 
     const columnWidth = useMemo(() => {
         const rw = rootDims.width; if (rw < 100) return 356;
-        return Math.floor((rw - (columnCount+1)*gutterSize - (isMobile?32:396)) / columnCount);
-    }, [rootDims.width, columnCount, gutterSize, isMobile]);
+        // On mobile the measured root counts both 16px paddings on top of the
+        // window's width: the other tabs' two gutters take the excess off,
+        // the history has none.
+        const excess = isMobile && category === TAB_HISTORY ? 2*GUTTER : 0;
+        return Math.floor((rw - excess - (columnCount+1)*gutterSize - (isMobile?32:396)) / columnCount);
+    }, [rootDims.width, columnCount, gutterSize, isMobile, category]);
 
     const pageWidth = isMobile ? windowWidth : windowWidth - 284 - 396;
 
-    const cacheDefaults = useMemo(() => ({ defaultHeight: category===3?107:600, defaultWidth: columnWidth||356, fixedWidth: true, minHeight: category===3?107:144 }), [columnWidth, category]);
+    // `defaultHeight` stands in for the cells not measured yet: the scroll
+    // height is sized with it. A comment is far shorter than an artwork, and
+    // at an artwork's height the grid scrolled well past its last card, into
+    // nothing, until the rest was measured.
+    const cacheDefaults = useMemo(() => ({ defaultHeight: category===TAB_HISTORY?96:category===TAB_COMMENTS?240:600, defaultWidth: columnWidth||356, fixedWidth: true, minHeight: category===TAB_HISTORY?24:144 }), [columnWidth, category]);
 
     const cellMeasurerCache = useMemo(() => { const c = new CellMeasurerCache(cacheDefaults); c.visible_ids = {}; return c; }, [cacheDefaults]);
 
-    const cellPositionerConfig = useMemo(() => ({ cellMeasurerCache, columnCount, columnWidth, spacer: gutterSize }), [cellMeasurerCache, columnCount, columnWidth, gutterSize]);
-    const cellPositioner = useMemo(() => createMasonryCellPositioner(cellPositionerConfig), [cellPositionerConfig]);
+    // The history has a layout of its own (utils/timelineColumns).
+    const cellPositionerConfig = useMemo(() => (category === TAB_HISTORY
+        ? { cellMeasurerCache, sideOf: timelineSideAt, step: isTimelineCompact(columnWidth) ? 40 : 56, gap: 12 }
+        : { cellMeasurerCache, columnCount, columnWidth, spacer: gutterSize }
+    ), [category, timelineSideAt, cellMeasurerCache, columnCount, columnWidth, gutterSize]);
+    const cellPositioner = useMemo(() => (category === TAB_HISTORY ? createTimelinePositioner : createMasonryCellPositioner)(cellPositionerConfig), [cellPositionerConfig]);
 
     // ── Root measurement ───────────────────────────────────────────────
     // Same fix the shared hook (hooks/useMasonryGrid) already carries. Only
@@ -2335,7 +2477,7 @@ const useMasonryGrid = ({ windowWidth, windowHeight, isMobile, overscanByPixels,
     // ticks included — and a changed ref callback makes Preact detach the old
     // one (ref(null)) and attach the new one (ref(el)) on every commit.
     const masonryRefCallbacks = useMemo(
-        () => [0, 1, 2, 3].map((cat) => (el) => { masonryRefs.current[cat] = el || null; }),
+        () => TAB_NAMES.map((_, cat) => (el) => { masonryRefs.current[cat] = el || null; }),
         [],
     );
     const setMasonryRef = useCallback((cat) => masonryRefCallbacks[cat], [masonryRefCallbacks]);
@@ -2472,7 +2614,7 @@ const useMasonryGrid = ({ windowWidth, windowHeight, isMobile, overscanByPixels,
     // [columnWidth, …, category] layout effect above, but callable. (A tab's
     // reload no longer calls it: MasonryExtended re-flows changed rows in
     // place.)
-    // The CellMeasurerCache and cellPositioner are shared across all four
+    // The CellMeasurerCache and cellPositioner are shared across all
     // tabs in this hook, so clearing them is safe — each tab will re-measure
     // its own cells on the next render. We still target a specific tab's
     // Masonry ref for clearCellPositions/forceUpdate because that's the one
@@ -2500,7 +2642,7 @@ const useMasonryGrid = ({ windowWidth, windowHeight, isMobile, overscanByPixels,
 };
 
 // ── usePostNavigation (Profile) ────────────────────────────────────────
-const usePostNavigation = ({ api, posts, masonryRefs, scrollToIndex, setSelectedPostIndex, profileUsername, nsfwEnabled }) => {
+const usePostNavigation = ({ api, posts, masonryRefs, scrollToIndex, setSelectedPostIndex, profileUsername, nsfwEnabled, postsShown }) => {
     const [artworkOpen, setArtworkOpen] = useState(false);
     const [currentPost, setCurrentPost] = useState({});
     const [originRect, setOriginRect] = useState(null);
@@ -2755,7 +2897,7 @@ const usePostNavigation = ({ api, posts, masonryRefs, scrollToIndex, setSelected
     }, [profileUsername]);
 
     const navigatePost = useCallback((dir) => {
-        const m = masonryRefs.current[0]; if (!m?.props?.itemsWithSizes?.length) return false;
+        const m = masonryRefs.current[TAB_POSTS]; if (!m?.props?.itemsWithSizes?.length) return false;
         const items = m.props.itemsWithSizes;
         const ci = items.findIndex(({item}) => isSamePost(item, currentPost));
         // Skip artworks whose card is blurred; `false` = no clean sibling
@@ -2779,21 +2921,22 @@ const usePostNavigation = ({ api, posts, masonryRefs, scrollToIndex, setSelected
     // exhausted direction surfaces its callback as `undefined` (the orphan
     // convention) and the dialog unmounts that arrow.
     // Artworks only: BlogPostDialog has no prev/next (as on the portal page).
+    // And from the posts tab only: the walk goes through that tab's grid.
     const canGoNext = useMemo(() => {
-        if (!artworkOpen || isOrphan || postKind !== POST_KIND_ARTWORK) return false;
+        if (!artworkOpen || !postsShown || isOrphan || postKind !== POST_KIND_ARTWORK) return false;
         const list = posts || [];
         if (!list.length) return false;
         const ci = list.findIndex((p) => isSamePost(p, currentPost));
         return findNavigableIndex(list, ci, 1, nsfwEnabled) !== -1;
-    }, [artworkOpen, isOrphan, postKind, posts, currentPost, nsfwEnabled]);
+    }, [artworkOpen, postsShown, isOrphan, postKind, posts, currentPost, nsfwEnabled]);
 
     const canGoPrev = useMemo(() => {
-        if (!artworkOpen || isOrphan || postKind !== POST_KIND_ARTWORK) return false;
+        if (!artworkOpen || !postsShown || isOrphan || postKind !== POST_KIND_ARTWORK) return false;
         const list = posts || [];
         if (!list.length) return false;
         const ci = list.findIndex((p) => isSamePost(p, currentPost));
         return findNavigableIndex(list, ci, -1, nsfwEnabled) !== -1;
-    }, [artworkOpen, isOrphan, postKind, posts, currentPost, nsfwEnabled]);
+    }, [artworkOpen, postsShown, isOrphan, postKind, posts, currentPost, nsfwEnabled]);
 
     // Live rect of the open post's card canvas (data-artwork-id stamp in
     // PaperCard) for PostDialog's reverse-hero close; null (no card
@@ -2917,16 +3060,15 @@ const usePostNavigation = ({ api, posts, masonryRefs, scrollToIndex, setSelected
 
 
 // ── Static empty-state icons (module scope) ────────────────────────────
-// Constant SVG fragments for the four tabs' empty states. Building them
-// inside the component re-allocated four element trees on every render —
+// Constant SVG fragments for the tabs' empty states. Building them
+// inside the component re-allocated every element tree on every render —
 // scroll ticks included — even though at most one is ever shown.
 const EMPTY_ICONS = [
     <><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></>,
+    <path d="M17.6 5.8A2 2 0 0 0 16 5H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h11a2 2 0 0 0 1.6-.8L22 12z"/>,
     <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>,
-    <><polyline points="9 17 4 12 9 7"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></>,
     <><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></>,
 ];
-const EMPTY_KEYS = ['posts', 'comments', 'replies', 'history'];
 
 // ── ImageMeasurer accessors ────────────────────────────────────────────
 // Module-level so they're referentially stable across renders. They were
@@ -3051,15 +3193,27 @@ const Profile = ({ classes, settings, pathname, api }) => {
     const tabsReady = !!profile.readyName
         && profile.readyName.toLowerCase() === String(profile.account?.name || '').toLowerCase();
     const tabData = useTabData(api, profile.account, category, tabsReady);
+    const nfts = useCreatedNfts(api, tabsReady ? profile.account.name : "", category === TAB_NFTS);
+    // As on the posts tab: with the NSFW filter on, the ones labelled so are left out.
+    const nftRows = useMemo(
+        () => (settings._nsfw_filter ? nfts.holdings.created.filter((row) => !row.nsfw) : nfts.holdings.created),
+        [nfts.holdings.created, settings._nsfw_filter]);
 
     const loadMoreFn = useMemo(() => {
-        if (category === 0) return tabData.loadMorePosts;
-        if (category === 1) return tabData.loadMoreComments;
-        if (category === 3) return tabData.loadMoreTimeline;
+        if (category === TAB_POSTS) return tabData.loadMorePosts;
+        if (category === TAB_COMMENTS) return tabData.loadMoreComments;
+        if (category === TAB_HISTORY) return tabData.loadMoreTimeline;
         return () => {};
     }, [category, tabData.loadMorePosts, tabData.loadMoreComments, tabData.loadMoreTimeline]);
 
-    const grid = useMasonryGrid({ windowWidth, windowHeight, isMobile, overscanByPixels, artworkAheadPx, loadMoreThreshold, category, loadMoreFn, isTabBusy: tabData.isTabBusy });
+    // The history's rows, for its layout and key mapper: refreshed during
+    // render, before the Masonry reads them. Cell 0 is the columns' heading,
+    // so the event of cell i is timeline[i - 1].
+    const timelineRef = useRef(tabData.timeline);
+    timelineRef.current = tabData.timeline;
+    const timelineSideAt = useCallback((i) => timelineRef.current?.[i - 1]?.side || COMMITTED, []);
+
+    const grid = useMasonryGrid({ windowWidth, windowHeight, isMobile, overscanByPixels, artworkAheadPx, loadMoreThreshold, category, loadMoreFn, isTabBusy: tabData.isTabBusy, timelineSideAt });
 
     // NSFW filtering for the posts tab: when the filter is ON (_nsfw_filter
     // truthy) drop posts flagged nsfw before the masonry sees them. Blur of
@@ -3086,9 +3240,9 @@ const Profile = ({ classes, settings, pathname, api }) => {
         return { visiblePosts: visible, measurablePosts: measurable.length === visible.length ? visible : measurable };
     }, [tabData.posts, settings._nsfw_filter, settings._nsfw_enabled, exitedKeys]);
 
-    const postNav = usePostNavigation({ api, posts: visiblePosts, masonryRefs: grid.masonryRefs, scrollToIndex: grid.scrollToIndex, setSelectedPostIndex: grid.setSelectedPostIndex, profileUsername: parsed.username, nsfwEnabled: settings._nsfw_enabled });
+    const postNav = usePostNavigation({ api, posts: visiblePosts, masonryRefs: grid.masonryRefs, scrollToIndex: grid.scrollToIndex, setSelectedPostIndex: grid.setSelectedPostIndex, profileUsername: parsed.username, postsShown: category === TAB_POSTS, nsfwEnabled: settings._nsfw_enabled });
 
-    // ── Text epoch (comments, replies, history) ────────────────────────
+    // ── Text epoch (comments, history) ─────────────────────────────────
     // A list row is measured once, with the copy it had then. A language
     // switch rewrites that copy in place (each row subscribes to the language
     // itself) and a web font arriving late reflows it, so measured heights go
@@ -3103,7 +3257,7 @@ const Profile = ({ classes, settings, pathname, api }) => {
     const bumpTextEpoch = useCallback(() => {
         textEpochRef.current += 1;
         const cat = categoryNowRef.current;
-        if (cat === 0) return; // the posts grid keys its cards itself
+        if (cat === TAB_POSTS) return; // the posts grid keys its cards itself
         const m = epochMasonryRefs.current[cat];
         if (m) m.forceUpdate();
     }, [epochMasonryRefs]);
@@ -3125,7 +3279,7 @@ const Profile = ({ classes, settings, pathname, api }) => {
         let timer = 0;
         const onFontsLoaded = (e) => {
             const faces = (e && e.fontfaces) || [];
-            if (!faces.length || categoryNowRef.current === 0) return;
+            if (!faces.length || categoryNowRef.current === TAB_POSTS) return;
             const used = familiesUsedBy(epochMasonryRefs.current[categoryNowRef.current]);
             if (!used || !faces.some((f) => used.has(normalizeFamily(f.family)))) return;
             clearTimeout(timer);
@@ -3156,7 +3310,7 @@ const Profile = ({ classes, settings, pathname, api }) => {
     // Another profile or another tab: what the dialog shows belonged to it.
     useEffect(() => { closeTxInspector(); }, [parsed.username, category, closeTxInspector]);
     useEffect(() => {
-        if (txInspectorMounted || category !== 3) return undefined;
+        if (txInspectorMounted || category !== TAB_HISTORY) return undefined;
         const id = idle(() => { loadTxInspector().catch(() => {}); });
         return () => cancelIdle(id);
     }, [txInspectorMounted, category]);
@@ -3232,7 +3386,7 @@ const Profile = ({ classes, settings, pathname, api }) => {
     }, [scrollStore]);
 
     // Force masonry update when data changes
-    const activeData = [tabData.posts, tabData.comments, tabData.replies, tabData.timeline][category];
+    const activeData = { [TAB_POSTS]: tabData.posts, [TAB_NFTS]: nftRows, [TAB_COMMENTS]: tabData.comments, [TAB_HISTORY]: tabData.timeline }[category];
 
     // No masonry reset when the visible tab's rows change (a reload after a
     // publish, an edit or a delete, the NSFW filter flipping, a profile
@@ -3257,10 +3411,11 @@ const Profile = ({ classes, settings, pathname, api }) => {
         return emptyStateRef.current;
     }, [grid.masonryRefs, category]);
     const reloadTab = tabData.reloadTab;
+    const nftSource = nfts.source;
     const refreshProfilePage = useCallback(() => Promise.all([
         profile.refreshProfile(),
-        reloadTab(category),
-    ]), [profile.refreshProfile, reloadTab, category]);
+        category === TAB_NFTS ? nftSource && nftSource.loadCreated(true) : reloadTab(category),
+    ]), [profile.refreshProfile, reloadTab, nftSource, category]);
     usePullToRefresh({
         getContainer: getScrollContainer,
         onRefresh: refreshProfilePage,
@@ -3536,10 +3691,10 @@ const Profile = ({ classes, settings, pathname, api }) => {
         selectedPostIndex, postListHeight,
     } = grid;
     const { openPost, openPostComments, openCommentArtwork } = postNav;
-    // Stable comment/reply open handler — replaces the per-cell inline
+    // Stable comment open handler — replaces the per-cell inline
     // `(d) => postNav.openCommentArtwork(d, api, profile.account)` closure
-    // and narrows those renderers' dependency from the whole `profile`
-    // object down to the two fields they actually use.
+    // and narrows the renderer's dependency from the whole `profile`
+    // object down to the two fields it actually uses.
     // The clicked card IS a comment of the thread being opened — hand its
     // identity to openCommentArtwork as the focus ref, so the root opens on
     // "#replies&focus=<b64>" with that comment pinned and centered
@@ -3556,7 +3711,7 @@ const Profile = ({ classes, settings, pathname, api }) => {
     // forceUpdate effect on [activeData, category] above already re-runs it
     // for appends and vote patches. Keying it on the list handed the mounted
     // MasonryExtended a new cellRenderer on every list change for nothing.
-    // (The comments / replies / timeline renderers index their lists
+    // (The comments / timeline renderers index their lists
     // directly, so theirs stay.)
     const cellRendererPosts = useCallback((data) => {
         const {index, key, parent, style, isScrolling, top: placedTop} = data;
@@ -3611,17 +3766,9 @@ const Profile = ({ classes, settings, pathname, api }) => {
         const {index, key, parent, style, isScrolling} = data; const c = tabData.comments[index|0]; if (!c) return null;
         style.width = columnWidth;
         return (<CellMeasurer cache={cellMeasurerCache} index={index} key={key} parent={parent}>
-            <PaperCardComment onOpen={onOpenComment} locales={locales} data={c} renderer={settings._renderer} onMenuClick={openCardMenu} is_scrolling={isScrolling} api={api} voter={profile.loggedInUser} selected={false} visible={true} column_width={columnWidth} id={c.date||c.id} key={c.date||c.id} style={style} />
+            <PaperCardComment onOpen={onOpenComment} locales={locales} data={c} renderer={settings._renderer} onMenuClick={openCardMenu} is_scrolling={isScrolling} api={api} voter={profile.loggedInUser} selected={false} visible={true} column_width={columnWidth} id={key} key={key} style={style} />
         </CellMeasurer>);
     }, [tabData.comments, columnWidth, cellMeasurerCache, onOpenComment, locales, settings, openCardMenu, api, profile.loggedInUser]);
-
-    const cellRendererReplies = useCallback((data) => {
-        const {index, key, parent, style, isScrolling} = data; const r = tabData.replies[index|0]; if (!r) return null;
-        style.width = columnWidth;
-        return (<CellMeasurer cache={cellMeasurerCache} index={index} key={key} parent={parent}>
-            <PaperCardReply onOpen={onOpenComment} locales={locales} data={r} renderer={settings._renderer} onMenuClick={openCardMenu} is_scrolling={isScrolling} api={api} voter={profile.loggedInUser} selected={false} visible={true} column_width={columnWidth} id={r.date||r.id} key={r.date||r.id} style={style} />
-        </CellMeasurer>);
-    }, [tabData.replies, columnWidth, cellMeasurerCache, onOpenComment, locales, settings, openCardMenu, api, profile.loggedInUser]);
 
     const onOpenProfileFromTimeline = useCallback((username) => {
         if (!username) return;
@@ -3675,10 +3822,15 @@ const Profile = ({ classes, settings, pathname, api }) => {
     }, [openCommentArtwork, api, profile.account]);
 
     const cellRendererTimeline = useCallback((data) => {
-        const {index, key, parent, style} = data; const ev = tabData.timeline[index|0]; if (!ev) return null;
+        const {index, key, parent, style} = data;
         style.width = columnWidth;
+        const compact = isTimelineCompact(columnWidth);
+        if (index === 0) return (<CellMeasurer cache={cellMeasurerCache} index={index} key={key} parent={parent}>
+            <TimelineHeading key={key} style={style} classes={classes} compact={compact} />
+        </CellMeasurer>);
+        const ev = tabData.timeline[index-1]; if (!ev) return null;
         return (<CellMeasurer cache={cellMeasurerCache} index={index} key={key} parent={parent}>
-            <TimelineEvent index={index} key={key} eventId={ev.id} style={style} event={ev} classes={classes} timeAgo={timeAgo} isLast={index>=tabData.timeline.length-1}
+            <TimelineEvent index={index} key={key} eventId={ev.id} style={style} event={ev} classes={classes} compact={compact}
                            onOpenProfile={onOpenProfileFromTimeline}
                            onOpenCommunity={onOpenCommunityFromTimeline}
                            onOpenPost={onOpenPostFromTimeline}
@@ -3688,36 +3840,42 @@ const Profile = ({ classes, settings, pathname, api }) => {
 
     // ── Empty states ───────────────────────────────────────────────────
     // Only the ACTIVE tab's empty-state copy can render, so build just that
-    // one instead of allocating all four entries (plus their icon JSX — now
+    // one instead of allocating every entry (plus their icon JSX — now
     // hoisted to module scope as EMPTY_ICONS) on every render.
-    const es = useMemo(() => {
+    // Not memoised: on a cold load the first render comes before the language
+    // does, and a memo would keep its empty words.
+    const es = (() => {
         const own = profile.isOwnProfile;
         switch (category) {
-            case 1: return { key: EMPTY_KEYS[1], icon: EMPTY_ICONS[1], title: t("components.profile.no_comments_yet"), sub: own ? t("components.profile.comments_you_leave_will_appear_here") : t("components.profile.hasnt_commented_on_any_posts_yet", {
+            case TAB_NFTS: return { key: TAB_NAMES[TAB_NFTS], icon: EMPTY_ICONS[TAB_NFTS], title: t("components.pixa_wallet_dialog.no_nfts_found"), sub: own ? t("components.profile.nfts_you_mint_will_appear_here") : t("components.profile.hasnt_minted_any_nfts_yet", {
                     accountName: accountName
                 }) };
-            case 2: return { key: EMPTY_KEYS[2], icon: EMPTY_ICONS[2], title: t("components.profile.no_replies_yet"), sub: own ? t("components.profile.replies_will_show_up_here") : t("components.profile.hasnt_received_any_replies_yet", {
+            // What the account wrote, and what it was answered: the tab
+            // holds both, and says so.
+            case TAB_COMMENTS: return { key: TAB_NAMES[TAB_COMMENTS], icon: EMPTY_ICONS[TAB_COMMENTS], title: t("components.profile.no_comments_yet"), sub: own
+                    ? `${t("components.profile.comments_you_leave_will_appear_here")} ${t("components.profile.replies_will_show_up_here")}`
+                    : `${t("components.profile.hasnt_commented_on_any_posts_yet", { accountName })} ${t("components.profile.hasnt_received_any_replies_yet", { accountName })}` };
+            case TAB_HISTORY: return { key: TAB_NAMES[TAB_HISTORY], icon: EMPTY_ICONS[TAB_HISTORY], title: t("components.profile.no_activity_yet"), sub: own ? t("components.profile.your_activity_will_appear_here") : t("components.profile.doesnt_have_any_recorded_activity_yet", {
                     accountName: accountName
                 }) };
-            case 3: return { key: EMPTY_KEYS[3], icon: EMPTY_ICONS[3], title: t("components.profile.no_activity_yet"), sub: own ? t("components.profile.your_activity_will_appear_here") : t("components.profile.doesnt_have_any_recorded_activity_yet", {
-                    accountName: accountName
-                }) };
-            default: return { key: EMPTY_KEYS[0], icon: EMPTY_ICONS[0], title: t(own ? "components.profile.you_havent_posted_yet" : "components.profile.no_posts_yet"), sub: own ? t("components.profile.your_pixel_art_will_show_up_here") : t("components.profile.hasnt_published_any_pixel_art_yet_check", {
+            default: return { key: TAB_NAMES[TAB_POSTS], icon: EMPTY_ICONS[TAB_POSTS], title: t(own ? "components.profile.you_havent_posted_yet" : "components.profile.no_posts_yet"), sub: own ? t("components.profile.your_pixel_art_will_show_up_here") : t("components.profile.hasnt_published_any_pixel_art_yet_check", {
                     accountName: accountName
                 }) };
         }
-    }, [category, profile.isOwnProfile, accountName]);
+    })();
 
     // ── Tab body ───────────────────────────────────────────────────────
     // Empty only once this tab has loaded for this profile — and it stays
     // empty-stated while a later reload revalidates in the background (the
     // old global-loading test flashed it before every first load and blinked
     // it, fade-in and all, whenever any tab refreshed).
-    const tabLoaded = (tabData.loadedMask & tabBit(category)) !== 0;
+    const tabLoaded = category === TAB_NFTS
+        ? nfts.holdings.createdPhase === "ready" && !nfts.holdings.createdMore
+        : (tabData.loadedMask & tabBit(category)) !== 0;
     const isEmpty = tabLoaded && !profile.isLoading && activeData.length === 0 && accountName;
     let emptyState = isEmpty ? (<div className={classes.emptyState} key={`empty-${es.key}`} ref={emptyStateRef}><div className={classes.emptyStateIcon}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">{es.icon}</svg></div><div className={classes.emptyStateTitle}>{es.title}</div><div className={classes.emptyStateSubtitle}>{es.sub}</div></div>) : null;
 
-    // The four Masonry instances are rendered UNCONTROLLED — no `scrollTop`
+    // The Masonry instances are rendered UNCONTROLLED — no `scrollTop`
     // prop (see the note in MasonryExtended): they track their own scroll
     // events, and the hook's scrollTo writes the container directly. The
     // page chrome (ProfileTabs, ProfileMobileCard, the FAB) reads the
@@ -3734,23 +3892,19 @@ const Profile = ({ classes, settings, pathname, api }) => {
     }), [grid.scrollingResetTimeInterval, grid.postListHeight, grid.overscanByPixels, grid.pageWidth, grid.onRelayout]);
 
     // ── Masonry key-mappers, one per tab, created once ─────────────────
-    // All four were inline lambdas — a fresh `keyMapper` prop on every
+    // They were inline lambdas — a fresh `keyMapper` prop on every
     // Profile render, which alone fails MasonryExtended's shallow prop
     // compare. Each now reads its list through a ref refreshed during
     // render, before the Masonry vnode is created, so it never goes stale.
-    // The keys are the ones the lambdas produced (size id, date, date,
-    // event id); only the never-hit fallbacks are now deterministic.
+    // The keys are the ones the lambdas produced (size id, event
+    // id), except a comment's: two rows of the merged list can share a date,
+    // so its key is its author and permlink; only the never-hit fallbacks are now deterministic.
     const postsItemsRef = useRef(EMPTY_ITEMS);
     const commentsRef = useRef(tabData.comments);
-    const repliesRef = useRef(tabData.replies);
-    const timelineRef = useRef(tabData.timeline);
     commentsRef.current = tabData.comments;
-    repliesRef.current = tabData.replies;
-    timelineRef.current = tabData.timeline;
     const postsKeyMapper = useCallback((i) => { const e = postsItemsRef.current[i]; return e ? e.size.id : `missing_${i}`; }, []);
-    const commentsKeyMapper = useCallback((i) => { const c = commentsRef.current?.[i]; return c ? c.date : `missing_${i}`; }, []);
-    const repliesKeyMapper = useCallback((i) => { const r = repliesRef.current?.[i]; return r ? r.date : `missing_${i}`; }, []);
-    const timelineKeyMapper = useCallback((i) => { const ev = timelineRef.current?.[i]; return ev ? ev.id : `tl_${i}`; }, []);
+    const commentsKeyMapper = useCallback((i) => { const c = commentsRef.current?.[i]; return c ? rowIdentity(c) : `missing_${i}`; }, []);
+    const timelineKeyMapper = useCallback((i) => { if (i === 0) return "tl_heading"; const ev = timelineRef.current?.[i - 1]; return ev ? ev.id : `tl_${i}`; }, []);
     // What each cell's height depends on, per tab (the cards' own keys for
     // the posts grid, ROW_SHAPES for the lists): a row whose key changes —
     // an edit — is re-measured in place and the rows past it re-flow.
@@ -3762,9 +3916,8 @@ const Profile = ({ classes, settings, pathname, api }) => {
         if (!entry) return undefined;
         return isBlogCard(entry.item) ? paperCardBlogLayoutKey(entry.item) : paperCardLayoutKey(entry);
     }, []);
-    const commentsLayoutKey = useCallback((i) => rowLayoutKey(1, commentsRef.current?.[i], textEpochRef.current), []);
-    const repliesLayoutKey = useCallback((i) => rowLayoutKey(2, repliesRef.current?.[i], textEpochRef.current), []);
-    const timelineLayoutKey = useCallback((i) => rowLayoutKey(3, timelineRef.current?.[i], textEpochRef.current), []);
+    const commentsLayoutKey = useCallback((i) => rowLayoutKey(TAB_COMMENTS, commentsRef.current?.[i], textEpochRef.current), []);
+    const timelineLayoutKey = useCallback((i) => (i === 0 ? textEpochRef.current : rowLayoutKey(TAB_HISTORY, timelineRef.current?.[i - 1], textEpochRef.current)), []);
 
     // ── Posts grid entries: measured artworks + blog placeholders ──────
     // ImageMeasurer only sees artworks; this re-threads the blog entries in
@@ -3813,9 +3966,15 @@ const Profile = ({ classes, settings, pathname, api }) => {
                              cellCount={(itemsWithSizes||[]).length|0} itemsWithSizes={itemsWithSizes}
                              keyMapper={postsKeyMapper} cellLayoutKey={postsLayoutKey} exitingKeys={exitingKeys}
                              cellMeasurerCache={gridCache} cellPositioner={gridPositioner}
-                             cellRenderer={cellRendererPosts} ref={setMasonryRef(0)} />
+                             cellRenderer={cellRendererPosts} ref={setMasonryRef(TAB_POSTS)} />
         );
     }, [withBlogEntries, masonryProps, postsKeyMapper, postsLayoutKey, exitingKeys, gridCache, gridPositioner, cellRendererPosts, setMasonryRef]);
+
+    // What the grid hook, the chrome and pull-to-refresh need of a tab's
+    // Masonry is the element that scrolls; the NFTs tab mounts its own cards.
+    const setNftsScroller = useCallback((el) => {
+        setMasonryRef(TAB_NFTS)(el && { _scrollingContainer: el, forceUpdate() {}, clearCellPositions() {} });
+    }, [setMasonryRef]);
 
     let body = null;
     if (!isEmpty) {
@@ -3823,15 +3982,22 @@ const Profile = ({ classes, settings, pathname, api }) => {
         // calls its render-prop when it has sized at least one artwork, so a
         // profile whose posts are all blog posts (or whose artworks are still
         // loading) would otherwise show nothing at all.
-        if (category === 0) body = (
+        if (category === TAB_POSTS) body = (
             <ImageMeasurer key="posts" className={classes.masonry} items={measurablePosts} image={GET_ITEM_IMAGE} keyMapper={GET_ITEM_ID}
                            renderWhenEmpty={hasBlogCards}>
                 {renderPostsMasonry}
             </ImageMeasurer>
         );
-        else if (category === 1) body = (<div className={classes.masonry} key="comments"><MasonryExtended key="masonry-comments" {...masonryProps} cellCount={(tabData.comments||[]).length|0} items={tabData.comments} keyMapper={commentsKeyMapper} cellLayoutKey={commentsLayoutKey} cellMeasurerCache={grid.cellMeasurerCache} cellPositioner={grid.cellPositioner} cellRenderer={cellRendererComments} ref={grid.setMasonryRef(1)} /></div>);
-        else if (category === 2) body = (<div className={classes.masonry} key="replies"><MasonryExtended key="masonry-replies" {...masonryProps} cellCount={(tabData.replies||[]).length|0} items={tabData.replies} keyMapper={repliesKeyMapper} cellLayoutKey={repliesLayoutKey} cellMeasurerCache={grid.cellMeasurerCache} cellPositioner={grid.cellPositioner} cellRenderer={cellRendererReplies} ref={grid.setMasonryRef(2)} /></div>);
-        else body = (<div className={`${classes.masonry} ${classes.masonryTimeline}`} key="timeline"><MasonryExtended key="masonry-timeline" {...masonryProps} cellCount={(tabData.timeline||[]).length|0} items={tabData.timeline} keyMapper={timelineKeyMapper} cellLayoutKey={timelineLayoutKey} cellMeasurerCache={grid.cellMeasurerCache} cellPositioner={grid.cellPositioner} cellRenderer={cellRendererTimeline} ref={grid.setMasonryRef(3)} /></div>);
+        else if (category === TAB_NFTS) body = (
+            <div className={classes.nftsScroller} key="nfts" ref={setNftsScroller} style={{ width: grid.pageWidth - 2 * GUTTER, height: grid.postListHeight }}>
+                <React.Suspense fallback={null}>
+                    <LazyCreatedNfts source={nfts.source} holdings={nfts.holdings} rows={nftRows} columns={columnCount} api={api}
+                                     own={profile.isOwnProfile} onOpenPost={postNav.openPostAddress} onOpenAuthor={onOpenProfileFromTimeline} />
+                </React.Suspense>
+            </div>
+        );
+        else if (category === TAB_COMMENTS) body = (<div className={classes.masonry} key="comments"><MasonryExtended key="masonry-comments" {...masonryProps} cellCount={(tabData.comments||[]).length|0} items={tabData.comments} keyMapper={commentsKeyMapper} cellLayoutKey={commentsLayoutKey} cellMeasurerCache={grid.cellMeasurerCache} cellPositioner={grid.cellPositioner} cellRenderer={cellRendererComments} ref={grid.setMasonryRef(TAB_COMMENTS)} /></div>);
+        else body = (<div className={`${classes.masonry} ${classes.masonryTimeline}`} key="timeline" style={{ "--tl-width": `${columnWidth}px` }}><MasonryExtended key="masonry-timeline" {...masonryProps} cellCount={tabData.timeline?.length ? tabData.timeline.length + 1 : 0} items={tabData.timeline} keyMapper={timelineKeyMapper} cellLayoutKey={timelineLayoutKey} cellMeasurerCache={grid.cellMeasurerCache} cellPositioner={grid.cellPositioner} cellRenderer={cellRendererTimeline} ref={grid.setMasonryRef(TAB_HISTORY)} /></div>);
     }
 
     // ── Sidebar/mobile props ───────────────────────────────────────────
