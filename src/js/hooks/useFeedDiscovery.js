@@ -5,6 +5,8 @@ import { PROPOSALS_PORTAL, COMMUNITY_PORTALS, isDeletedPost } from "../utils/con
 import { PORTAL_HANDLE_RE } from "../utils/portal";
 import { safeCssImageUrl } from "../utils/safeUrl";
 import { idle, cancelIdle } from "../utils/idle";
+import { loadAvatars } from "../utils/avatarCache";
+import apiReady from "../utils/apiReady";
 
 // ── useFeedDiscovery ───────────────────────────────────────────────────
 // The feed's discovery cards: one special card threaded between the artworks
@@ -297,18 +299,6 @@ const readList = async (read) => {
     return Array.isArray(rows) ? rows : [];
 };
 
-// The api object is built once and initialized in place: wait for it the way
-// the pages' loaders do (a short poll), for ten seconds at most.
-const apiReady = (api) => new Promise((resolve) => {
-    let tries = 0;
-    const check = () => {
-        if (api && api.initialized) { resolve(true); return; }
-        if (++tries > 40) { resolve(false); return; }
-        setTimeout(check, 250);
-    };
-    check();
-});
-
 // Chain dates come as "2026-12-14T10:00:00" (UTC, no zone) or already as ms.
 const toMs = (date) => {
     if (typeof date === "number") return Number.isFinite(date) ? date : 0;
@@ -524,7 +514,7 @@ const loadAccount = (api, username) => {
         batch.promise = new Promise((resolve) => setTimeout(resolve, ACCOUNT_BATCH_MS)).then(async () => {
             if (accountBatch === batch) accountBatch = null;
             const names = Array.from(batch.names);
-            const rows = (await apiReady(api)) ? await readList(() => api.accounts.getAccounts(names)) : [];
+            const rows = (await apiReady(api)) ? await readList(() => loadAvatars(api, names)) : [];
             const byName = new Map();
             for (const account of rows) if (account && account.name) byName.set(account.name, account);
             for (const name of names) {
