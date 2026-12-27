@@ -1,12 +1,6 @@
 import * as React from "preact/compat";
 import Paper from "@material-ui/core/Paper";
 import Typography from "@material-ui/core/Typography";
-import TimelineItem from "@material-ui/lab/TimelineItem";
-import TimelineSeparator from "@material-ui/lab/TimelineSeparator";
-import TimelineConnector from "@material-ui/lab/TimelineConnector";
-import TimelineContent from "@material-ui/lab/TimelineContent";
-import TimelineOppositeContent from "@material-ui/lab/TimelineOppositeContent";
-import TimelineDot from "@material-ui/lab/TimelineDot";
 import ThumbUpRounded from "@material-ui/icons/ThumbUpRounded";
 import ThumbDownRounded from "@material-ui/icons/ThumbDownRounded";
 import CreateRounded from "@material-ui/icons/CreateRounded";
@@ -24,6 +18,7 @@ import EditRounded from "@material-ui/icons/EditRounded";
 import PersonRounded from "@material-ui/icons/PersonRounded";
 import ArticleRounded from "@material-ui/icons/SubjectRounded";
 import PaletteRounded from "@material-ui/icons/PaletteRounded";
+import ReplyRounded from "@material-ui/icons/ReplyRounded";
 import LabelRounded from "@material-ui/icons/LabelRounded";
 
 import { t, tnode, getLocaleCode, useLanguage } from "../utils/text";
@@ -32,6 +27,7 @@ import { profilePath } from "../utils/constants";
 import { link, deferredLink } from "../utils/link";
 import { fmtUnit, DIR_STYLE } from "../utils/chainOps";
 import { nftTitleOf, nftEditionsOf, nftPartiesOf, nftShownMillisOf } from "../utils/nftHistory";
+import { COMMITTED } from "../utils/timelineColumns";
 import useLiveTimeAgo from "../hooks/useLiveTimeAgo";
 
 /**
@@ -84,6 +80,8 @@ const getTimelineEventIcon = (event) => {
             return <SwapHorizRounded />;
         case "comment_created":
             return <CommentRounded />;
+        case "reply_received":
+            return <ReplyRounded />;
         case "follow":
         case "new_follower":
             return <PersonAddRounded />;
@@ -164,8 +162,6 @@ const CommunityLink = ({ name, onOpen, classes }) => {
     );
 };
 
-const DOT_STYLE = { backgroundColor: "#000", boxShadow: "0 0 8px #0000004d" };
-
 // The dot is a button that opens the transaction inspector. Profile hosts the
 // one dialog for the whole timeline and hands every row the same onInspect;
 // the dot passes its event and its own rect (the dialog's icon flies out of
@@ -197,7 +193,30 @@ const inspectProps = (event, onInspect) => {
     };
 };
 
-const renderTimelineEventContent = (event, classes, style, relLabel, isLast, eventId, handlers) => {
+// A row is two halves around the dot; the card is in the half of its column
+// (utils/timelineColumns): left what was received, right what was committed.
+const rowClassName = (classes, compact, side) => classes.timelineRow
+    + (side === COMMITTED ? ` ${classes.timelineRowCommitted}` : "")
+    + (compact ? ` ${classes.timelineRowCompact}` : "");
+
+const HEADING_END_STYLE = { textAlign: "start" };
+
+/** The titles of the two columns: the first row of the timeline. */
+const TimelineHeading = React.memo(({ classes, style, compact }) => {
+    useLanguage();
+    return (
+        <div className={rowClassName(classes, compact)} style={style}>
+            <Typography component="h2" className={`${classes.timelineHalf} ${classes.timelineHeading}`}>
+                {t("components.timeline_event.actions_received")}
+            </Typography>
+            <Typography component="h2" className={`${classes.timelineHalf} ${classes.timelineHeading}`} style={HEADING_END_STYLE}>
+                {t("components.timeline_event.actions_committed")}
+            </Typography>
+        </div>
+    );
+});
+
+const renderTimelineEventContent = (event, classes, style, relLabel, compact, handlers) => {
     const { type } = event;
     const { onOpenProfile, onOpenCommunity, onOpenPost, onInspect } = handlers || {};
     // Title and description are now JSX fragments so they can embed clickable
@@ -323,8 +342,11 @@ const renderTimelineEventContent = (event, classes, style, relLabel, isLast, eve
             title = t("components.timeline_event.market_swap");
             description = `${event.fromAmount} ${event.fromCurrency} → ${event.toAmount} ${event.toCurrency}`;
             break;
+        case "reply_received":
         case "comment_created":
-            title = event.author ? (
+            title = type === "reply_received" ? (
+                <>{t("components.timeline_event.reply_from")} <UserLink name={event.author} onOpen={onOpenProfile} classes={classes} /></>
+            ) : event.author ? (
                 <>{t("components.timeline_event.replied_to")} <UserLink name={event.author} onOpen={onOpenProfile} classes={classes} /></>
             ) : t("components.timeline_event.comment_posted");
             description = (
@@ -459,8 +481,8 @@ const renderTimelineEventContent = (event, classes, style, relLabel, isLast, eve
     const displayTs = parseTimestamp(event.timestamp);
 
     return (
-        <TimelineItem style={style} key={eventId}>
-            <TimelineContent>
+        <div className={rowClassName(classes, compact, event.side)} style={style}>
+            <div className={classes.timelineHalf}>
                 <Paper elevation={3} className={classes.timelineEventPaper}>
                     <Typography className={classes.timelineEventTitle}>
                         {title}
@@ -472,28 +494,17 @@ const renderTimelineEventContent = (event, classes, style, relLabel, isLast, eve
                 <Typography className={classes.timelineEventTime}>
                     {displayTs > 0 ? relLabel : t("components.timeline_event.unknown_date")}
                 </Typography>
-            </TimelineContent>
-            <TimelineSeparator className={classes.timelineSeparator}>
-                <TimelineDot
-                    className={classes.timelineDot}
-                    style={DOT_STYLE}
-                    {...inspectProps(event, onInspect)}
-                >
-                    {getTimelineEventIcon(event)}
-                </TimelineDot>
-                {!isLast && (
-                    <TimelineConnector className={classes.timelineConnector} />
-                )}
-            </TimelineSeparator>
-            <TimelineOppositeContent />
-        </TimelineItem>
+            </div>
+            <div className={classes.timelineDot} {...inspectProps(event, onInspect)}>
+                {getTimelineEventIcon(event)}
+            </div>
+            <div className={classes.timelineHalf} />
+        </div>
     );
 };
 
 const TimelineEvent = React.memo(
-    // `timeAgo` stays in the props contract (Profile still passes it), but the
-    // live hook below owns the formatting now, so the prop is no longer read.
-    ({ event, classes, style, timeAgo, isLast, eventId, onOpenProfile, onOpenCommunity, onOpenPost, onInspect }) => {
+    ({ event, classes, style, compact, onOpenProfile, onOpenCommunity, onOpenPost, onInspect }) => {
         // The t() calls live in renderTimelineEventContent, a plain function that
         // cannot subscribe to anything. This component subscribes on its behalf.
         useLanguage();
@@ -504,9 +515,9 @@ const TimelineEvent = React.memo(
         // the unknown-date branch below.
         const displayTs = parseTimestamp(event && event.timestamp);
         const relLabel = useLiveTimeAgo(displayTs > 0 ? displayTs : null, { labels: 'long' });
-        return renderTimelineEventContent(event, classes, style, relLabel, isLast, eventId, { onOpenProfile, onOpenCommunity, onOpenPost, onInspect });
+        return renderTimelineEventContent(event, classes, style, relLabel, compact, { onOpenProfile, onOpenCommunity, onOpenPost, onInspect });
     },
-    // Re-render when the event identity, its place, the last-flag, or any of
+    // Re-render when the event identity, its place, the row size, or any of
     // the handler identities change. Handler identities are stable callbacks
     // from Profile.js (useCallback), so this stays cheap.
     //
@@ -521,7 +532,7 @@ const TimelineEvent = React.memo(
     (a, b) =>
         a.eventId === b.eventId &&
         a.style === b.style &&
-        a.isLast === b.isLast &&
+        a.compact === b.compact &&
         a.classes === b.classes &&
         a.onOpenProfile === b.onOpenProfile &&
         a.onOpenCommunity === b.onOpenCommunity &&
@@ -531,5 +542,5 @@ const TimelineEvent = React.memo(
 
 // parseTimestamp: Profile sorts with it. getTimelineEventIcon: the
 // transaction inspector draws the clicked dot's own glyph.
-export { parseTimestamp, getTimelineEventIcon };
+export { TimelineHeading, parseTimestamp, getTimelineEventIcon };
 export default TimelineEvent;
