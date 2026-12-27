@@ -46,6 +46,7 @@ import useLiveTimeAgo from "../hooks/useLiveTimeAgo";
 import { HISTORY, getPostState, POST_STATE, parsePostDrawerHash, POST_DRAWER_HASH_TABS, POST_DRAWER_TAB_HASHES, parseCommentFocusHash, profilePath } from "../utils/constants";
 import { link } from "../utils/link";
 import ChipLink from "./ChipLink";
+import ProgressiveList from "./ProgressiveList";
 import CommentInList, { applyCommentEdit, withCommentEdits } from "./CommentInList";
 import CommentComposerField, { commentBodyForBroadcast, commentImageProblem, commentImageLimitMessage, commentImageStyles } from "./CommentComposer";
 import ProfileHoverAnchor from "./ProfileHoverCard";
@@ -54,6 +55,7 @@ import * as toxicity from "../utils/toxicity";
 import PaperCardActions from "./PaperCardActions";
 import { voteSign, countUpvotes, countDownvotes } from "../utils/voteValue";
 import { votesWithLocalVote } from "../utils/voteSync";
+import { loadAvatars } from "../utils/avatarCache";
 import { resolvePortal, fetchPortalTitle } from "../utils/portal";
 import EditPostDialog, { DeletePostDialog } from "./EditPostDialog";
 import EditedMark from "./EditedMark";
@@ -2604,7 +2606,7 @@ class BlogPostDialog extends React.PureComponent {
                 }
                 const uniqueAuthors = [...new Set(replies.map(r => r.author).filter(Boolean))];
                 const accsP = (uniqueAuthors.length > 0 && api.accounts)
-                    ? api.accounts.getAccounts(uniqueAuthors).catch(() => []) : Promise.resolve([]);
+                    ? loadAvatars(api, uniqueAuthors) : Promise.resolve([]);
 
                 accsP.then((accounts) => {
                     if (stale()) return;
@@ -2702,7 +2704,7 @@ class BlogPostDialog extends React.PureComponent {
                 const uniqueAuthors = [...new Set(replies.map(r => r.author).filter(Boolean))]
                     .filter(u => !localAuthors[u]);
                 const accsP = (uniqueAuthors.length > 0 && api.accounts)
-                    ? api.accounts.getAccounts(uniqueAuthors).catch(() => []) : Promise.resolve([]);
+                    ? loadAvatars(api, uniqueAuthors) : Promise.resolve([]);
                 return accsP.then((accounts) =>
                     buildReplyComments(replies, accounts, localAuthors, author, permlink).comments
                 );
@@ -3926,7 +3928,7 @@ class BlogPostDialog extends React.PureComponent {
                                                                 {t("words.be_the_first_to_share_your_thoughts")}
                                                             </Typography>
                                                         </div>
-                                                    ) : sortedComments.map((comment, id) => (
+                                                    ) : <ProgressiveList items={sortedComments}>{(comment, id) => (
                                                         /* permlink key: on sort changes the component instance
                                                            travels with its comment — no cross-comment slot reuse
                                                            (spurious vote-bounce) and no reply-cache invalidation
@@ -3942,7 +3944,7 @@ class BlogPostDialog extends React.PureComponent {
                                                             focusKey={focusKey}
                                                             focusPathKeys={_focusPathKeys}
                                                         />)
-                                                    ))}
+                                                    )}</ProgressiveList>}
                                                 </List>
                                             </div>
 

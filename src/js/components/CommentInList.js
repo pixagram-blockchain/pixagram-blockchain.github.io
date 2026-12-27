@@ -3,7 +3,7 @@ import { useState, useRef, useLayoutEffect } from "preact/hooks";
 import withStyles from "@material-ui/core/styles/withStyles";
 import Avatar from "@material-ui/core/Avatar";
 import IconButton from "@material-ui/core/IconButton";
-import Tooltip from "@material-ui/core/Tooltip";
+import Tooltip from "./LazyTooltip";
 import ListItemAvatar from "@material-ui/core/ListItemAvatar";
 import ListItem from "@material-ui/core/ListItem";
 import ListItemText from "@material-ui/core/ListItemText";
@@ -37,7 +37,7 @@ import ImageLightbox from "./ImageLightbox";
 import EditedMark from "./EditedMark";
 import { isEdited } from "../utils/postHistory";
 
-import { t, tnode } from "../utils/text";
+import { t, tnode, getRevision } from "../utils/text";
 
 import { withLanguage } from "../utils/withLanguage";
 
@@ -125,13 +125,12 @@ function renderPostBody(api, body) {
 // watcher (age-scaled cadence: per-second under a minute old, per-minute
 // under an hour, per-hour under a day, then daily), released when the
 // comment unmounts. A tick re-renders ONLY this span: the comment's
-// WASM-sanitized body never re-renders on the clock. forwardRef + the prop
-// spread keep MUI's Tooltip working — it clones its child with positioning
-// handlers and needs the underlying DOM node's ref.
-const LiveTimeAgoSpan = React.forwardRef(function LiveTimeAgoSpan({ date, options, ...rest }, ref) {
+// WASM-sanitized body never re-renders on the clock. The prop spread carries
+// the listeners LazyTooltip gives its child.
+function LiveTimeAgoSpan({ date, options, ...rest }) {
     const label = useLiveTimeAgo(date, options);
-    return <span ref={ref} {...rest}>{label}</span>;
-});
+    return <span {...rest}>{label}</span>;
+}
 
 
 // How many comment levels to render inline before navigation is required.
@@ -508,7 +507,7 @@ const styles = theme => ({
 });
 
 // VoteButton Component (from PaperCardActions)
-function VoteButton({
+const VoteButton = React.memo(function VoteButton({
                         classes,
                         direction, // 'up' or 'down'
                         isVoted,
@@ -613,10 +612,10 @@ function VoteButton({
     }
 
     return button;
-}
+});
 
 // Number Component (from PaperCardActions)
-function Number({
+const Number = React.memo(function Number({
                     classes,
                     count,
                     isVoted,
@@ -631,10 +630,13 @@ function Number({
             {count}
         </span>
     );
-}
+});
 
 // CommentVoteActions Component
-function CommentVoteActions({
+// Memoized: a comment renders again for each of its replies loads, its menu and
+// its viewer, and none of them concern the votes. `words` (the revision of the
+// translations) is there to be compared.
+const CommentVoteActions = React.memo(function CommentVoteActions({
                                 classes,
                                 upvoteLoading,
                                 downvoteLoading,
@@ -651,6 +653,7 @@ function CommentVoteActions({
                                 canShowReplies,
                                 onReply,
                                 loggedOut,
+                                words,
                             }) {
     return (
         <div className={classes.voteActions}>
@@ -663,6 +666,7 @@ function CommentVoteActions({
                 disabled={upvoteLoading || downvoteLoading}
                 loggedOut={loggedOut}
                 voteNonce={voteNonce}
+                words={words}
             />
             <Number
                 classes={classes}
@@ -679,6 +683,7 @@ function CommentVoteActions({
                 disabled={upvoteLoading || downvoteLoading}
                 loggedOut={loggedOut}
                 voteNonce={voteNonce}
+                words={words}
             />
             <Number
                 classes={classes}
@@ -707,7 +712,7 @@ function CommentVoteActions({
             </span>
         </div>
     );
-}
+});
 
 class CommentInList extends React.PureComponent {
 
@@ -724,6 +729,10 @@ class CommentInList extends React.PureComponent {
             account: props.account || null,
             visible: props.visible,
             is_scrolling: props.is_scrolling,
+            locales: props.locales,
+            // Everything componentWillReceiveProps compares is set right here,
+            // so the first render of the host is no reason to render again.
+            _init: true,
             selected: props.selected,
             column_width: props.column_width,
             key: props.key,
@@ -1037,13 +1046,14 @@ class CommentInList extends React.PureComponent {
      * every one of those re-ran the WASM markdown render AND a second safeHTML
      * pass over the result. The body string is immutable for a given comment,
      * so the cache invalidates only when the comment is edited or the slot is
-     * re-pointed at another comment.
+     * re-pointed at another comment. Kept as the object dangerouslySetInnerHTML
+     * takes: what is in it has been through safeHTML.
      */
     _body_html = (api, body) => {
         if (this._bodyCacheBody !== body || this._bodyCacheApi !== api) {
             this._bodyCacheBody = body;
             this._bodyCacheApi = api;
-            this._bodyCacheHtml = safeHTML(renderCommentBody(api, body));
+            this._bodyCacheHtml = { __html: safeHTML(renderCommentBody(api, body)) };
         }
         return this._bodyCacheHtml;
     };
@@ -1062,6 +1072,18 @@ class CommentInList extends React.PureComponent {
     _open_comment_author = () => {
         const author = (this.st4te.data || {}).author || {};
         this._open_author(author.username);
+    };
+
+    /** The ancestors of this comment's replies: a new array only when they are
+     *  others, or every render of a comment renders its whole subtree. */
+    _chain_for_replies = () => {
+        const above = this.props.ancestorChain, data = this.st4te.data;
+        if (!this._chain || this._chainAbove !== above || this._chainData !== data) {
+            this._chainAbove = above;
+            this._chainData = data;
+            this._chain = (Array.isArray(above) ? above : []).concat([data]);
+        }
+        return this._chain;
     };
 
     _render_reply = (reply, connectorAbove, connectorOnPath) => {
@@ -1087,7 +1109,8 @@ class CommentInList extends React.PureComponent {
                 is_scrolling={is_scrolling}
                 depth={depth + 1}
                 parentData={this.st4te.data}
-                ancestorChain={(Array.isArray(this.props.ancestorChain) ? this.props.ancestorChain : []).concat([this.st4te.data])}
+                ancestorChain={this._chain_for_replies()}
+                __i18nRev={this.props.__i18nRev}
                 onShowReplies={this.props.onShowReplies}
                 onReply={this.props.onReply}
                 onEdit={this.props.onEdit}
@@ -1490,7 +1513,7 @@ class CommentInList extends React.PureComponent {
                                 style={ST_LH_1REM__LS_0__D_BLOCK}
                                 className={classes.commentBody}
                                 onClick={this._on_body_click}
-                                dangerouslySetInnerHTML={{__html: safeHTML(this._body_html(this.st4te.api, data.body))}}
+                                dangerouslySetInnerHTML={this._body_html(this.st4te.api, data.body)}
                             />
                             {this._lightbox && React.createPortal(
                                 <div style={LIGHTBOX_LAYER_STYLE}>
@@ -1530,6 +1553,7 @@ class CommentInList extends React.PureComponent {
                                 canShowReplies={showRepliesButton}
                                 onReply={this._handle_reply}
                                 loggedOut={!this.st4te.account}
+                                words={getRevision()}
                             />
                         </React.Fragment>
                     }
