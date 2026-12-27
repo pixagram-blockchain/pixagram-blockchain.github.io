@@ -45,16 +45,16 @@ import timeAgo from "../utils/TimeAgo";
 import ProfileTabs from "../components/ProfileTabs";
 import ProfileMobileCard from "../components/ProfileMobileCard";
 import ProfileSidebar from "../components/ProfileSidebar";
-import TimelineEvent, { parseTimestamp, getTimelineEventIcon } from "../components/TimelineEvent";
+import TimelineEvent, { TimelineHeading, parseTimestamp, getTimelineEventIcon } from "../components/TimelineEvent";
 import EditProfileDialog from "../components/EditProfileDialog";
 import DeleteCommentModal from "../components/DeleteCommentModal";
-import Timeline from "@material-ui/lab/Timeline";
 import Fab from "@material-ui/core/Fab";
 import PhotoCameraRounded from "@material-ui/icons/PhotoCameraRounded";
 
 import { t, useLanguage, getLocaleCode } from "../utils/text";
 import { toHistoryRecord, ownString } from "../utils/chainOps";
 import { nftEventOf, nftTitleOf } from "../utils/nftHistory";
+import { timelineSideOf, createTimelinePositioner, COMMITTED } from "../utils/timelineColumns";
 
 // ── Deferred wallet import ─────────────────────────────────────────────
 // Single loader shared by React.lazy and the idle prefetch below, so both
@@ -395,7 +395,20 @@ const styles = theme => ({
     // image's ButtonBase). The FAB is positioned against it — see menuButton.
     walletButtons: { position: "relative", flex: "0 0 42px", width: 42, margin: "16px 0px 16px 16px" },
     walletMobileButtons: { height: 0, padding: "0px 16px", backgroundColor: "transparent", borderRadius: "0px 0px 16px 16px", textAlign: "center" },
-    masonryTimeline: { paddingTop: "16px !important", "& > .ReactVirtualized__Masonry": { paddingLeft: "0px !important", paddingRight: "396px !important", [theme.breakpoints.down("sm")]: { paddingRight: "0px !important" }, "& > .ReactVirtualized__Masonry__innerScrollContainer": { "& div": { textAlign: "end", zIndex: "1" }, "& .MuiPaper-root": { zIndex: 1 }, "& .MuiTimelineSeparator-root": { zIndex: 0 }, "& .MuiTimelineOppositeContent-root": { flex: "0" }, [theme.breakpoints.down("sm")]: { "& .MuiTimelineOppositeContent-root": { display: "none" } } } } },
+    // The History tab: rows as wide as the page, whose cards sit left
+    // (received) or right (committed) of the line down the middle. The line
+    // is one element behind them all; `--tl-width`, the rows' width, says
+    // where the middle is.
+    masonryTimeline: {
+        paddingTop: "16px !important",
+        "& > .ReactVirtualized__Masonry": {
+            [theme.breakpoints.up("md")]: { paddingLeft: "0px !important", paddingRight: "396px !important" },
+            "& > .ReactVirtualized__Masonry__innerScrollContainer::before": {
+                content: '""', position: "absolute", top: 8, bottom: 144, left: "calc(var(--tl-width) / 2 - 3px)",
+                width: 6, borderRadius: 3, backgroundColor: "#000",
+            },
+        },
+    },
     masonry: { overflow: "hidden overlay !important", contain: "style layout", "& > .ReactVirtualized__Masonry": { zIndex: 0, position: "absolute", margin: 0, scrollBehavior: "smooth", overscrollBehavior: "none", boxSizing: "content-box !important", touchAction: "pan-y", overflow: "hidden overlay !important", padding: "86px 380px 32px 16px", [theme.breakpoints.down("sm")]: { padding: "100px 16px 32px 16px", width: "calc(100% - 32px)" }, contain: "style layout size", "& > .ReactVirtualized__Masonry__innerScrollContainer": { top: "auto !important", left: "auto !important", overflow: "initial !important", position: "absolute !important", paddingBottom: "144px", boxSizing: "content-box", contain: "style layout size", "& > div": { contain: "style layout" } } } }, // containment on the cell wrappers only (see Feed.js); no will-change: scroll-position
     inline: { display: 'inline' },
     emptyState: { display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: "100%", minHeight: "calc(var(--app-h, 100vh) - 200px)", padding: "48px 24px", textAlign: "center", userSelect: "none", animation: `$fadeIn 600ms ${E} 0ms`, "@global": { "@keyframes fadeIn": { "0%": { filter: "opacity(0)", transform: "translateY(24px)" }, "100%": { filter: "opacity(1)", transform: "translateY(0px)" } } } },
@@ -423,43 +436,60 @@ const styles = theme => ({
     metadataSwipeableViews: { padding: "72px 16px 4px 16px", overflow: "overlay", height: "100%", [theme.breakpoints.down("sm")]: { paddingTop: "0px !important" } },
     communitiesTitle: {}, communitiesDescription: {},
     metaListHeader: { color: "#ebebeb", backgroundColor: "#66666630", borderRadius: "21px", marginTop: 8, marginBottom: 8 },
-    timelineSeparator: { zIndex: "0 !important" },
-    timelineEventPaper: { padding: '12px 16px', backgroundColor: "#1a1a1a", borderRadius: "21px", display: "inline-block" },
+    // A row overlaps the empty half of its neighbours, whose cards must stay
+    // clickable: only its own card and dot take the pointer.
+    timelineRow: {
+        display: "flex", alignItems: "flex-start", boxSizing: "border-box", padding: "0 16px", pointerEvents: "none",
+        "& $timelineEventPaper, & $timelineDot": { pointerEvents: "auto" },
+    },
+    timelineRowCommitted: {
+        flexDirection: "row-reverse",
+        "& $timelineHalf": { textAlign: "start" },
+        "& $timelineDot::before": { right: "auto", left: "100%" },
+    },
+    timelineRowCompact: {
+        padding: 0,
+        "& $timelineEventPaper": { padding: "10px 12px", borderRadius: "16px" },
+        "& $timelineEventTime": { margin: "4px 12px" },
+        "& $timelineDot": { width: 28, height: 28, margin: "6px 8px" },
+        "& $timelineDot::before": { width: 8, top: 11 },
+        "& $timelineDot .MuiSvgIcon-root": { fontSize: "1rem" },
+    },
+    timelineHalf: { flex: "1 1 0", minWidth: 0, textAlign: "end" },
+    timelineHeading: { fontFamily: '"Industry Book"', fontSize: "14px", fontWeight: "bold", color: "#989898", padding: "0 16px 12px 16px" },
+    timelineEventPaper: { padding: '12px 16px', backgroundColor: "#1a1a1a", borderRadius: "21px", display: "inline-block", maxWidth: "100%", boxSizing: "border-box", textAlign: "start", overflowWrap: "anywhere" },
     timelineEventTitle: { fontFamily: '"Industry Book"', fontSize: "14px", fontWeight: "bold", color: "#ccc", marginBottom: "4px" },
     timelineEventDescription: { fontSize: "12px", color: "#aaa", lineHeight: "1.4" },
     timelineEventTime: { fontSize: "11px", color: "#777", margin: "4px 16px" },
     timelineDot: {
-        backgroundColor: "#000 !important",
-        boxShadow: "0 0 8px #0000004d !important",
-        color: "#999",
-        cursor: "pointer",
-        marginTop: 6,
-        marginBottom: 6,
-        borderRadius: "21px",
+        position: "relative",
+        flex: "none",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        width: 40,
+        height: 40,
+        margin: "4px 16px",
+        backgroundColor: TIMELINE_DOT_BACKGROUND,
+        boxShadow: "0 0 8px #0000004d",
+        color: TIMELINE_DOT_COLOR,
+        borderRadius: "50%",
         // The dot opens the transaction inspector (TimelineEvent makes it a
         // button when Profile passes onInspect).
+        cursor: "pointer",
         transition: "color 160ms cubic-bezier(0.4, 0, 0.2, 1)",
         "&[role=button]:hover": { color: "#e8e8e8" },
         "&:focus-visible": { outline: "2px solid rgba(255,255,255,0.6)", outlineOffset: "2px" },
-        // The ::before pseudo-element is the short horizontal "ear" bridging
-        // the dot to the card. Its height now matches the connector width (6px)
-        // so the joinery looks continuous.
-        "&::before": { content: '""', width: "64px", position: "absolute", backgroundColor: "#000000", height: "6px", top: "21px", right: "9px", borderRadius: "3px", zIndex: "-1" },
-        // Scope the MuiSvgIcon-root tweak to icons inside the timeline dot so it
-        // doesn't bleed into the rest of the app (where icons have their own
-        // sizing). fill: currentColor + 6px padding gives the dot an even ring.
-        "& .MuiSvgIcon-root": { fill: "currentColor", width: "1em", height: "1em", padding: "6px", fontSize: "1.25rem" },
-        [theme.breakpoints.down("sm")]: {}
+        // The short "ear" that bridges the dot to its card, as thick as the
+        // line down the middle.
+        "&::before": { content: '""', position: "absolute", top: 17, right: "100%", width: 16, height: 6, backgroundColor: TIMELINE_DOT_BACKGROUND },
+        "& .MuiSvgIcon-root": { fill: "currentColor", fontSize: "1.25rem" },
     },
-    // Connector is the vertical line between dots. Wider (6px) + rounded (3px)
-    // so it reads as the same visual element as the dot's ::before ear.
-    timelineConnector: { width: "6px", backgroundColor: "#000000", borderRadius: "3px" },
     // Inline clickable username inside a timeline title. Mirrors the link
     // affordance used elsewhere in the profile (cursor pointer + subtle hover).
     timelineUsername: { cursor: "pointer", color: "#fff", "&:hover": { textDecoration: "underline" } },
     // Inline clickable post reference (permlink/title) inside the description.
     timelinePostLink: { cursor: "pointer", color: "#ccc", "&:hover": { textDecoration: "underline", color: "#fff" } },
-    timelineContainer: { "&.MuiTimeline-root": { padding: 0, margin: 0, marginBlock: 0 }, "& .MuiTimelineItem-root": { minHeight: "107px !important", contain: "layout style", "&:before": { flex: 0, padding: 0 } }, "& .MuiTimelineItem-missingOppositeContent:before": { display: "none" }, "& .MuiTimelineContent-root": { paddingTop: 0, paddingBottom: "16px" }, "& .MuiTimelineOppositeContent-root": { display: "none" } },
 });
 
 
@@ -909,6 +939,13 @@ const parseAccountHistoryToTimeline = (historyOps, username) => {
                     ev.community = d.parent_permlink || '';
                     ev.isBlog = isCommunityPermlink(d.parent_permlink);
                     ev.contentType = ev.isBlog ? "blog" : "art";
+                } else if (d.author !== username) {
+                    // Someone's reply to this account. The link opens the
+                    // reply itself, in its thread.
+                    ev.type = "reply_received";
+                    ev.author = d.author||''; ev.postAuthor = d.author||''; ev.postPermlink = d.permlink||'';
+                    ev.postTitle = d.parent_permlink||'';
+                    ev.commentPreview = ownString((d.body||'').slice(0,120));
                 } else {
                     ev.type = "comment_created";
                     ev.author = d.parent_author||''; ev.postAuthor = d.parent_author||''; ev.postPermlink = d.parent_permlink||'';
@@ -922,7 +959,7 @@ const parseAccountHistoryToTimeline = (historyOps, username) => {
             case 'author_reward': ev.type = "author_reward"; ev.pxp = d.vesting_payout||'0'; ev.pxs = d.pxs_payout||d.sbd_payout||'0'; ev.usdValue = '0'; ev.postAuthor = d.author||username; ev.postPermlink = d.permlink||''; ev.postTitle = d.permlink||''; break;
             case 'limit_order_create': case 'fill_order': ev.type = "market_order"; ev.fromCurrency = (d.amount_to_sell||'').includes('PXS')?'PXS':'PIXA'; ev.toCurrency = ev.fromCurrency==='PIXA'?'PXS':'PIXA'; ev.fromAmount = d.amount_to_sell||d.current_pays||'0'; ev.toAmount = d.min_to_receive||d.open_pays||'0'; break;
             case 'claim_reward_balance': ev.type = "curation_reward"; ev.pxp = d.reward_vests||d.reward_pixa||'0'; ev.pxs = d.reward_pxs||'0'; ev.usdValue = '0'; ev.postTitle = 'Reward claim'; break;
-            case 'transfer_to_vesting': ev.type = "outgoing_transfer"; ev.to = d.to||username; ev.amount = d.amount||'0'; ev.currency = 'PIXA'; ev.memo = 'Power Up'; break;
+            case 'transfer_to_vesting': if (d.from && d.from !== username) { ev.type = "incoming_transfer"; ev.from = d.from; } else { ev.type = "outgoing_transfer"; ev.to = d.to||username; } ev.amount = d.amount||'0'; ev.currency = 'PIXA'; ev.memo = 'Power Up'; break;
             case 'account_create': ev.type = "account_create"; ev.creator = d.creator||''; ev.newAccount = d.new_account_name||''; ev.fee = d.fee||'0'; ev.memo = d.json_metadata||''; break;
             case 'account_created': ev.type = "account_created"; ev.creator = d.creator||''; ev.newAccount = d.new_account_name||''; ev.initialDelegation = d.initial_delegation||'0'; ev.initialVestingShares = d.initial_vesting_shares||'0'; break;
             case 'account_update2': ev.type = "profile_update"; ev.account = d.account||username; ev.postingJsonMetadata = d.posting_json_metadata||''; ev.jsonMetadata = d.json_metadata||''; break;
@@ -952,6 +989,7 @@ const parseAccountHistoryToTimeline = (historyOps, username) => {
             }
             default: continue;
         }
+        ev.side = timelineSideOf(ev, username);
         // The chain view of the event — op, payload, transaction and block —
         // for the transaction inspector. Long strings are clipped (see
         // TIMELINE_RECORD_CLIP).
@@ -2202,9 +2240,11 @@ const useScrollFlag = (store, predicate) => {
 
 // ── useMasonryGrid (multi-tab) ─────────────────────────────────────────
 const GUTTER = 16;
+// Rows of the history too narrow for full-size dots beside two cards.
+const isTimelineCompact = (rowWidth) => rowWidth < 560;
 const SCROLL_MS = 380;
 
-const useMasonryGrid = ({ windowWidth, windowHeight, isMobile, overscanByPixels, artworkAheadPx, loadMoreThreshold, category, loadMoreFn, isTabBusy }) => {
+const useMasonryGrid = ({ windowWidth, windowHeight, isMobile, overscanByPixels, artworkAheadPx, loadMoreThreshold, category, loadMoreFn, isTabBusy, timelineSideAt }) => {
     const masonryRefs = useRef(perTab(null));
     const rootRef = useRef(null);
     const [rootDims, setRootDims] = useState({width:0,height:0});
@@ -2265,17 +2305,25 @@ const useMasonryGrid = ({ windowWidth, windowHeight, isMobile, overscanByPixels,
 
     const columnWidth = useMemo(() => {
         const rw = rootDims.width; if (rw < 100) return 356;
-        return Math.floor((rw - (columnCount+1)*gutterSize - (isMobile?32:396)) / columnCount);
-    }, [rootDims.width, columnCount, gutterSize, isMobile]);
+        // On mobile the measured root counts both 16px paddings on top of the
+        // window's width: the other tabs' two gutters take the excess off,
+        // the history has none.
+        const excess = isMobile && category === TAB_HISTORY ? 2*GUTTER : 0;
+        return Math.floor((rw - excess - (columnCount+1)*gutterSize - (isMobile?32:396)) / columnCount);
+    }, [rootDims.width, columnCount, gutterSize, isMobile, category]);
 
     const pageWidth = isMobile ? windowWidth : windowWidth - 284 - 396;
 
-    const cacheDefaults = useMemo(() => ({ defaultHeight: category===TAB_HISTORY?107:600, defaultWidth: columnWidth||356, fixedWidth: true, minHeight: category===TAB_HISTORY?107:144 }), [columnWidth, category]);
+    const cacheDefaults = useMemo(() => ({ defaultHeight: category===TAB_HISTORY?96:600, defaultWidth: columnWidth||356, fixedWidth: true, minHeight: category===TAB_HISTORY?24:144 }), [columnWidth, category]);
 
     const cellMeasurerCache = useMemo(() => { const c = new CellMeasurerCache(cacheDefaults); c.visible_ids = {}; return c; }, [cacheDefaults]);
 
-    const cellPositionerConfig = useMemo(() => ({ cellMeasurerCache, columnCount, columnWidth, spacer: gutterSize }), [cellMeasurerCache, columnCount, columnWidth, gutterSize]);
-    const cellPositioner = useMemo(() => createMasonryCellPositioner(cellPositionerConfig), [cellPositionerConfig]);
+    // The history has a layout of its own (utils/timelineColumns).
+    const cellPositionerConfig = useMemo(() => (category === TAB_HISTORY
+        ? { cellMeasurerCache, sideOf: timelineSideAt, step: isTimelineCompact(columnWidth) ? 40 : 56, gap: 12 }
+        : { cellMeasurerCache, columnCount, columnWidth, spacer: gutterSize }
+    ), [category, timelineSideAt, cellMeasurerCache, columnCount, columnWidth, gutterSize]);
+    const cellPositioner = useMemo(() => (category === TAB_HISTORY ? createTimelinePositioner : createMasonryCellPositioner)(cellPositionerConfig), [cellPositionerConfig]);
 
     // ── Root measurement ───────────────────────────────────────────────
     // Same fix the shared hook (hooks/useMasonryGrid) already carries. Only
@@ -3061,7 +3109,14 @@ const Profile = ({ classes, settings, pathname, api }) => {
         return () => {};
     }, [category, tabData.loadMorePosts, tabData.loadMoreComments, tabData.loadMoreTimeline]);
 
-    const grid = useMasonryGrid({ windowWidth, windowHeight, isMobile, overscanByPixels, artworkAheadPx, loadMoreThreshold, category, loadMoreFn, isTabBusy: tabData.isTabBusy });
+    // The history's rows, for its layout and key mapper: refreshed during
+    // render, before the Masonry reads them. Cell 0 is the columns' heading,
+    // so the event of cell i is timeline[i - 1].
+    const timelineRef = useRef(tabData.timeline);
+    timelineRef.current = tabData.timeline;
+    const timelineSideAt = useCallback((i) => timelineRef.current?.[i - 1]?.side || COMMITTED, []);
+
+    const grid = useMasonryGrid({ windowWidth, windowHeight, isMobile, overscanByPixels, artworkAheadPx, loadMoreThreshold, category, loadMoreFn, isTabBusy: tabData.isTabBusy, timelineSideAt });
 
     // NSFW filtering for the posts tab: when the filter is ON (_nsfw_filter
     // truthy) drop posts flagged nsfw before the masonry sees them. Blur of
@@ -3677,10 +3732,15 @@ const Profile = ({ classes, settings, pathname, api }) => {
     }, [openCommentArtwork, api, profile.account]);
 
     const cellRendererTimeline = useCallback((data) => {
-        const {index, key, parent, style} = data; const ev = tabData.timeline[index|0]; if (!ev) return null;
+        const {index, key, parent, style} = data;
         style.width = columnWidth;
+        const compact = isTimelineCompact(columnWidth);
+        if (index === 0) return (<CellMeasurer cache={cellMeasurerCache} index={index} key={key} parent={parent}>
+            <TimelineHeading key={key} style={style} classes={classes} compact={compact} />
+        </CellMeasurer>);
+        const ev = tabData.timeline[index-1]; if (!ev) return null;
         return (<CellMeasurer cache={cellMeasurerCache} index={index} key={key} parent={parent}>
-            <TimelineEvent index={index} key={key} eventId={ev.id} style={style} event={ev} classes={classes} timeAgo={timeAgo} isLast={index>=tabData.timeline.length-1}
+            <TimelineEvent index={index} key={key} eventId={ev.id} style={style} event={ev} classes={classes} compact={compact}
                            onOpenProfile={onOpenProfileFromTimeline}
                            onOpenCommunity={onOpenCommunityFromTimeline}
                            onOpenPost={onOpenPostFromTimeline}
@@ -3745,14 +3805,12 @@ const Profile = ({ classes, settings, pathname, api }) => {
     const postsItemsRef = useRef(EMPTY_ITEMS);
     const commentsRef = useRef(tabData.comments);
     const repliesRef = useRef(tabData.replies);
-    const timelineRef = useRef(tabData.timeline);
     commentsRef.current = tabData.comments;
     repliesRef.current = tabData.replies;
-    timelineRef.current = tabData.timeline;
     const postsKeyMapper = useCallback((i) => { const e = postsItemsRef.current[i]; return e ? e.size.id : `missing_${i}`; }, []);
     const commentsKeyMapper = useCallback((i) => { const c = commentsRef.current?.[i]; return c ? c.date : `missing_${i}`; }, []);
     const repliesKeyMapper = useCallback((i) => { const r = repliesRef.current?.[i]; return r ? r.date : `missing_${i}`; }, []);
-    const timelineKeyMapper = useCallback((i) => { const ev = timelineRef.current?.[i]; return ev ? ev.id : `tl_${i}`; }, []);
+    const timelineKeyMapper = useCallback((i) => { if (i === 0) return "tl_heading"; const ev = timelineRef.current?.[i - 1]; return ev ? ev.id : `tl_${i}`; }, []);
     // What each cell's height depends on, per tab (the cards' own keys for
     // the posts grid, ROW_SHAPES for the lists): a row whose key changes —
     // an edit — is re-measured in place and the rows past it re-flow.
@@ -3766,7 +3824,7 @@ const Profile = ({ classes, settings, pathname, api }) => {
     }, []);
     const commentsLayoutKey = useCallback((i) => rowLayoutKey(TAB_COMMENTS, commentsRef.current?.[i], textEpochRef.current), []);
     const repliesLayoutKey = useCallback((i) => rowLayoutKey(TAB_REPLIES, repliesRef.current?.[i], textEpochRef.current), []);
-    const timelineLayoutKey = useCallback((i) => rowLayoutKey(TAB_HISTORY, timelineRef.current?.[i], textEpochRef.current), []);
+    const timelineLayoutKey = useCallback((i) => (i === 0 ? textEpochRef.current : rowLayoutKey(TAB_HISTORY, timelineRef.current?.[i - 1], textEpochRef.current)), []);
 
     // ── Posts grid entries: measured artworks + blog placeholders ──────
     // ImageMeasurer only sees artworks; this re-threads the blog entries in
@@ -3833,7 +3891,7 @@ const Profile = ({ classes, settings, pathname, api }) => {
         );
         else if (category === TAB_COMMENTS) body = (<div className={classes.masonry} key="comments"><MasonryExtended key="masonry-comments" {...masonryProps} cellCount={(tabData.comments||[]).length|0} items={tabData.comments} keyMapper={commentsKeyMapper} cellLayoutKey={commentsLayoutKey} cellMeasurerCache={grid.cellMeasurerCache} cellPositioner={grid.cellPositioner} cellRenderer={cellRendererComments} ref={grid.setMasonryRef(TAB_COMMENTS)} /></div>);
         else if (category === TAB_REPLIES) body = (<div className={classes.masonry} key="replies"><MasonryExtended key="masonry-replies" {...masonryProps} cellCount={(tabData.replies||[]).length|0} items={tabData.replies} keyMapper={repliesKeyMapper} cellLayoutKey={repliesLayoutKey} cellMeasurerCache={grid.cellMeasurerCache} cellPositioner={grid.cellPositioner} cellRenderer={cellRendererReplies} ref={grid.setMasonryRef(TAB_REPLIES)} /></div>);
-        else body = (<div className={`${classes.masonry} ${classes.masonryTimeline}`} key="timeline"><MasonryExtended key="masonry-timeline" {...masonryProps} cellCount={(tabData.timeline||[]).length|0} items={tabData.timeline} keyMapper={timelineKeyMapper} cellLayoutKey={timelineLayoutKey} cellMeasurerCache={grid.cellMeasurerCache} cellPositioner={grid.cellPositioner} cellRenderer={cellRendererTimeline} ref={grid.setMasonryRef(TAB_HISTORY)} /></div>);
+        else body = (<div className={`${classes.masonry} ${classes.masonryTimeline}`} key="timeline" style={{ "--tl-width": `${columnWidth}px` }}><MasonryExtended key="masonry-timeline" {...masonryProps} cellCount={tabData.timeline?.length ? tabData.timeline.length + 1 : 0} items={tabData.timeline} keyMapper={timelineKeyMapper} cellLayoutKey={timelineLayoutKey} cellMeasurerCache={grid.cellMeasurerCache} cellPositioner={grid.cellPositioner} cellRenderer={cellRendererTimeline} ref={grid.setMasonryRef(TAB_HISTORY)} /></div>);
     }
 
     // ── Sidebar/mobile props ───────────────────────────────────────────
