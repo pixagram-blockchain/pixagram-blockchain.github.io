@@ -66,6 +66,7 @@ import { sha512 } from '@noble/hashes/sha2.js';
 import { blake3 } from '@noble/hashes/blake3.js';
 import { randomBytes, bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
 import { CryptoUtils } from './crypto-utils.js';
+import { openArgon2Bench } from './argon2-bench.js';
 
 // ============================================
 // Constants
@@ -320,6 +321,19 @@ export async function initSecureVault(_initFn) {
 
 // Backward-compatible alias
 export const initPQVault = initSecureVault;
+
+// ============================================
+// Benchmark on this thread (autoTuneParams' fallback)
+// ============================================
+
+async function measureHere({ memoryKib, iterations, parallelism }) {
+    // SECURITY (v4.3 — L2): Random benchmark password instead of fixed 'bench1'
+    const testPassword = randomBytes(8);
+    const testSalt = randomBytes(16);
+    const start = performance.now();
+    await argon2idDerive(testPassword, testSalt, memoryKib, iterations, parallelism);
+    return performance.now() - start;
+}
 
 // ============================================
 // SecureVault Class
@@ -995,14 +1009,38 @@ export class SecureVault {
      * load during actual login).
      *
      * @param {number} [targetMs=1000] — Target wall-clock time for one derivation
-     * @returns {Promise<{ memoryKib, iterations, label, measuredMs }>}
+     * @returns {Promise<{ memoryKib, iterations, parallelism, label, measuredMs }>}
      */
     async autoTuneParams(targetMs = 1000) {
+        const best = await this.benchmarkParams(targetMs);
+        this.memoryKib = best.memoryKib;
+        this.iterations = best.iterations;
+        this.parallelism = best.parallelism;
+        return best;
+    }
+
+    /**
+     * The measuring half of autoTuneParams(): finds the profile and leaves the
+     * vault as it is. A vault that may already be sealing must not have its
+     * parameters changed under it, so a stale tune is refreshed through this
+     * and used from the next launch.
+     *
+     * The derivations run in a worker (argon2-bench.js), because each one is a
+     * single WASM call that would freeze the page for its whole duration. They
+     * run on this thread only where that worker cannot start.
+     *
+     * @param {number} [targetMs=1000] — Target wall-clock time for one derivation
+     * @param {object} [base] — Iterations and parallelism to measure with. Defaults
+     *   to the vault's; a vault running a restored profile passes the configured
+     *   ones, or the raised count of the 'low' profile would apply to them all.
+     * @returns {Promise<{ memoryKib, iterations, parallelism, label, measuredMs }>}
+     */
+    async benchmarkParams(targetMs = 1000, base = {}) {
         // FIX (v4.4 — P2): Each profile now includes parallelism so that
         // the benchmark actually tests the same parameters that will be used
         // for sealing. Also persists parallelism via this.parallelism.
-        const p = this.parallelism;
-        const i = this.iterations;
+        const p = base.parallelism ?? this.parallelism;
+        const i = base.iterations ?? this.iterations;
         const profiles = [
             { memoryKib: 131072, iterations: i, parallelism: p, label: 'ultra' },    // 128 MiB — modern desktop
             { memoryKib: 65536,  iterations: i, parallelism: p, label: 'high' },     //  64 MiB — high-end mobile / modest desktop
@@ -1014,34 +1052,26 @@ export class SecureVault {
             { memoryKib: 19456,  iterations: Math.max(i, LOW_MEMORY_ITERATIONS), parallelism: p, label: 'low' }, // 19 MiB — OWASP minimum, extra t compensates
         ];
 
-        const testSalt = randomBytes(16);
-        // SECURITY (v4.3 — L2): Random benchmark password instead of fixed 'bench1'
-        const testPassword = randomBytes(8);
+        const bench = await openArgon2Bench();
+        const measure = bench ? bench.measure : measureHere;
 
-        for (const profile of profiles) {
-            try {
-                const start = performance.now();
-                await argon2idDerive(testPassword, testSalt, profile.memoryKib, profile.iterations, profile.parallelism);
-                const elapsed = performance.now() - start;
-
-                if (elapsed <= targetMs * 1.5) {
-                    this.memoryKib = profile.memoryKib;
-                    this.iterations = profile.iterations;
-                    this.parallelism = profile.parallelism;
-                    return { ...profile, measuredMs: Math.round(elapsed) };
+        try {
+            for (const profile of profiles) {
+                try {
+                    const elapsed = await measure(profile);
+                    if (elapsed <= targetMs * 1.5) {
+                        return { ...profile, measuredMs: Math.round(elapsed) };
+                    }
+                } catch (e) {
+                    // WASM memory allocation can fail on high profiles — step down
+                    console.warn(`[SecureVault] autoTune: ${profile.label} failed:`, e.message || e);
                 }
-            } catch (e) {
-                // WASM memory allocation can fail on high profiles — step down
-                console.warn(`[SecureVault] autoTune: ${profile.label} failed:`, e.message || e);
-                continue;
             }
+        } finally {
+            bench?.close();
         }
 
-        const fallback = profiles[profiles.length - 1];
-        this.memoryKib = fallback.memoryKib;
-        this.iterations = fallback.iterations;
-        this.parallelism = fallback.parallelism;
-        return { ...fallback, measuredMs: -1 };
+        return { ...profiles[profiles.length - 1], measuredMs: -1 };
     }
 }
 
