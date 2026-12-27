@@ -783,7 +783,6 @@ const styles = theme => ({
         animationDuration: "2.14s",
         animationFillMode: "both",
         animationDelay: "0ms",
-        willChange: "background-position-x",
         "@global": {
             "@keyframes textGlow": {
                 "0%": {backgroundPositionX: "-150%"},

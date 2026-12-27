@@ -1766,8 +1766,10 @@ const styles = (theme) => ({
     },
     dismiss: {
         transformOrigin: "50% 50%",
-        animation: "$artDismiss 200ms cubic-bezier(0.4, 0, 1, 1) forwards",
-        willChange: "transform, opacity",
+        // No will-change on these one-shot animations: the browser gives the
+        // element its own layer while they run, 5 ms delay included, and
+        // drops it after. The hint kept the layer for as long as the class.
+        animation: "$artDismiss 200ms cubic-bezier(0.4, 0, 1, 1) 5ms both",
         backfaceVisibility: "hidden",
         "@global": {
             "@keyframes artDismiss": {
@@ -1779,8 +1781,7 @@ const styles = (theme) => ({
     },
     bounceAppear: {
         transformOrigin: "50% 50%",
-        animation: "$artBounceIn 400ms cubic-bezier(0.2, 0.9, 0.3, 1) forwards",
-        willChange: "transform, opacity",
+        animation: "$artBounceIn 400ms cubic-bezier(0.2, 0.9, 0.3, 1) 5ms both",
         backfaceVisibility: "hidden",
         contain: "layout style",
         "@global": {
@@ -1807,7 +1808,6 @@ const styles = (theme) => ({
         // opacity rather than filter: opacity() — compositor-only slide-in. The
         // reverse-hero fade-out (closingChrome) sits on the Card inside, so this
         // fill-mode `both` animation never holds the drawer against it.
-        willChange: "transform, opacity",
         animation: "$slideInFromRight both 500ms cubic-bezier(0.4, 0, 0.2, 1) 80ms",
         "@global": {
             "@keyframes slideInFromRight": {
@@ -2321,8 +2321,7 @@ const styles = (theme) => ({
      * the next post) restarts the animation: we remove the class, force
      * a reflow, then re-add it — that pattern is in setImgd. */
     blurFadeIn: {
-        animation: "$blurOpacityFade 1600ms cubic-bezier(0.2, 0.9, 0.3, 1) forwards",
-        willChange: "opacity",
+        animation: "$blurOpacityFade 1600ms cubic-bezier(0.2, 0.9, 0.3, 1) 5ms both",
         "@global": {
             "@keyframes blurOpacityFade": {
                 "0%":   { opacity: 0 },

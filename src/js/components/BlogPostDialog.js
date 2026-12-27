@@ -706,7 +706,6 @@ const styles = theme => ({
         position: "relative",
         width: "100%",
         height: "100%",
-        willChange: "transform",
         transition: "none",
     },
     coverImage: {
@@ -732,7 +731,6 @@ const styles = theme => ({
         left: 0,
         width: "100%",
         height: "100%",
-        willChange: "transform, filter",
         transition: "filter 300ms cubic-bezier(0.4, 0, 0.2, 1)",
     },
     coverOverlay: {
@@ -839,7 +837,10 @@ const styles = theme => ({
         backgroundColor: "#101010",
         borderRadius: "32px 32px 0px 0px !important",
         boxShadow: "0 20px 60px rgba(0,0,0,0.3)",
-        willChange: "transform",
+        // Own stacking context, without the layer `will-change: transform`
+        // kept for it: nothing moves this card, and that layer was as tall
+        // as the article.
+        isolation: "isolate",
         // Mobile: square top corners — the cover's bottom edge sits exactly
         // on the card (gap 0), so rounded corners would let the backdrop
         // peek through at the seam. !important mirrors the base rule (both
@@ -1414,12 +1415,12 @@ const styles = theme => ({
             backdropFilter: "brightness(0.5)",
             backgroundPosition: "center",
             backgroundRepeat: "no-repeat",
-            filter: "opacity(0)",
-            transition: "filter 225ms cubic-bezier(0.4, 0, 0.2, 1) 35ms",
+            opacity: 0,
+            transition: "opacity 225ms cubic-bezier(0.4, 0, 0.2, 1) 35ms",
         },
         "& .MuiAvatar-root:hover::after": {
-            filter: "opacity(1)",
-            transition: "filter 175ms cubic-bezier(0.4, 0, 0.2, 1) 5ms",
+            opacity: 1,
+            transition: "opacity 175ms cubic-bezier(0.4, 0, 0.2, 1) 5ms",
         }
     },
 });

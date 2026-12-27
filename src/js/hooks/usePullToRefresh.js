@@ -57,7 +57,7 @@ const createIndicator = () => {
         "margin-left:" + (-SIZE / 2) + "px", "border-radius:50%", "background:#1e1e1e",
         "box-shadow:0 2px 12px rgba(0,0,0,0.6)", "display:flex", "align-items:center",
         "justify-content:center", "z-index:1250", "pointer-events:none", "opacity:0",
-        `transform:translateY(${-SIZE}px)`, "will-change:transform,opacity",
+        `transform:translateY(${-SIZE}px)`,
     ].join(";");
     // 3/4 arc that fills with the pull progress.
     el.innerHTML =
@@ -95,7 +95,10 @@ export default function usePullToRefresh({ getContainer, onRefresh, enabled = tr
                 top = Math.max(0, r.top);
             }
             const progress = Math.max(0, Math.min(1, dist / THRESHOLD));
-            el.style.transition = animate ? "transform 220ms ease, opacity 220ms ease" : "none";
+            // Its own layer from the first pixel of a pull until it is put away:
+            // a hint left on would keep one for the rest of the visit.
+            el.style.willChange = dist > 0 ? "transform, opacity" : "";
+            el.style.transition = animate ? "transform 220ms ease 5ms, opacity 220ms ease 5ms" : "none";
             el.style.left = left + "px";
             el.style.top = top + "px";
             el.style.opacity = String(dist > 0 ? Math.min(1, 0.25 + progress) : 0);

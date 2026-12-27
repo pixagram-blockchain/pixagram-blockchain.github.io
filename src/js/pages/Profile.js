@@ -18,7 +18,7 @@ import usePullToRefresh from "../hooks/usePullToRefresh";
 import { usePictureDialog } from "../hooks/usePictureDialog";
 import { applyOptimisticVote, overlayPendingVote, overlayPendingVotes, mergeFreshVoteDataInto } from "../utils/voteSync";
 import { countUpvotes, countDownvotes } from "../utils/voteValue";
-import { idle, cancelIdle } from "../utils/idle";
+import { warm } from "../utils/idle";
 import { loadAvatars, rememberAccounts } from "../utils/avatarCache";
 import {
     EASE as E, TRANSITION_FAST as TF, TRANSITION_MEDIUM as TM,
@@ -220,17 +220,17 @@ const styles = theme => ({
         [theme.breakpoints.down("sm")]: {
             display: "block", position: "fixed", top: 0, left: 0, width: "100%", height: "100%",
             backgroundColor: "rgba(0, 0, 0, 0.55)", backdropFilter: "blur(2px)", WebkitBackdropFilter: "blur(2px)",
-            zIndex: 8, pointerEvents: "auto", transition: `opacity ${TE}, filter ${TE}`,
+            zIndex: 8, pointerEvents: "auto", transition: `opacity ${TE}`,
         },
     },
-    mobileBackdropHidden: { filter: "opacity(0)", pointerEvents: "none" },
-    mobileBackdropVisible: { filter: "opacity(1)" },
+    mobileBackdropHidden: { opacity: 0, pointerEvents: "none" },
+    mobileBackdropVisible: { opacity: 1 },
     viewMobileCard: {
         borderRadius: "21px", boxShadow: "none", transition: `all ${TF}`,
         "& .MuiCardHeader-avatar": { margin: "-16px 16px -16px -16px" },
         "& .MuiCardHeader-title": { transition: `all ${TF}` },
         "& .MuiCardHeader-content": { width: "calc(100% - 104px)", transition: `all ${TF}` },
-        "& .MuiCardHeader-subheader": { filter: "opacity(1)", transition: `all ${TF}`, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
+        "& .MuiCardHeader-subheader": { opacity: 1, transition: `all ${TF}`, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
         "& svg": { transition: `transform ${TF}` },
     },
     // The create FAB — desktop only. On mobile the create action is the circle
@@ -255,7 +255,7 @@ const styles = theme => ({
                     "9%": { transform: "scale(1)" },
                 }},
             transition: `background ${TM}`,
-            "& .MuiTouchRipple-root": { filter: "opacity(1)", "& .MuiTouchRipple-child": { backgroundImage: `radial-gradient(circle at 50% 50%, magenta 0%, blue 20%, cyan 40%, green 60%, yellow 80%, red 100%)` } },
+            "& .MuiTouchRipple-root": { opacity: 1, "& .MuiTouchRipple-child": { backgroundImage: `radial-gradient(circle at 50% 50%, magenta 0%, blue 20%, cyan 40%, green 60%, yellow 80%, red 100%)` } },
         },
         "& .MuiButtonBase-root:hover": { background: "#ffffff", boxShadow: "0 0 8px #ffffff88, 0 0 16px #ffffffcc" },
         "& .MuiTouchRipple-child": { backgroundImage: RIPPLE },
@@ -267,13 +267,13 @@ const styles = theme => ({
         "& .MuiCardHeader-avatar": { margin: "-16px 16px -16px -16px" },
         "& .MuiCardHeader-title": { fontSize: "1.225rem", transition: `all ${TF}`, "& > span > span:last-child": { display: "block" } },
         "& .MuiCardHeader-content": { width: "calc(100% - 40px)", transition: `all ${TF}` },
-        "& .MuiCardHeader-subheader": { filter: "opacity(0)", height: 0, transition: `all ${TF}`, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
+        "& .MuiCardHeader-subheader": { opacity: 0, height: 0, transition: `all ${TF}`, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
         "& svg": { transition: `transform ${TF}` },
     },
     viewRight: {
         zIndex: 1, width: "374px", margin: "21px 16px", position: "absolute", right: 0, top: 0,
         height: "calc(100% - 42px)", boxSizing: "border-box", animation: `$slideInFromRight ${TE}`,
-        "@global": { "@keyframes slideInFromRight": { "0%": { transform: "translateX(384px)", filter: "opacity(0)" }, "100%": { transform: "translateY(0px)", filter: "opacity(1)" } } },
+        "@global": { "@keyframes slideInFromRight": { "0%": { transform: "translateX(384px)", opacity: 0 }, "100%": { transform: "translateY(0px)", opacity: 1 } } },
         [theme.breakpoints.down("sm")]: { display: "none" }, display: "flex", flexDirection: "column", gap: "21px",
     },
     viewRightTopCard: { width: "100%", borderRadius: "32px", background: "#101010" },
@@ -361,7 +361,7 @@ const styles = theme => ({
         position: "absolute", left: "50%", top: "50%", width: BULGE_D, height: BULGE_D, margin: `${-BULGE_D / 2}px 0 0 ${-BULGE_D / 2}px`, borderRadius: "50%", color: "#f6f6f6",
         transition: `background-color 225ms ${E} 0ms, color 200ms linear 0ms`,
         animation: `$profileTabCreateIn 225ms ${E} 0ms`,
-        "@global": { "@keyframes profileTabCreateIn": { "0%": { filter: "opacity(0)", transform: "scale(0.6)" }, "100%": { filter: "opacity(1)", transform: "scale(1)" } } },
+        "@global": { "@keyframes profileTabCreateIn": { "0%": { opacity: 0, transform: "scale(0.6)" }, "100%": { opacity: 1, transform: "scale(1)" } } },
         "& .MuiSvgIcon-root": { fontSize: "1.75rem" },
         "&:hover": { backgroundColor: "rgba(255,255,255,0.06)" },
         "@media (hover: none)": { "&:hover": { backgroundColor: "transparent" } },
@@ -425,7 +425,7 @@ const styles = theme => ({
         "& > div": { paddingBottom: 144 },
     },
     inline: { display: 'inline' },
-    emptyState: { display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: "100%", minHeight: "calc(var(--app-h, 100vh) - 200px)", padding: "48px 24px", textAlign: "center", userSelect: "none", animation: `$fadeIn 600ms ${E} 0ms`, "@global": { "@keyframes fadeIn": { "0%": { filter: "opacity(0)", transform: "translateY(24px)" }, "100%": { filter: "opacity(1)", transform: "translateY(0px)" } } } },
+    emptyState: { display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: "100%", minHeight: "calc(var(--app-h, 100vh) - 200px)", padding: "48px 24px", textAlign: "center", userSelect: "none", animation: `$fadeIn 600ms ${E} 0ms`, "@global": { "@keyframes fadeIn": { "0%": { opacity: 0, transform: "translateY(24px)" }, "100%": { opacity: 1, transform: "translateY(0px)" } } } },
     emptyStateIcon: { width: 96, height: 96, borderRadius: "32px", backgroundColor: "#1a1a1a", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 24, "& svg": { width: 48, height: 48, color: "#444" } },
     emptyStateTitle: { fontFamily: '"Industry Book", "Normative Pro", sans-serif', fontSize: "1.375rem", fontWeight: "bold", color: "#c7c7c7", marginBottom: 8 },
     emptyStateSubtitle: { fontSize: "0.925rem", color: "#666", maxWidth: 360, lineHeight: 1.5 },
@@ -3314,8 +3314,7 @@ const Profile = ({ classes, settings, pathname, api }) => {
     useEffect(() => { closeTxInspector(); }, [parsed.username, category, closeTxInspector]);
     useEffect(() => {
         if (txInspectorMounted || category !== TAB_HISTORY) return undefined;
-        const id = idle(() => { loadTxInspector().catch(() => {}); });
-        return () => cancelIdle(id);
+        return warm(() => { loadTxInspector().catch(() => {}); });
     }, [txInspectorMounted, category]);
 
     // ── Profile picture viewer ─────────────────────────────────────────
@@ -3333,8 +3332,7 @@ const Profile = ({ classes, settings, pathname, api }) => {
     }, [pictureNav.open]);
     useEffect(() => {
         if (pictureDialogMounted) return;
-        const id = idle(() => { loadPictureDialog().catch(() => {}); });
-        return () => cancelIdle(id);
+        return warm(() => { loadPictureDialog().catch(() => {}); });
     }, [pictureDialogMounted]);
     // The wallet FAB steps aside for the whole viewer session — out before
     // the picture takes off (the dialog waits for it), still out while the
@@ -3491,8 +3489,7 @@ const Profile = ({ classes, settings, pathname, api }) => {
     // open (cold-entry /@user/wallet), since React.lazy is loading it anyway.
     useEffect(() => {
         if (walletOpen || !profile.isOwnProfile) return;
-        const id = idle(() => { loadWalletDialog().catch(() => {}); });
-        return () => cancelIdle(id);
+        return warm(() => { loadWalletDialog().catch(() => {}); });
     }, [walletOpen, profile.isOwnProfile]);
 
     // Mount the (now-lazy) create dialog on first open and keep it mounted —
@@ -3510,8 +3507,7 @@ const Profile = ({ classes, settings, pathname, api }) => {
     // never fetch it. Skipped once open (React.lazy is loading it anyway).
     useEffect(() => {
         if (createArtworkOpen || !profile.isOwnProfile) return;
-        const id = idle(() => { loadNewPost().catch(() => {}); });
-        return () => cancelIdle(id);
+        return warm(() => { loadNewPost().catch(() => {}); });
     }, [createArtworkOpen, profile.isOwnProfile]);
 
     // The open post goes to exactly one viewer, picked by postNav.postKind.
@@ -3540,16 +3536,14 @@ const Profile = ({ classes, settings, pathname, api }) => {
     const hasBlogCards = measurablePosts !== visiblePosts;
     useEffect(() => {
         if (blogDialogMounted || !hasBlogCards) return;
-        const id = idle(() => { loadBlogPostDialog().catch(() => {}); });
-        return () => cancelIdle(id);
+        return warm(() => { loadBlogPostDialog().catch(() => {}); });
     }, [blogDialogMounted, hasBlogCards]);
 
     // Warm the post-viewer chunk on idle for EVERYONE (anyone can open a post),
     // so the open-from-card transition isn't gated on a cold chunk fetch.
     useEffect(() => {
         if (postDialogMounted) return;
-        const id = idle(() => { loadPostDialog().catch(() => {}); });
-        return () => cancelIdle(id);
+        return warm(() => { loadPostDialog().catch(() => {}); });
     }, [postDialogMounted]);
 
     const handleEditClose = useCallback(() => { setEditOpen(false); profile.refreshAccount(); }, [profile.refreshAccount]);
@@ -3650,8 +3644,7 @@ const Profile = ({ classes, settings, pathname, api }) => {
     }, [editPostData, deletePostData]);
     useEffect(() => {
         if (ownPostDialogsMounted || !profile.isOwnProfile) return;
-        const id = idle(() => { loadOwnPostDialogs().catch(() => {}); });
-        return () => cancelIdle(id);
+        return warm(() => { loadOwnPostDialogs().catch(() => {}); });
     }, [ownPostDialogsMounted, profile.isOwnProfile]);
     // Broadcasts emit content_updated / content_deleted → the tab listeners
     // above refetch after the chain-indexing debounce.

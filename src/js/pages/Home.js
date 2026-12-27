@@ -89,23 +89,25 @@ const styles = theme => ({
     // do resolve — that is how Index's rainbow is written, checked against
     // MUI's JSS preset.) The unreferenced hueRotate / slideUpFade /
     // slideRightFade globals were removed in an earlier pass.
+    // The idle bounce of the call-to-action, in two halves that share their
+    // timing: the pill moves (bounce), and the stronger glow behind it moves
+    // along and fades in and out (bounceGlow). Transform and opacity only, so
+    // the compositor runs both. Animating the pill's box-shadow instead kept
+    // the main thread restyling the page on every frame of the whole cycle,
+    // the 88% where nothing moves included.
+    "@keyframes bounce": {
+        "0%": { transform: "scale(1) translateY(0px)" },
+        "4%": { transform: "scale(1.08) translateY(-2px)" },
+        "8%": { transform: "scale(0.98) translateY(1px)" },
+        "12%": { transform: "scale(1) translateY(0px)" },
+        "100%": { transform: "scale(1) translateY(0px)" },
+    },
     "@keyframes bounceGlow": {
-        "0%": {
-            boxShadow: "0 0 12px #ffffff66, 0 0 24px #ffffff99, 0 4px 20px rgba(0,0,0,0.2)",
-            transform: "scale(1) translateY(0px)"
-        },
-        "4%": {
-            boxShadow: "0 0 20px #ffffff88, 0 0 40px #ffffffbb, 0 8px 30px rgba(0,0,0,0.3)",
-            transform: "scale(1.08) translateY(-2px)"
-        },
-        "8%": {
-            boxShadow: "0 0 8px #ffffff44, 0 0 16px #ffffff77, 0 2px 15px rgba(0,0,0,0.15)",
-            transform: "scale(0.98) translateY(1px)"
-        },
-        "12%": {
-            boxShadow: "0 0 12px #ffffff66, 0 0 24px #ffffff99, 0 4px 20px rgba(0,0,0,0.2)",
-            transform: "scale(1) translateY(0px)"
-        },
+        "0%": { opacity: 0, transform: "scale(1) translateY(0px)" },
+        "4%": { opacity: 0.6, transform: "scale(1.08) translateY(-2px)" },
+        "8%": { opacity: 0, transform: "scale(0.98) translateY(1px)" },
+        "12%": { opacity: 0, transform: "scale(1) translateY(0px)" },
+        "100%": { opacity: 0, transform: "scale(1) translateY(0px)" },
     },
     // (No `pulseHover` keyframes anymore — see homeActionLift.)
     // Artwork reveal: one keyframes, staggered per tile by animation-delay
@@ -128,15 +130,15 @@ const styles = theme => ({
     },
     "@keyframes spiralReveal": {
         "0%": {
-            filter: "opacity(0)",
+            opacity: 0,
             transform: "translate(50%, 50%) scale(0) rotate(180deg)"
         },
         "60%": {
-            filter: "opacity(0.8)",
+            opacity: 0.8,
             transform: "translate(-15%, -30%) scale(1.1) rotate(10deg)"
         },
         "100%": {
-            filter: "opacity(1)",
+            opacity: 1,
             transform: "translate(-25%, -50%) scale(1) rotate(0deg)"
         },
     },
@@ -280,16 +282,16 @@ const styles = theme => ({
         // The old `filter: grayscale(1) !important` is gone: it existed only
         // to desaturate the rainbow ripple (everything else in here is already
         // achromatic) and it cost a filter stacking layer that every frame of
-        // the infinite bounceGlow animation had to be composited through. The
+        // the infinite bounce animation had to be composited through. The
         // ripple gradients below are now grey AT THE SOURCE (exact
         // grayscale(1) luminance of the brand colors), same rendered pixels.
     },
     // ── CTA hover, as transitions ──
-    // The hover used to SWAP animations on homeActionGroup (bounceGlow →
+    // The hover used to SWAP animations on homeActionGroup (the bounce →
     // pulseHover). A CSS animation owns its properties outright, so neither
     // edge could ever be eased: entering restarted from pulseHover's 0% (a
     // snap if the idle bounce was mid-flight) and leaving snapped straight
-    // from the lifted pose back to bounceGlow's 0%. Now the two motions live
+    // from the lifted pose back to the bounce's 0%. Now the two motions live
     // on two elements: the idle bounce stays an animation on the group, and
     // this wrapper owns the hover lift as plain transitions — eased both
     // ways, reversible mid-flight. The stronger hover glow is a pre-painted
@@ -306,7 +308,21 @@ const styles = theme => ({
         transform: "translate3d(0, 0, 0) scale(1)",
         // Leaving: a calm settle back, no overshoot.
         transition: `transform 520ms ${EASE_OUT}`,
-        willChange: "transform",
+        // The bounce's glow (see bounceGlow), behind the pill.
+        "&::after": {
+            content: "''",
+            position: "absolute",
+            top: 0,
+            right: 0,
+            bottom: 0,
+            left: 0,
+            zIndex: -1,
+            borderRadius: "inherit",
+            pointerEvents: "none",
+            boxShadow: "0 0 20px #ffffff88, 0 0 40px #ffffffbb, 0 8px 30px rgba(0,0,0,0.3)",
+            opacity: 0,
+            animation: "$bounceGlow 4s cubic-bezier(0.25, 0.46, 0.45, 0.94) 1.5s infinite both",
+        },
         "&::before": {
             content: "''",
             position: "absolute",
@@ -338,7 +354,7 @@ const styles = theme => ({
             // The idle bounce holds still under the cursor — paused where it
             // is (it rests 88% of its cycle), resumed from the same frame on
             // leave. No restart, no snap.
-            "&:hover $homeActionGroup": {
+            "&:hover $homeActionGroup, &:hover::after": {
                 animationPlayState: "paused",
             },
         },
@@ -351,18 +367,13 @@ const styles = theme => ({
         transform: "scale(1)",
         // No `transition: all` anymore: every property it could have eased is
         // owned by the bounce animation, and the hover moved to the wrapper.
-        animationName: "$bounceGlow",
+        animationName: "$bounce",
         animationTimingFunction: "cubic-bezier(0.25, 0.46, 0.45, 0.94)",
         animationDuration: "4s",
         animationFillMode: "both",
         animationDelay: "1.5s",
         animationIterationCount: "infinite",
         boxShadow: "0 0 12px #ffffff66, 0 0 24px #ffffff99, 0 4px 20px rgba(0,0,0,0.2)",
-        // box-shadow can't be composited, so hinting it bought nothing and
-        // cost an over-allocated layer; transform is the useful hint. The
-        // shadow keyframes still repaint, but only ~0.5 s out of every 4 s
-        // cycle (12% → 100% holds the base values).
-        willChange: "transform",
     },
     homeActionLearn: {
         background: "white",

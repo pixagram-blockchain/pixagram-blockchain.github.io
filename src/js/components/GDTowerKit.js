@@ -451,11 +451,21 @@ const styles = () => ({
     },
     skeleton: {
         borderRadius: "12px",
-        background: "linear-gradient(90deg, #141414 0%, #1a1a1a 50%, #141414 100%)",
-        backgroundSize: "200% 100%",
-        animation: "$shimmer 1.4s ease-in-out infinite"
+        background: "#141414",
+        position: "relative",
+        overflow: "hidden",
+        // The band is moved with a transform, which the compositor runs. A
+        // moving background-position repainted every block on every frame, for
+        // as long as the figures took to load.
+        "&::after": {
+            content: '""',
+            position: "absolute",
+            top: 0, right: 0, bottom: 0, left: 0,
+            background: "linear-gradient(90deg, transparent 0%, #1a1a1a 50%, transparent 100%)",
+            animation: "$shimmer 1.4s ease-in-out 5ms infinite both"
+        }
     },
-    "@keyframes shimmer": { "0%": { backgroundPosition: "200% 0" }, "100%": { backgroundPosition: "-200% 0" } },
+    "@keyframes shimmer": { "0%": { transform: "translateX(-100%)" }, "100%": { transform: "translateX(100%)" } },
     // legend swatch for bars and areas: a small rounded block, as the mark is
     swatchBlock: { display: "inline-block", width: "10px", height: "10px", borderRadius: "3px", flex: "0 0 auto" },
     // compact stats for narrow places (profile sidebar, wallet, follow list)

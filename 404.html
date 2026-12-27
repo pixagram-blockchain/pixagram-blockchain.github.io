@@ -38,10 +38,13 @@
     <link rel="dns-prefetch" href="https://pixa-image-service.p1x4.workers.dev">
 
     <!-- Font CSS: still injected as stylesheets via JS below (so they never
-         render-block), but their fetches now start at HTML parse. -->
-    <link rel="preload" href="/src/fonts/industry/index.css" as="style">
-    <link rel="preload" href="/src/fonts/normative/index.css" as="style">
-    <link rel="preload" href="/src/fonts/redhat/index.css" as="style">
+         render-block), but their fetches now start at HTML parse. At low
+         priority: a stylesheet preload is otherwise fetched ahead of the
+         script above, and there is no text to set in these fonts until that
+         script has run. -->
+    <link rel="preload" href="/src/fonts/industry/index.css" as="style" fetchpriority="low">
+    <link rel="preload" href="/src/fonts/normative/index.css" as="style" fetchpriority="low">
+    <link rel="preload" href="/src/fonts/redhat/index.css" as="style" fetchpriority="low">
 
     <!-- OPTIONAL — verify in the /client/ build output first:
          client.js now names its warm imports via webpackChunkName. IF the
@@ -230,8 +233,22 @@
             background-size: 400% 150%;
             background-position: 50% 25%;
             background-repeat: no-repeat;
-            will-change: transform, opacity;
-            animation: rip-up 1250ms cubic-bezier(0.4, 0, 0.2, 1) 0ms 1 forwards;
+            /* One full-screen layer for the length of the scan. No will-change
+               (a running animation gets its layer by itself), and once it is
+               over rip-up-end takes the box out of rendering: at opacity 0
+               this 400% x 150% gradient still kept a layer, above the whole
+               app, for the rest of the visit. A separate animation, because
+               visibility inside rip-up would take that one off the
+               compositor. */
+            animation:
+                    rip-up 1250ms cubic-bezier(0.4, 0, 0.2, 1) 5ms 1 both,
+                    rip-up-end 1ms linear 1255ms 1 forwards;
+        }
+
+        /* Hidden at both ends: visibility stays "visible" all the way between
+           two different values. */
+        @keyframes rip-up-end {
+            from, to { visibility: hidden; }
         }
 
         @keyframes rip-up {
@@ -417,6 +434,7 @@
             fonts.forEach(href => {
                 const link = document.createElement('link');
                 link.rel = 'stylesheet';
+                link.setAttribute('fetchpriority', 'low'); // as in its preload
                 link.href = href;
                 document.head.appendChild(link);
             });

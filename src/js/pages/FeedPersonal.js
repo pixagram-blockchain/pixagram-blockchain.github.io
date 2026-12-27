@@ -10,7 +10,7 @@ import { CellMeasurer } from "@pixagram/virtualized/dist/es/index";
 import MasonryExtended from "../components/MasonryExtended";
 import useWindowDimensions from "../hooks/useWindowDimensions";
 import useMasonryGrid, { GUTTER_SIZE, useCellExit, DELETE_EXIT_DELAY_MS } from "../hooks/useMasonryGrid";
-import { idle, cancelIdle } from "../utils/idle";
+import { warm } from "../utils/idle";
 import viewCache, { postsSignature, sameAuthors } from "../utils/viewCache";
 import { loadAvatars } from "../utils/avatarCache";
 import useVoteSync from "../hooks/useVoteSync";
@@ -95,7 +95,7 @@ const NO_POST = Object.freeze({});
 const styles = theme => ({
     mainFab: {
         animation: `$slideInFromBottom 300ms ${EASE} 0ms`,
-        "@global": { "@keyframes slideInFromBottom": { "0%": { transform: "translateY(160px)", filter: "opacity(0)" }, "100%": { transform: "translateY(0px)", filter: "opacity(1)" } } },
+        "@global": { "@keyframes slideInFromBottom": { "0%": { transform: "translateY(160px)", opacity: 0 }, "100%": { transform: "translateY(0px)", opacity: 1 } } },
         // env() lifts the FAB above the Android gesture nav bar when Chrome
         // draws edge-to-edge (Android 15+); resolves to 0px everywhere else.
         position: "fixed", right: 16, bottom: "calc(16px + env(safe-area-inset-bottom, 0px))",
@@ -104,7 +104,7 @@ const styles = theme => ({
             // Plain colour, no mixBlendMode: "overlay" (that blended the fixed
             // button with the scrolling feed on every frame).
             borderRadius: "32px", background: "#f6f6f6", transition: `background 225ms ${EASE} 75ms`,
-            "& .MuiTouchRipple-root": { filter: "opacity(1)", "& .MuiTouchRipple-child": { backgroundImage: `radial-gradient(circle at 50% 50%, magenta 0%, blue 20%, cyan 40%, green 60%, yellow 80%, red 100%)` } },
+            "& .MuiTouchRipple-root": { opacity: 1, "& .MuiTouchRipple-child": { backgroundImage: `radial-gradient(circle at 50% 50%, magenta 0%, blue 20%, cyan 40%, green 60%, yellow 80%, red 100%)` } },
         },
         "& .MuiButtonBase-root:hover": { background: "white", transition: `background 225ms ${EASE} 5ms` },
         "& .MuiFab-extended": { padding: "0 24px", height: 64, fontSize: "1.125rem" },
@@ -1473,8 +1473,7 @@ const FeedPersonal = ({ classes, settings, pathname, api }) => {
     // Skipped once the dialog is open (React.lazy is loading it anyway).
     useEffect(() => {
         if (postNav.createDialogOpen || !loggedInUser) return;
-        const id = idle(() => { loadNewPost().catch(() => {}); });
-        return () => cancelIdle(id);
+        return warm(() => { loadNewPost().catch(() => {}); });
     }, [postNav.createDialogOpen, loggedInUser]);
 
     // The open post goes to exactly one viewer, picked by postNav.postKind.
@@ -1503,8 +1502,7 @@ const FeedPersonal = ({ classes, settings, pathname, api }) => {
     const hasBlogCards = measurablePosts !== visiblePosts;
     useEffect(() => {
         if (blogDialogMounted || !hasBlogCards) return;
-        const id = idle(() => { loadBlogPostDialog().catch(() => {}); });
-        return () => cancelIdle(id);
+        return warm(() => { loadBlogPostDialog().catch(() => {}); });
     }, [blogDialogMounted, hasBlogCards]);
 
     // Warm the post-viewer chunk on idle for EVERYONE (anyone can view a post),
@@ -1512,8 +1510,7 @@ const FeedPersonal = ({ classes, settings, pathname, api }) => {
     // Skipped once mounted (React.lazy is fetching it anyway).
     useEffect(() => {
         if (postDialogMounted) return;
-        const id = idle(() => { loadPostDialog().catch(() => {}); });
-        return () => cancelIdle(id);
+        return warm(() => { loadPostDialog().catch(() => {}); });
     }, [postDialogMounted]);
 
     // Force masonry update when posts change — and when the account resolves
@@ -1747,8 +1744,7 @@ const FeedPersonal = ({ classes, settings, pathname, api }) => {
     }, [editPostData, deletePostData]);
     useEffect(() => {
         if (ownPostDialogsMounted || !loggedInUser) return;
-        const id = idle(() => { loadOwnPostDialogs().catch(() => {}); });
-        return () => cancelIdle(id);
+        return warm(() => { loadOwnPostDialogs().catch(() => {}); });
     }, [ownPostDialogsMounted, loggedInUser]);
 
     // ── Masonry entries: measured artworks + blog placeholders ─────────

@@ -17,7 +17,7 @@ import usePullToRefresh from "../hooks/usePullToRefresh";
 import { usePictureDialog } from "../hooks/usePictureDialog";
 import { applyOptimisticVote, overlayPendingVote, overlayPendingVotes, mergeFreshVoteDataInto } from "../utils/voteSync";
 import { cachedAvatars, loadAvatars } from "../utils/avatarCache";
-import { idle, cancelIdle } from "../utils/idle";
+import { warm } from "../utils/idle";
 import { parseRules } from "../utils/community-rules";
 import { enrichPostForBlogCard, extractJsonMeta } from "../utils/blogCard";
 import { forgetPortalTitle } from "../utils/portal";
@@ -121,8 +121,8 @@ const tabBaseStyles = (bg) => ({
 });
 
 const slideKeyframe = (axis, from) => ({
-    "0%": { transform: `translate${axis}(${from}px)`, filter: "opacity(0)" },
-    "100%": { transform: `translate${axis}(0px)`, filter: "opacity(1)" },
+    "0%": { transform: `translate${axis}(${from}px)`, opacity: 0 },
+    "100%": { transform: `translate${axis}(0px)`, opacity: 1 },
 });
 
 // ── Write FAB "make way" choreography for the picture viewer ────────────
@@ -182,18 +182,18 @@ const styles = (theme) => ({
         [theme.breakpoints.down("sm")]: {
             display: "block", position: "fixed", top: 0, left: 0, width: "100%", height: "100%",
             backgroundColor: "rgba(0, 0, 0, 0.55)", backdropFilter: "blur(2px)", WebkitBackdropFilter: "blur(2px)",
-            zIndex: 8, pointerEvents: "auto", transition: `opacity ${TRANSITION_ENTRY}, filter ${TRANSITION_ENTRY}`,
+            zIndex: 8, pointerEvents: "auto", transition: `opacity ${TRANSITION_ENTRY}`,
         },
     },
-    mobileBackdropHidden: { filter: "opacity(0)", pointerEvents: "none" },
-    mobileBackdropVisible: { filter: "opacity(1)" },
+    mobileBackdropHidden: { opacity: 0, pointerEvents: "none" },
+    mobileBackdropVisible: { opacity: 1 },
     viewMobileCard: {
         borderRadius: "0px", boxShadow: "none", transition: `all ${TRANSITION_FAST}`,
         "& .MuiCardHeader-avatar": { margin: "-16px 16px -16px -16px" },
         "& .MuiCardHeader-title": { transition: `all ${TRANSITION_FAST}` },
         "& .MuiCardHeader-content": { width: "calc(100% - 104px)", transition: `all ${TRANSITION_FAST}` },
         "& .MuiCardHeader-subheader": {
-            filter: "opacity(1)", transition: `all ${TRANSITION_FAST}`,
+            opacity: 1, transition: `all ${TRANSITION_FAST}`,
             whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
         },
         "& svg": { transition: `transform ${TRANSITION_FAST}` },
@@ -205,7 +205,7 @@ const styles = (theme) => ({
         "& .MuiCardHeader-title": { fontSize: "1.225rem", transition: `all ${TRANSITION_FAST}` },
         "& .MuiCardHeader-content": { width: "calc(100% - 40px)", transition: `all ${TRANSITION_FAST}` },
         "& .MuiCardHeader-subheader": {
-            filter: "opacity(0)", height: 0, transition: `all ${TRANSITION_FAST}`,
+            opacity: 0, height: 0, transition: `all ${TRANSITION_FAST}`,
             whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
         },
         "& svg": { transition: `transform ${TRANSITION_FAST}` },
@@ -234,7 +234,7 @@ const styles = (theme) => ({
             },
             transition: `background ${TRANSITION_MEDIUM}`,
             "& .MuiTouchRipple-root": {
-                filter: "opacity(1)",
+                opacity: 1,
                 "& .MuiTouchRipple-child": { backgroundImage: RAINBOW_RIPPLE_SIMPLE },
             },
         },
@@ -249,8 +249,8 @@ const styles = (theme) => ({
             "& .MuiButtonBase-root": { width: 64, height: 64 },
             "@global": {
                 "@keyframes slideInFromBottom": {
-                    "0%": { transform: "translateX(50%) translateY(160px)", filter: "opacity(0)" },
-                    "100%": { transform: "translateX(50%) translateY(0px)", filter: "opacity(1)" },
+                    "0%": { transform: "translateX(50%) translateY(160px)", opacity: 0 },
+                    "100%": { transform: "translateX(50%) translateY(0px)", opacity: 1 },
                 },
             },
         },
@@ -1913,8 +1913,7 @@ const Community = ({ classes, settings, pathname, api }) => {
     }, [pictureNav.open]);
     useEffect(() => {
         if (pictureDialogMounted) return;
-        const id = idle(() => { loadPictureDialog().catch(() => {}); });
-        return () => cancelIdle(id);
+        return warm(() => { loadPictureDialog().catch(() => {}); });
     }, [pictureDialogMounted]);
     // The write FAB steps aside for the whole viewer session — out before
     // the picture takes off (the dialog waits for it), still out while the
@@ -2094,8 +2093,7 @@ const Community = ({ classes, settings, pathname, api }) => {
     // /<community>/<sort>/editor), since React.lazy is loading it anyway.
     useEffect(() => {
         if (editorOpen || !loggedInUser) return;
-        const id = idle(() => { loadTextEditorDialog().catch(() => {}); });
-        return () => cancelIdle(id);
+        return warm(() => { loadTextEditorDialog().catch(() => {}); });
     }, [editorOpen, loggedInUser]);
     const toggleMobileCard = useCallback(() => setMobileCardExpanded(prev => !prev), []);
     const closeMobileCard = useCallback(() => setMobileCardExpanded(false), []);
@@ -2192,8 +2190,7 @@ const Community = ({ classes, settings, pathname, api }) => {
     // fetch. Skipped once mounted (React.lazy is fetching it anyway).
     useEffect(() => {
         if (blogDialogMounted) return;
-        const id = idle(() => { loadBlogPostDialog().catch(() => {}); });
-        return () => cancelIdle(id);
+        return warm(() => { loadBlogPostDialog().catch(() => {}); });
     }, [blogDialogMounted]);
 
     // Mount the (now-lazy) edit/delete dialogs on first use and keep them
@@ -2205,8 +2202,7 @@ const Community = ({ classes, settings, pathname, api }) => {
     }, [editPostData, deletePostData]);
     useEffect(() => {
         if (ownPostDialogsMounted || !loggedInUser) return;
-        const id = idle(() => { loadOwnPostDialogs().catch(() => {}); });
-        return () => cancelIdle(id);
+        return warm(() => { loadOwnPostDialogs().catch(() => {}); });
     }, [ownPostDialogsMounted, loggedInUser]);
 
     // ── Moderation (flag / mute / unmute / pin / unpin) ────────────────

@@ -184,8 +184,7 @@ const styles = theme => ({
         fontSize: '0.8rem',
         lineHeight: 1,
         color: '#eee', // soft green; set to '#eee' to match the monochrome palette
-        willChange: 'transform, opacity',
-        animation: '$floatUp 800ms cubic-bezier(0.22, 1, 0.36, 1) both',
+        animation: '$floatUp 800ms cubic-bezier(0.22, 1, 0.36, 1) 5ms both',
     },
     floatDown: {
         position: 'absolute',
@@ -199,8 +198,7 @@ const styles = theme => ({
         fontSize: '0.8rem',
         lineHeight: 1,
         color: '#eee', // soft red; set to '#eee' to match the monochrome palette
-        willChange: 'transform, opacity',
-        animation: '$floatDown 800ms cubic-bezier(0.22, 1, 0.36, 1) both',
+        animation: '$floatDown 800ms cubic-bezier(0.22, 1, 0.36, 1) 5ms both',
     },
 });
 
