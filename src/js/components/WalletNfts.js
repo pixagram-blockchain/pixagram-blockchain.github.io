@@ -662,9 +662,10 @@ const styles = {
         width: "100%",
         marginTop: 16,
     },
-    // PaperCard's surface; lighter on hover where that one goes black, the
-    // wallet being black already. Placed by a transform, so a card that stays
-    // when the filter changes glides to where it now goes.
+    // PaperCard's surface, and as there the whole card goes black on hover: the
+    // box behind the artwork too, which shows through a transparent one and
+    // around one that does not fill it. Placed by a transform, so a card that
+    // stays when the filter changes glides to where it now goes.
     card: {
         position: "absolute",
         top: 0,
@@ -675,8 +676,8 @@ const styles = {
         backgroundColor: "#101010",
         cursor: "pointer",
         transition: `transform 260ms ${EASE}, background-color 225ms ${EASE}`,
-        "&:hover": {
-            backgroundColor: "#1a1a1a",
+        "&:hover, &:hover $artwork": {
+            backgroundColor: "#000000",
         },
         [REDUCED_MOTION]: {
             transition: "none",
@@ -736,6 +737,10 @@ const styles = {
         overflow: "hidden",
         backgroundColor: "#0a0a0a",
         color: "#3a3a3a",
+        transition: `background-color 225ms ${EASE}`,
+        [REDUCED_MOTION]: {
+            transition: "none",
+        },
         "& > img": {
             display: "block",
             width: "100%",
