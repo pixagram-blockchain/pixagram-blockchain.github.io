@@ -154,6 +154,8 @@ import { cssBackgroundImage } from "../utils/safeUrl";
 import { readFeedSeen, isFeedPostSeen, subscribeFeedSeen, toMs } from "../utils/feedSeen";
 import { readPortalSeen, isPortalPostSeen, subscribePortalSeen } from "../utils/portalSeen";
 import { idle, cancelIdle } from "../utils/idle";
+import { loadAvatars, rememberAccounts } from "../utils/avatarCache";
+import apiReady from "../utils/apiReady";
 import { onPageVisibility } from "../utils/visibility";
 
 import { t, useLanguage } from "../utils/text";
@@ -1772,6 +1774,7 @@ const MenuContent = ({ classes, closed_menu_ads, pixaAPI, wordmark }) => {
 
             if (accounts && accounts.length > 0 && accounts[0]) {
                 const account = accounts[0];
+                rememberAccounts(accounts);
                 setAccountData(account);
                 fetchedUsername.current = username;
                 setDebugMsg(`Loaded: ${username}`);
@@ -1810,7 +1813,7 @@ const MenuContent = ({ classes, closed_menu_ads, pixaAPI, wordmark }) => {
                     const names = list.map(c => c.name).filter(Boolean);
                     if (names.length > 0) {
                         try {
-                            const portalAccounts = await pixaAPI.accounts.getAccounts(names, true);
+                            const portalAccounts = await loadAvatars(pixaAPI, names);
                             if (portalAccounts && portalAccounts.length > 0 && isMounted.current) {
                                 const imageMap = {};
                                 portalAccounts.forEach(pa => {
@@ -1903,7 +1906,7 @@ const MenuContent = ({ classes, closed_menu_ads, pixaAPI, wordmark }) => {
         const missing = top.map(f => f.name).filter(n => !avatars.has(n));
         if (missing.length > 0 && pixaAPI && pixaAPI.accounts) {
             try {
-                const accounts = await pixaAPI.accounts.getAccounts(missing, true);
+                const accounts = await loadAvatars(pixaAPI, missing);
                 (accounts || []).forEach(a => {
                     if (a && a.name) avatars.set(a.name, (a._profile && a._profile.profile_image) || "");
                 });
@@ -2012,6 +2015,11 @@ const MenuContent = ({ classes, closed_menu_ads, pixaAPI, wordmark }) => {
             } else if (isMounted.current) {
                 setDebugMsg("No active session");
                 setLoading(false);
+                // The menu mounts before the api has connected. Asked right
+                // away, portals and tags were skipped, and a visitor without
+                // a session (nothing below loads them again) was left with
+                // the default tags and no portals.
+                if (!(await apiReady(pixaAPI)) || !isMounted.current || accountDataRef.current) return;
                 await Promise.all([
                     fetchCommunities(),
                     fetchTags()
@@ -2111,6 +2119,8 @@ const MenuContent = ({ classes, closed_menu_ads, pixaAPI, wordmark }) => {
         pixaAPI.eventEmitter.on("session_ended", onSessionEnded);
 
         const onProfileUpdated = async (data) => {
+            // Its picture among the other accounts is read again as well.
+            if (data?.account) delete accountImagesRef.current[data.account];
             if (data?.account && accountDataRef.current?.name === data.account) {
                 await fetchAccountDetails(data.account, true);
             }
@@ -2171,7 +2181,7 @@ const MenuContent = ({ classes, closed_menu_ads, pixaAPI, wordmark }) => {
         const missing = accounts.map(a => a.account).filter(n => !(n in accountImagesRef.current));
         if (missing.length === 0) return;
         let cancelled = false;
-        pixaAPI.accounts.getAccounts(missing, true).then(rows => {
+        loadAvatars(pixaAPI, missing).then(rows => {
             const next = { ...accountImagesRef.current };
             (rows || []).forEach(a => { if (a && a.name) next[a.name] = (a._profile && a._profile.profile_image) || ""; });
             missing.forEach(n => { if (!(n in next)) next[n] = ""; });

@@ -108,6 +108,29 @@ import { EASE } from "../theme/motion";
 // scrolling loads one. A change above it (a new post at the top while a
 // page loads) still glides. A delete's own exit plays regardless.
 
+//
+// ── Cells mount a few per frame ────────────────────────────────────────
+// The base measures every cell the mount window has room for in one render.
+// That window is several screens deep, so a page of 20 posts arriving used
+// to mount 20 cards in a single task: about 90 ms on a desktop and 350 ms or
+// more on a phone, in the middle of the scroll that asked for them. Cells
+// the viewport needs now still mount at once. The rest, which nobody can see
+// yet, mount within a budget per animation frame, sized from what a cell of
+// this page has been costing on this device (MEASURE_FRAME_MS). The same goes
+// for a cell new to the middle of the list, which has its place, at an
+// estimated height, before it mounts.
+//
+// ── Unchanged cells keep their element ─────────────────────────────────
+// Every render runs the page's cellRenderer over all mounted cells, and each
+// run returns fresh elements: measurer, error boundary and card wrapper were
+// diffed again for every cell on every band refresh, only for the card's
+// memo to say that nothing changed. The new element is now compared with the
+// one on screen first, props by props (the CellMeasurer's and its child's).
+// When they are equal the old element is returned, and Preact skips a cell
+// whose element is the same object. The comparison is stricter than any
+// card's own, so it never hides an update from one. A cell still waiting to
+// be measured is always rendered: its CellMeasurer measures on update.
+
 export const RELAYOUT_MS = 320;
 export const EXIT_MS = 240;
 // Scale a cell shrinks to on its way out (and grows from on its way in).
@@ -128,12 +151,33 @@ const FILL_QUIET_MS = 1000;
 // NSFW filter turned off while scrolled deep — would otherwise be one long
 // task: the base re-renders after each measuring pass in the same flush).
 const OFFSCREEN_MEASURE_BUDGET = 12;
+// Time per frame given to mounting cells outside the viewport, and the most
+// cells that may be however cheap they look.
+const MEASURE_FRAME_MS = 8;
+const MEASURE_MAX_PER_FRAME = 6;
 const nextFrame = typeof requestAnimationFrame === "function"
     ? (fn) => requestAnimationFrame(fn)
     : (fn) => setTimeout(fn, 16);
 const cancelFrame = typeof cancelAnimationFrame === "function"
     ? (id) => cancelAnimationFrame(id)
     : (id) => clearTimeout(id);
+
+// Equal elements: same type and key, props equal one by one. `deep` looks into
+// a single child the same way (the card inside its CellMeasurer).
+const sameElement = (a, b, deep) => {
+    if (a === b) return true;
+    if (!a || !b || a.type !== b.type || a.key !== b.key || a.ref !== b.ref) return false;
+    const pa = a.props;
+    const pb = b.props;
+    let count = 0;
+    for (const name in pb) {
+        count++;
+        if (pa[name] === pb[name]) continue;
+        if (!deep || name !== "children" || !sameElement(pa[name], pb[name], false)) return false;
+    }
+    for (const name in pa) count--; // eslint-disable-line no-unused-vars
+    return count === 0;
+};
 
 // How each cell key was placed, remembered for the next render.
 const PLACED = 1;
@@ -202,6 +246,19 @@ class MasonryExtended extends Masonry {
         this._offscreenBudget = OFFSCREEN_MEASURE_BUDGET;
         this._offscreenFrame = 0;
         this._offscreenDeferred = false;
+
+        // ── Element reuse ──
+        this._prevElements = new Map();   // key → element, last commit
+        this._curElements = new Map();
+
+        // ── Mount budget (see "Cells mount a few per frame") ──
+        this._cellMs = 4;          // what mounting one cell costs, running mean
+        this._mountLeft = 0;       // cells this render may still mount
+        this._mounted = 0;         // cells it did mount
+        this._renderStart = 0;
+        this._mountFrame = 0;      // the frame that hands out the next budget
+        this._mountDeferred = false;
+        this._heldKeys = [];       // placed cells this render left waiting
     }
 
     _canRelayout() {
@@ -236,6 +293,8 @@ class MasonryExtended extends Masonry {
         this._renderedAt.clear();
         this._motion = Date.now() < this._motionUntil;
         this._curPlaced = new Map();
+        this._curElements = new Map();
+        this._openMountBudget();
         // The base render reads `this.props.cellRenderer` — hand it the
         // wrapper for the duration of that one synchronous call, then put
         // the real props back so everything outside render (the
@@ -250,6 +309,10 @@ class MasonryExtended extends Masonry {
         } finally {
             this.props = raw;
         }
+        // While scrolling the base keeps what the renderer returned, a waiting
+        // cell's null included: forget those, or they would never mount.
+        for (const key of this._heldKeys) this._cellCache.delete(key);
+        this._heldKeys.length = 0;
         this._carryCachedPlacements();
         this._measureOffscreen(out);
         this._orderChildren(out);
@@ -270,6 +333,8 @@ class MasonryExtended extends Masonry {
         super.componentWillUnmount();
         if (this._offscreenFrame) cancelFrame(this._offscreenFrame);
         this._offscreenFrame = 0;
+        if (this._mountFrame) cancelFrame(this._mountFrame);
+        this._mountFrame = 0;
     }
 
     // Full reset (layout change, list replaced): nothing laid out survives.
@@ -290,10 +355,22 @@ class MasonryExtended extends Masonry {
             // placed: nothing to measure, and unplaced it would sit in flow
             // on top of the grid.
             if (this._relayoutOn && this.props.cellMeasurerCache.has(index)) return null;
+            if (!this._spendMount()) return null;
+            // `auto` spelled out: the CellMeasurer writes it before it reads
+            // the height. Already there, that write changes nothing, and the
+            // first read lays out the whole batch instead of each cell's read
+            // laying the grid out again.
+            if (base) params = { ...params, style: { ...base, height: "auto" } };
             return this._note(raw(params), index);
         }
         this._renderedAt.add(index);
-        if (!this.props.useTransform) return this._note(raw(params), index);
+        // New to the list and placed at an estimated height, out of sight:
+        // it holds its place and mounts when the budget gets to it.
+        if (this._fresh.has(index) && !this._prevElements.has(params.key) && !this._inView(base) && !this._spendMount()) {
+            this._heldKeys.push(params.key);
+            return null;
+        }
+        if (!this.props.useTransform) return this._note(this._reuse(params.key, index, raw(params)), index);
         let entry = this._transformStyles.get(base);
         if (entry === undefined) {
             const rtl = base.right !== undefined;
@@ -348,7 +425,64 @@ class MasonryExtended extends Masonry {
             style = { ...style, height: this._placedHeights[index] };
         }
         this._curPlaced.set(key, kind);
-        return this._note(raw({ ...params, style, top: entry.top, left: entry.left }), index);
+        return this._note(this._reuse(key, index, raw({ ...params, style, top: entry.top, left: entry.left })), index);
+    }
+
+    // The element already on screen for this cell, when the new one says the
+    // same thing (see "Unchanged cells keep their element").
+    _reuse(key, index, element) {
+        const prev = this._prevElements.get(key);
+        const out = prev !== undefined && this.props.cellMeasurerCache.has(index) && sameElement(prev, element, true)
+            ? prev
+            : element;
+        if (out && typeof out === "object") this._curElements.set(key, out);
+        return out;
+    }
+
+    // What this render may mount: the cells the viewport is short of, however
+    // many, or one frame's worth of those beyond it. While a frame is already
+    // booked, only the former.
+    _openMountBudget() {
+        const { cellCount, cellMeasurerCache: cache, height, width } = this.props;
+        this._mounted = 0;
+        this._renderStart = performance.now();
+        if (!this._relayoutOn) { this._mountLeft = Infinity; return; }
+        const short = this._getScrollTop() + height - this._positionCache.shortestColumnSize;
+        const urgent = short > 0 && this._positionCache.count < (cellCount | 0)
+            ? Math.ceil(short / (cache.defaultHeight || 1)) * Math.max(1, Math.floor(width / (cache.defaultWidth || 1)))
+            : 0;
+        const spare = this._mountFrame
+            ? 0
+            : Math.max(1, Math.min(MEASURE_MAX_PER_FRAME, Math.round(MEASURE_FRAME_MS / this._cellMs)));
+        this._mountLeft = Math.max(urgent, spare);
+    }
+
+    _inView({ top, height }) {
+        const from = this._getScrollTop();
+        return top < from + this.props.height && top + height > from;
+    }
+
+    // One cell mounted to be measured, or false when it has to wait. The next
+    // budget comes with the next frame, so the renders that place the cells
+    // just measured, which follow in the same task, mount no others.
+    _spendMount() {
+        const granted = this._mountLeft > 0;
+        if (granted) {
+            this._mountLeft--;
+            this._mounted++;
+        } else {
+            this._mountDeferred = true;
+        }
+        if (this._relayoutOn && !this._mountFrame) {
+            this._mountFrame = nextFrame(() => {
+                this._mountFrame = 0;
+                if (this._mountDeferred) {
+                    this._mountDeferred = false;
+                    this.forceUpdate();
+                }
+            });
+        }
+        return granted;
     }
 
     _note(element, index) {
@@ -364,7 +498,9 @@ class MasonryExtended extends Masonry {
         const cur = this._curPlaced;
         const cached = this._cellCache;
         this._prevPlaced.forEach((kind, key) => {
-            if (!cur.has(key) && cached.has(key)) cur.set(key, kind);
+            if (cur.has(key) || !cached.has(key)) return;
+            cur.set(key, kind);
+            this._curElements.set(key, cached.get(key));
         });
     }
 
@@ -708,6 +844,12 @@ class MasonryExtended extends Masonry {
         if (this._curPlaced) {
             this._prevPlaced = this._curPlaced;
             this._curPlaced = null;
+            this._prevElements = this._curElements;
+        }
+        if (this._mounted > 0) {
+            const ms = (performance.now() - this._renderStart) / this._mounted;
+            this._cellMs += (ms - this._cellMs) * 0.3;
+            this._mounted = 0;
         }
         if (!this._relayoutOn) return;
         const cache = this.props.cellMeasurerCache;

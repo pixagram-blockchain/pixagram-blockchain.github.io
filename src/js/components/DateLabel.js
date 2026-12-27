@@ -2,7 +2,7 @@ import * as React from 'preact/compat';
 import { h } from 'preact';
 import { memo } from 'preact/compat';
 import { useMemo } from 'preact/hooks';
-import Tooltip from '@material-ui/core/Tooltip';
+import Tooltip from './LazyTooltip';
 import useLiveTimeAgo from '../hooks/useLiveTimeAgo';
 import { useLanguage } from '../utils/text';
 

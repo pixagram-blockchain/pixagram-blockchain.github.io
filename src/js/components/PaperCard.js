@@ -22,7 +22,7 @@ import PaperCardMentions, { hasMentions, mentionsLayoutKey } from './PaperCardMe
 import ProfileHoverAnchor from './ProfileHoverCard';
 import FadeAvatar from './FadeAvatar';
 import { ErrorBoundary } from './ErrorBoundary';
-import { t, tnode, useLanguage } from '../utils/text';
+import { t, tnode, useLanguage, getRevision } from '../utils/text';
 import { isStoreBuild } from '../utils/store';
 import { isPromoted } from '../utils/promotion';
 import { isNftPost } from '../utils/nft';
@@ -216,6 +216,7 @@ function PaperCardInner({
     // comparators check id/data/locales/voter and nothing language-related,
     // so a language switch would otherwise never reach the subheader.
     useLanguage();
+    const words = getRevision();   // changes with the translations, for what is memoized below
 
     // Determine initial vote state from active_votes
     // After sanitization, votes have { voter, weight, rshares, time }.
@@ -296,6 +297,7 @@ function PaperCardInner({
     // opens in a new tab is the one a click opens here. A plain click still
     // goes through onOpen / openAuthor, untouched.
     const postHref = useMemo(() => buildPostUrl(data), [data]);
+    const author = data.author || {};
     const authorHref = profilePath(data.author);
 
     // active_votes reflecting the current local vote state. Once the page has
@@ -459,7 +461,6 @@ function PaperCardInner({
         }
     }, [voted, api, voter, data, applyVote, onVoteChange]);
 
-    const author = data.author || {};
     const payout = parseFloat((data.payout || '').replace('$', '')) || 0;
     // Delta from initial state — avoids double-counting votes already in data.upVotesNumber
     const upVotesNumber = (data.upVotesNumber || 0) + (voted === 1 ? 1 : 0) - (initialVoted === 1 ? 1 : 0);
@@ -488,6 +489,58 @@ function PaperCardInner({
         borderRadius: (renderer === 'xbrz' || renderer === 'tri') ? '21px' : '0px',
     }), [renderer, image_width, image_height]);
 
+    // Nothing in the header depends on what re-renders a card while the reader
+    // scrolls (it becomes visible, its picture is classified, a vote is on its
+    // way): the same element again tells preact to leave the avatar, the title,
+    // the date and the menu button alone.
+    const header = useMemo(() => (
+        <CardHeader
+            className={classes.cardHeader + (hasMentions(data, showPromoted) ? ' ' + classes.cardHeaderUnderMentions : '')}
+            avatar={
+                <FadeAvatar
+                    component="a"
+                    {...link(authorHref, () => openAuthor(author.username))}
+                    src={author.image}
+                />
+            }
+            action={
+                // No Suspense boundary here any more: nothing inside it
+                // was lazy, so it was one extra component per card that
+                // did nothing.
+                <IconButton aria-label={t('words.settings')} onClick={(e) => onMenuClick(e, data)}>
+                    <MoreVertIcon />
+                </IconButton>
+            }
+            title={
+                <a {...link(postHref, () => onOpen?.(data, getCanvasBoundingRect()))}>
+                    {data.title}
+                </a>
+            }
+            subheader={
+                // One sentence, "{{date}} by {{author}}", so a translation
+                // can reorder it; the words take subheaderBy's colour, the
+                // date and the name keep their own classes.
+                <span className={classes.subheaderBy}>
+                    {tnode('components.paper_card.date_by_author', {
+                        date: <DateLabel date={data.date} locales={locales} className={classes.subheaderDate} narrow />,
+                        // Rich author hover card instead of the old raw-@username
+                        // Tooltip. The anchor adds no element: it attaches its
+                        // pointer listeners to this very span, and the card itself
+                        // is the page's single <ProfileHoverCardLayer/>. Click
+                        // behavior is unchanged.
+                        author: (
+                            <ProfileHoverAnchor api={api} author={author} onOpenProfile={openAuthor}>
+                                <a className={classes.subheaderName} {...link(authorHref, () => openAuthor(author.username))}>
+                                    {(typeof author.name === 'string' && author.name.trim()) || author.username || ''}
+                                </a>
+                            </ProfileHoverAnchor>
+                        ),
+                    })}
+                </span>
+            }
+        />
+    ), [classes, data, showPromoted, words, locales, api, postHref, authorHref, onOpen, onMenuClick, openAuthor, getCanvasBoundingRect]);
+
     return (
         <Card
             ref={rootRef}
@@ -498,51 +551,7 @@ function PaperCardInner({
                 "Reblogged by …" on a profile or in a feed, "Promoted · …"
                 in a Promoted listing. Nothing at all for any other card. */}
             <PaperCardMentions data={data} showPromoted={showPromoted} />
-            <CardHeader
-                className={classes.cardHeader + (hasMentions(data, showPromoted) ? ' ' + classes.cardHeaderUnderMentions : '')}
-                avatar={
-                    <FadeAvatar
-                        component="a"
-                        {...link(authorHref, () => openAuthor(author.username))}
-                        src={author.image}
-                    />
-                }
-                action={
-                    // No Suspense boundary here any more: nothing inside it
-                    // was lazy, so it was one extra component per card that
-                    // did nothing.
-                    <IconButton aria-label={t('words.settings')} onClick={(e) => onMenuClick(e, data)}>
-                        <MoreVertIcon />
-                    </IconButton>
-                }
-                title={
-                    <a {...link(postHref, () => onOpen?.(data, getCanvasBoundingRect()))}>
-                        {data.title}
-                    </a>
-                }
-                subheader={
-                    // One sentence, "{{date}} by {{author}}", so a translation
-                    // can reorder it; the words take subheaderBy's colour, the
-                    // date and the name keep their own classes.
-                    <span className={classes.subheaderBy}>
-                        {tnode('components.paper_card.date_by_author', {
-                            date: <DateLabel date={data.date} locales={locales} className={classes.subheaderDate} narrow />,
-                            // Rich author hover card instead of the old raw-@username
-                            // Tooltip. The anchor adds no element: it attaches its
-                            // pointer listeners to this very span, and the card itself
-                            // is the page's single <ProfileHoverCardLayer/>. Click
-                            // behavior is unchanged.
-                            author: (
-                                <ProfileHoverAnchor api={api} author={author} onOpenProfile={openAuthor}>
-                                    <a className={classes.subheaderName} {...link(authorHref, () => openAuthor(author.username))}>
-                                        {(typeof author.name === 'string' && author.name.trim()) || author.username || ''}
-                                    </a>
-                                </ProfileHoverAnchor>
-                            ),
-                        })}
-                    </span>
-                }
-            />
+            {header}
 
             {/* The artwork is a link to its post like the title: Ctrl/Cmd+click
                 and the middle button open it in a new tab. Two things stay as

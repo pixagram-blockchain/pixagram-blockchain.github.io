@@ -16,6 +16,7 @@ import useActiveAccount from "../hooks/useActiveAccount";
 import usePullToRefresh from "../hooks/usePullToRefresh";
 import { usePictureDialog } from "../hooks/usePictureDialog";
 import { applyOptimisticVote, overlayPendingVote, overlayPendingVotes, mergeFreshVoteDataInto } from "../utils/voteSync";
+import { cachedAvatars, loadAvatars } from "../utils/avatarCache";
 import { idle, cancelIdle } from "../utils/idle";
 import { parseRules } from "../utils/community-rules";
 import { enrichPostForBlogCard, extractJsonMeta } from "../utils/blogCard";
@@ -741,8 +742,16 @@ const enrichPostsList = async (posts, api, onAvatars) => {
         const uniqueNames = collectNames();
 
         if (onAvatars) {
+            // Every author kept from before (utils/avatarCache): the cards are
+            // complete as they are, and painted once.
+            const kept = await cachedAvatars(api, uniqueNames);
+            if (kept.complete) {
+                loadAvatars(api, uniqueNames);   // reads the old ones again
+                const { accountsMap, voterProfiles } = buildMaps(kept.accounts);
+                return buildEnriched(accountsMap, voterProfiles);
+            }
             if (uniqueNames.length > 0) {
-                api.accounts.getAccounts(uniqueNames)
+                loadAvatars(api, uniqueNames)
                     .then(accs => { const { accountsMap, voterProfiles } = buildMaps(accs); onAvatars(buildEnriched(accountsMap, voterProfiles)); })
                     .catch(() => {});
             }
@@ -751,7 +760,7 @@ const enrichPostsList = async (posts, api, onAvatars) => {
 
         let accountsMap = {}, voterProfiles = {};
         if (uniqueNames.length > 0) {
-            const accs = await api.accounts.getAccounts(uniqueNames).catch(() => []);
+            const accs = await loadAvatars(api, uniqueNames);
             ({ accountsMap, voterProfiles } = buildMaps(accs));
         }
         return buildEnriched(accountsMap, voterProfiles);
@@ -2322,7 +2331,7 @@ const Community = ({ classes, settings, pathname, api }) => {
     // same flag the card is handed).
     const masonryLayoutKey = useCallback((index) => paperCardBlogLayoutKey(postsForKeysRef.current?.[index], promotedListingRef.current), []);
     const cellRenderer = useCallback((data) => {
-        const { index, key, parent, style, isScrolling, top: placedTop } = data;
+        const { index, key, parent, style, top: placedTop } = data;
         const item = posts[index | 0];
         if (!item) return null;
 
@@ -2367,7 +2376,7 @@ const Community = ({ classes, settings, pathname, api }) => {
                     onOpen={openPost} onCommentsClick={openPostComments}
                     hrefOf={buildPostUrl}
                     locales={locales} data={item}
-                    onMenuClick={openCardMenu} is_scrolling={isScrolling}
+                    onMenuClick={openCardMenu}
                     selected={selectedPostIndex === index}
                     visible={cellMeasurerCache.visible_ids[item.id]}
                     column_width={columnWidth} id={item.id} key={item.id}

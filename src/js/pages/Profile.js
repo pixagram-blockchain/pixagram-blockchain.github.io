@@ -19,6 +19,7 @@ import { usePictureDialog } from "../hooks/usePictureDialog";
 import { applyOptimisticVote, overlayPendingVote, overlayPendingVotes, mergeFreshVoteDataInto } from "../utils/voteSync";
 import { countUpvotes, countDownvotes } from "../utils/voteValue";
 import { idle, cancelIdle } from "../utils/idle";
+import { loadAvatars, rememberAccounts } from "../utils/avatarCache";
 import {
     EASE as E, TRANSITION_FAST as TF, TRANSITION_MEDIUM as TM,
     TRANSITION_ENTRY as TE, RAINBOW_RIPPLE as RIPPLE, slideKF,
@@ -1274,6 +1275,7 @@ const useProfileData = (api, pathname) => {
             if (prevUsernameRef.current !== name) return;
             if (loadingNameRef.current === name) loadingNameRef.current = '';
             const acc = accs?.[0];
+            rememberAccounts(accs);
             if (!acc) { batch(() => { setAccount({ name }); setIsLoading(false); setReadyName(name); }); return; }
             acc.follower_count = fc?.follower_count || 0; acc.following_count = fc?.following_count || 0;
             acc.image = acc._profile?.profile_image || ''; acc.cover_image = acc._profile?.cover_image || '';
@@ -1299,7 +1301,7 @@ const useProfileData = (api, pathname) => {
             if (subs?.length) {
                 const cNames = subs.map(s => Array.isArray(s) ? s[0] : s?.name||s?.community||'').filter(Boolean);
                 if (cNames.length) {
-                    Promise.all([api.accounts?.getAccounts(cNames, true).catch(()=>[]), api.communities?.listCommunities?.({sort:'rank',limit:100}).catch(()=>[])]).then(([pa, cl]) => {
+                    Promise.all([loadAvatars(api, cNames), api.communities?.listCommunities?.({sort:'rank',limit:100}).catch(()=>[])]).then(([pa, cl]) => {
                         const imgMap = {}, aboutMap = {};
                         (pa||[]).forEach(p => { if (p?.name) imgMap[p.name] = p._profile?.profile_image||''; });
                         (Array.isArray(cl)?cl:[]).forEach(c => { if (c?.name) aboutMap[c.name] = c.about||''; });
@@ -1385,7 +1387,7 @@ const useProfileData = (api, pathname) => {
         const handler = (data) => {
             const name = parseProfilePathname(pathname).username;
             if (data?.account?.toLowerCase() === name) {
-                setTimeout(() => { api.accounts.getAccounts([name], true).then(async (accs) => { if (!accs?.[0]) return; const a = accs[0]; a.image = a._profile?.profile_image||''; a.cover_image = a._profile?.cover_image||''; try { const fc = await api.follow.getFollowCount(name); a.follower_count = fc.follower_count||0; a.following_count = fc.following_count||0; } catch { a.follower_count = accountRef.current.follower_count||0; a.following_count = accountRef.current.following_count||0; } setAccount(a); }).catch(()=>{}); }, 1500);
+                setTimeout(() => { api.accounts.getAccounts([name], true).then(async (accs) => { if (!accs?.[0]) return; rememberAccounts(accs); const a = accs[0]; a.image = a._profile?.profile_image||''; a.cover_image = a._profile?.cover_image||''; try { const fc = await api.follow.getFollowCount(name); a.follower_count = fc.follower_count||0; a.following_count = fc.following_count||0; } catch { a.follower_count = accountRef.current.follower_count||0; a.following_count = accountRef.current.following_count||0; } setAccount(a); }).catch(()=>{}); }, 1500);
             }
         };
         api.eventEmitter.on('profile_updated', handler);
@@ -1439,6 +1441,7 @@ const useProfileData = (api, pathname) => {
         // re-allocate on every account state change.
         const doRefresh = () => bounded(() => a.accounts.getAccounts([name], true), PROFILE_READ_TIMEOUT_MS).then(async (accs) => {
             if (isFailure(accs) || !accs?.[0] || prevUsernameRef.current !== name) return;
+            rememberAccounts(accs);
             const acc = accs[0]; acc.image = acc._profile?.profile_image||''; acc.cover_image = acc._profile?.cover_image||'';
             const fc = await bounded(() => a.follow.getFollowCount(name), PROFILE_READ_TIMEOUT_MS);
             if (!isFailure(fc) && fc) { acc.follower_count = fc.follower_count||0; acc.following_count = fc.following_count||0; }
@@ -1580,7 +1583,7 @@ const patchRows = (list, patched) => {
 const readReblogAuthors = async (api, rows, owner, known) => {
     const missing = reblogAuthorsOf(rows, owner).filter((n) => !known[n]);
     if (!missing.length || !api?.accounts?.getAccounts) return false;
-    const accs = await bounded(() => api.accounts.getAccounts(missing), TAB_READ_TIMEOUT_MS);
+    const accs = await bounded(() => loadAvatars(api, missing), TAB_READ_TIMEOUT_MS);
     if (isFailure(accs) || !Array.isArray(accs)) return false;
     let gained = false;
     for (const a of accs) {
@@ -3714,7 +3717,7 @@ const Profile = ({ classes, settings, pathname, api }) => {
     // (The comments / timeline renderers index their lists
     // directly, so theirs stay.)
     const cellRendererPosts = useCallback((data) => {
-        const {index, key, parent, style, isScrolling, top: placedTop} = data;
+        const {index, key, parent, style, top: placedTop} = data;
         if (!parent?.props?.itemsWithSizes?.[index|0]) return null;
         const {item, size} = parent.props.itemsWithSizes[index|0]; if (!size.height) return null;
         const colIdx = index%columnCount, rowIdx = (index-colIdx)/columnCount;
@@ -3748,7 +3751,7 @@ const Profile = ({ classes, settings, pathname, api }) => {
             return (<CellMeasurer cache={cellMeasurerCache} index={index} key={key} parent={parent}>
                 <PaperCardBlog stacked noMargin onOpen={openPost} onCommentsClick={openPostComments}
                                locales={locales} data={item} onMenuClick={openCardMenu} api={api}
-                               voter={profile.loggedInUser} onVoteChange={onVoteChange} is_scrolling={isScrolling}
+                               voter={profile.loggedInUser} onVoteChange={onVoteChange}
                                selected={selectedPostIndex===index} visible={cellMeasurerCache.visible_ids[size.id]}
                                column_width={columnWidth} id={size.id} key={size.id} rowIndex={rowIdx} columnIndex={colIdx}
                                style={style} muted={Boolean(stats.hide || stats.gray)} />
@@ -3756,17 +3759,17 @@ const Profile = ({ classes, settings, pathname, api }) => {
         }
         const ih = Math.ceil(columnWidth*(size.height/size.width))||0;
         return (<CellMeasurer cache={cellMeasurerCache} index={index} key={key} parent={parent}>
-            <PaperCard onOpen={openPost} onCommentsClick={openPostComments} locales={locales} nsfw={settings._nsfw_enabled} data={item} renderer={settings._renderer} mode={settings._mode} onMenuClick={openCardMenu} api={api} voter={profile.loggedInUser} onVoteChange={onVoteChange} is_scrolling={isScrolling} selected={selectedPostIndex===index} size={size} visible={cellMeasurerCache.visible_ids[size.id]} column_width={columnWidth} image_height={ih} image_width={columnWidth} id={size.id} key={size.id} rowIndex={rowIdx} columnIndex={colIdx} style={style} />
+            <PaperCard onOpen={openPost} onCommentsClick={openPostComments} locales={locales} nsfw={settings._nsfw_enabled} data={item} renderer={settings._renderer} mode={settings._mode} onMenuClick={openCardMenu} api={api} voter={profile.loggedInUser} onVoteChange={onVoteChange} selected={selectedPostIndex===index} size={size} visible={cellMeasurerCache.visible_ids[size.id]} column_width={columnWidth} image_height={ih} image_width={columnWidth} id={size.id} key={size.id} rowIndex={rowIdx} columnIndex={colIdx} style={style} />
         </CellMeasurer>);
     }, [columnCount, columnWidth, trackElementPosition, cellMeasurerCache,
         selectedPostIndex, postListHeight, artworkAheadPx, openPost, openPostComments,
         locales, settings, openCardMenu, api, profile.loggedInUser, onVoteChange]);
 
     const cellRendererComments = useCallback((data) => {
-        const {index, key, parent, style, isScrolling} = data; const c = tabData.comments[index|0]; if (!c) return null;
+        const {index, key, parent, style} = data; const c = tabData.comments[index|0]; if (!c) return null;
         style.width = columnWidth;
         return (<CellMeasurer cache={cellMeasurerCache} index={index} key={key} parent={parent}>
-            <PaperCardComment onOpen={onOpenComment} locales={locales} data={c} renderer={settings._renderer} onMenuClick={openCardMenu} is_scrolling={isScrolling} api={api} voter={profile.loggedInUser} selected={false} visible={true} column_width={columnWidth} id={key} key={key} style={style} />
+            <PaperCardComment onOpen={onOpenComment} locales={locales} data={c} renderer={settings._renderer} onMenuClick={openCardMenu} api={api} voter={profile.loggedInUser} selected={false} visible={true} column_width={columnWidth} id={key} key={key} style={style} />
         </CellMeasurer>);
     }, [tabData.comments, columnWidth, cellMeasurerCache, onOpenComment, locales, settings, openCardMenu, api, profile.loggedInUser]);
 

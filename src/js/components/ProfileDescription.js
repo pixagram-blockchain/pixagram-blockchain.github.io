@@ -9,9 +9,32 @@ import RoomRounded from "@material-ui/icons/RoomRounded";
 import LinkRounded from "@material-ui/icons/LinkRounded";
 import CalendarTodayRounded from "@material-ui/icons/CalendarTodayRounded";
 import { safeHttpUrl } from "../utils/safeUrl";
-import { AccountActivity } from "./AccountCharts";
+import { idle, cancelIdle } from "../utils/idle";
 
 import { t, getLocaleCode, useLanguage } from "../utils/text";
+
+// The activity charts bring recharts and d3 with them, most of the script the
+// Profile page had to run before it could show anything. They come in their
+// own chunk, asked for once the page has settled: the profile never waits for
+// them. Until then their place is held at the height they load at (heading,
+// figures, chart), so nothing below moves when they arrive.
+const LazyAccountActivity = React.lazy(() =>
+    import("./AccountCharts").then((m) => ({ default: m.AccountActivity })));
+const ACTIVITY_PLACEHOLDER = <div style={{ height: 420 }} />;
+
+const AccountActivity = (props) => {
+    const [settled, setSettled] = React.useState(false);
+    React.useEffect(() => {
+        const id = idle(() => setSettled(true), { timeout: 2000 });
+        return () => cancelIdle(id);
+    }, []);
+    if (!settled) return ACTIVITY_PLACEHOLDER;
+    return (
+        <React.Suspense fallback={ACTIVITY_PLACEHOLDER}>
+            <LazyAccountActivity {...props} />
+        </React.Suspense>
+    );
+};
 
 // Contact values are handles, not URLs — a Threema ID is not a website. Only the
 // two unambiguous cases become links; everything else stays inert text.

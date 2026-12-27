@@ -54,6 +54,7 @@ import SendRounded from "@material-ui/icons/SendRounded";
 import VisibilityRounded from "@material-ui/icons/VisibilityRounded";
 import VisibilityOffRounded from "@material-ui/icons/VisibilityOffRounded";
 import CircularProgress from "@material-ui/core/CircularProgress";
+import ProgressiveList from "./ProgressiveList";
 import CommentInList, { applyCommentEdit, withCommentEdits, MAX_VISIBLE_DEPTH } from "./CommentInList";
 import ProfileHoverAnchor from "./ProfileHoverCard";
 import { ToxicityWatcher } from "./ToxicityHint";
@@ -83,6 +84,7 @@ import DeleteCommentModal from "./DeleteCommentModal";
 import PaperCardActions from "./PaperCardActions";
 import { voteSign, countUpvotes, countDownvotes } from "../utils/voteValue";
 import { votesWithLocalVote } from "../utils/voteSync";
+import { loadAvatars } from "../utils/avatarCache";
 import FavoriteRounded from "@material-ui/icons/FavoriteRounded";
 import FavoriteBorderRounded from "@material-ui/icons/FavoriteBorderRounded";
 import OpenInNewRounded from "@material-ui/icons/OpenInNewRounded";
@@ -303,10 +305,10 @@ function buildReplyComments(rawReplies, accounts, localAuthors) {
             // replies (loadRepliesFor turns it into "no inline replies").
             if (!acc) continue;
             const u = acc.name || acc.account || ""; if (!u) continue;
-            let img = "", name = u;
-            try { const m = typeof acc.posting_json_metadata === "string" ? JSON.parse(acc.posting_json_metadata) : (acc.posting_json_metadata || {}); const p = m.profile || {}; img = p.profile_image || p.image || ""; name = p.name || u; }
-            catch(e) { try { const m2 = typeof acc.json_metadata === "string" ? JSON.parse(acc.json_metadata) : (acc.json_metadata || {}); const p2 = m2.profile || {}; img = p2.profile_image || p2.image || ""; name = p2.name || u; } catch(e2) {} }
-            profileMap[u] = { username: u, name, image: img };
+            // `_profile` is what the sanitizer read out of the metadata: no need
+            // to parse the two strings (tens of KB each) for it again.
+            const p = acc._profile || {};
+            profileMap[u] = { username: u, name: p.display_name || u, image: p.profile_image || "" };
         }
     }
     const locals = localAuthors || {};
@@ -979,7 +981,7 @@ const CommentsView = React.memo(({
         </Collapse>
         <SortControl sorting={sorting} onSortingChange={onSortingChange} />
         <List>
-            {commentsLoading ? <CommentsLoading /> : comments.length === 0 ? <CommentsEmpty /> : comments.map((comment, id) => (
+            {commentsLoading ? <CommentsLoading /> : comments.length === 0 ? <CommentsEmpty /> : <ProgressiveList items={comments}>{(comment, id) => (
                 /* permlink key: instances travel with their comment on sort —
                    no cross-comment slot reuse (spurious vote-bounce) and no
                    reply-cache invalidation/refetch on every sort change.
@@ -1002,7 +1004,7 @@ const CommentsView = React.memo(({
                     onEdit={onEditComment}
                     onDelete={onDeleteComment}
                 />)
-            ))}
+            )}</ProgressiveList>}
         </List>
     </div>
 ), function (a, b){
@@ -4038,7 +4040,7 @@ function PostDialog(props) {
                 }
                 const uniqueAuthors = [...new Set(replies.map(r => r.author).filter(Boolean))];
                 const accsP = (uniqueAuthors.length > 0 && api.accounts)
-                    ? api.accounts.getAccounts(uniqueAuthors).catch(() => []) : Promise.resolve([]);
+                    ? loadAvatars(api, uniqueAuthors) : Promise.resolve([]);
 
                 // Returned, so a failure while mapping reaches the catch below.
                 // Unchained, it left the spinner up over the level for good.
@@ -4092,7 +4094,7 @@ function PostDialog(props) {
                 const uniqueAuthors = [...new Set(replies.map(r => r.author).filter(Boolean))]
                     .filter(u => !localAuthors[u]);
                 const accsP = (uniqueAuthors.length > 0 && api.accounts)
-                    ? api.accounts.getAccounts(uniqueAuthors).catch(() => []) : Promise.resolve([]);
+                    ? loadAvatars(api, uniqueAuthors) : Promise.resolve([]);
                 return accsP.then((accounts) => withPendingReplies(pending, parent, buildReplyComments(replies, accounts, localAuthors)));
             })
             .catch(() => withPendingReplies(pending, parent, []));
@@ -5151,7 +5153,7 @@ function PostDialog(props) {
             const outer = rows.slice(INLINE_LEVELS).reverse();   // breadcrumb order: outermost first
             const names = [...new Set(outer.map((r) => r.author).filter(Boolean))];
             let accounts = [];
-            try { if (names.length > 0 && api.accounts) accounts = await api.accounts.getAccounts(names); } catch (e) {}
+            try { if (names.length > 0 && api.accounts) accounts = await loadAvatars(api, names); } catch (e) {}
             if (cancelled || stateRef.current._current_comments.length > 0) return;
             const crumbs = buildReplyComments(outer, accounts, stateRef.current._authors);
             const thread = crumbs[crumbs.length - 1];

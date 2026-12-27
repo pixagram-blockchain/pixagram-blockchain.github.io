@@ -706,6 +706,7 @@ import { SessionManager, SessionMode, SessionExpiredError, SessionNotFoundError,
 import { ConnectivityMonitor } from './connectivity-monitor.js';
 import { BroadcastQueue, OfflineNotQueueableError, OfflineError } from './broadcast-queue.js';
 import { YOLOBuffer } from './yolo-buffer.js';
+import { createSlicer } from '../time-slice';
 
 // ── Lazy-loaded: ../utils/sanitizer ──
 let pixaContentInit = null;
@@ -785,6 +786,7 @@ const CONFIG = {
     ARGON2_MEMORY_KIB: 32768,
     ARGON2_ITERATIONS: 2,
     ARGON2_AUTOTUNE_TTL: 7 * 24 * 60 * 60 * 1000, // re-benchmark after 7 days
+    ARGON2_AUTOTUNE_TARGET_MS: 2000,              // time one derivation may take
     // v4.8: a login lasts 7 days without activity (was 30 minutes — and the
     // window only slid on reload/unlock, so active users were logged out and
     // their stored keys deleted). The window now slides on user presence;
@@ -2770,67 +2772,44 @@ export class PixaProxyAPI {
         });
 
         if (!config.skipAutoTune) {
-            let restoredFromCache = false;
+            let cached = null;
 
             if (!config.forceAutoTune && this.settingsDb) {
                 try {
                     const configCol = await this.settingsDb.getCollection('pq_vault_config');
-                    const cached = await configCol.get('autotune_params');
-                    if (cached?.memoryKib && cached?.iterations
-                        && cached.tunedAt && (Date.now() - cached.tunedAt) < this.config.ARGON2_AUTOTUNE_TTL) {
-                        this.vault.memoryKib = cached.memoryKib;
-                        this.vault.iterations = cached.iterations;
-                        if (cached.parallelism) this.vault.parallelism = cached.parallelism;
-                        restoredFromCache = true;
-
-                        // Announce the restored profile so UIs mounted after vault
-                        // init (e.g. LoginDialog) don't miss the first-run event.
-                        try {
-                            this.eventEmitter?.emit?.('vault_autotune_ready', {
-                                memoryKib: cached.memoryKib,
-                                iterations: cached.iterations,
-                                parallelism: cached.parallelism || this.vault.parallelism,
-                                label: cached.label || null,
-                                measuredMs: cached.measuredMs ?? -1,
-                                fromCache: true,
-                            });
-                        } catch (_) {}
-                    }
+                    const record = await configCol.get('autotune_params');
+                    if (record?.memoryKib && record?.iterations && record.tunedAt) cached = record;
                 } catch (_) {}
             }
 
-            if (!restoredFromCache) {
-                try {
-                    const tuned = await this.vault.autoTuneParams(2000);
-                    if (this.settingsDb) {
-                        try {
-                            const configCol = await this.settingsDb.getCollection('pq_vault_config');
-                            const record = {
-                                memoryKib: tuned.memoryKib,
-                                iterations: tuned.iterations,
-                                parallelism: tuned.parallelism ?? this.vault.parallelism,
-                                label: tuned.label,
-                                measuredMs: tuned.measuredMs,
-                                tunedAt: Date.now(),
-                            };
-                            await configCol.upsert('autotune_params', record);
-                        } catch (e) {
-                            console.warn('[Vault] Failed to persist auto-tune:', e.message);
-                        }
-                    }
+            if (cached) {
+                this.vault.memoryKib = cached.memoryKib;
+                this.vault.iterations = cached.iterations;
+                if (cached.parallelism) this.vault.parallelism = cached.parallelism;
 
+                // Announce the restored profile so UIs mounted after vault
+                // init (e.g. LoginDialog) don't miss the first-run event.
+                this._emitAutoTune(cached, true);
+
+                // An expired tune is still a safe one: it was measured on this
+                // device. Use it now rather than make restoreSession() wait
+                // seconds for a new benchmark, and measure again behind it.
+                // The result is only saved: this vault may be sealing by then
+                // (see benchmarkParams), so the next launch picks it up.
+                if ((Date.now() - cached.tunedAt) >= this.config.ARGON2_AUTOTUNE_TTL) {
+                    this.vault.benchmarkParams(this.config.ARGON2_AUTOTUNE_TARGET_MS, {
+                        iterations: this.config.ARGON2_ITERATIONS,
+                    })
+                        .then((tuned) => this._saveAutoTune(tuned))
+                        .catch((e) => console.warn('[Vault] autoTune refresh failed:', e?.message));
+                }
+            } else {
+                try {
+                    const tuned = await this.vault.autoTuneParams(this.config.ARGON2_AUTOTUNE_TARGET_MS);
+                    await this._saveAutoTune(tuned);
                     // Fire regardless of whether persistence succeeded — the in-memory
                     // vault is tuned and UIs should reflect that immediately.
-                    try {
-                        this.eventEmitter?.emit?.('vault_autotune_ready', {
-                            memoryKib: tuned.memoryKib,
-                            iterations: tuned.iterations,
-                            parallelism: tuned.parallelism ?? this.vault.parallelism,
-                            label: tuned.label,
-                            measuredMs: tuned.measuredMs,
-                            fromCache: false,
-                        });
-                    } catch (_) {}
+                    this._emitAutoTune(tuned, false);
                 } catch (e) {
                     console.warn('[Vault] autoTune failed, using defaults:', e.message);
                 }
@@ -2839,6 +2818,38 @@ export class PixaProxyAPI {
 
         this.sessionManager.vault = this.vault;
         return this.vault;
+    }
+
+    /** Persist a tune for the next launches. Never throws. @private */
+    async _saveAutoTune(tuned) {
+        if (!this.settingsDb) return;
+        try {
+            const configCol = await this.settingsDb.getCollection('pq_vault_config');
+            await configCol.upsert('autotune_params', {
+                memoryKib: tuned.memoryKib,
+                iterations: tuned.iterations,
+                parallelism: tuned.parallelism ?? this.vault.parallelism,
+                label: tuned.label,
+                measuredMs: tuned.measuredMs,
+                tunedAt: Date.now(),
+            });
+        } catch (e) {
+            console.warn('[Vault] Failed to persist auto-tune:', e.message);
+        }
+    }
+
+    /** @private */
+    _emitAutoTune(tune, fromCache) {
+        try {
+            this.eventEmitter?.emit?.('vault_autotune_ready', {
+                memoryKib: tune.memoryKib,
+                iterations: tune.iterations,
+                parallelism: tune.parallelism || this.vault.parallelism,
+                label: tune.label || null,
+                measuredMs: tune.measuredMs ?? -1,
+                fromCache,
+            });
+        } catch (_) {}
     }
 
     async initializeVault(pin, options = {}) {
@@ -4332,20 +4343,7 @@ class TagsAPI {
             return [];
         }
 
-        const postEntities = [];
-        const commentEntities = [];
-        for (const raw of rawResults) {
-            try {
-                const entity = this.proxy.sanitizationPipeline.sanitizeContent(raw);
-                if (entity) {
-                    if (entity._entity_type === 'post') postEntities.push(entity);
-                    else commentEntities.push(entity);
-                }
-            } catch (e) {
-                console.warn('[TagsAPI] Failed to sanitize entity, skipping:', raw?.author, raw?.permlink, e.message || e);
-            }
-        }
-        return [...postEntities, ...commentEntities];
+        return this.proxy.sanitizationPipeline.sanitizeContentList(rawResults, 'TagsAPI');
     }
 
     async getTrendingTags(afterTag = null, limit = 100) {
@@ -5252,17 +5250,7 @@ class AccountsAPI {
             return [];
         }
 
-        const sanitized = [];
-        for (const raw of rawAccounts) {
-            if (!raw) continue;
-            try {
-                const entity = this.proxy.sanitizationPipeline.sanitizeAccount(raw);
-                if (entity) sanitized.push(entity);
-            } catch (e) {
-                console.warn('[AccountsAPI] Failed to sanitize account, skipping:', raw?.name, e.message || e);
-            }
-        }
-        return sanitized;
+        return this.proxy.sanitizationPipeline.sanitizeAccountList(rawAccounts, 'AccountsAPI');
     }
 
     async lookupAccounts(lowerBound, limit = 10) {
@@ -5993,16 +5981,7 @@ class ContentAPI {
             return [];
         }
 
-        const sanitized = [];
-        for (const raw of rawReplies) {
-            try {
-                const entity = this.proxy.sanitizationPipeline.sanitizeComment(raw);
-                if (entity) sanitized.push(entity);
-            } catch (e) {
-                console.warn('[ContentAPI] Failed to sanitize reply, skipping:', raw?.author, raw?.permlink, e.message || e);
-            }
-        }
-        return sanitized;
+        return this.proxy.sanitizationPipeline.sanitizeCommentList(rawReplies, 'ContentAPI');
     }
 
     async getDiscussionsByAuthorBeforeDate(author, startPermlink, beforeDate, limit = 10) {
@@ -6026,20 +6005,7 @@ class ContentAPI {
             return [];
         }
 
-        const postEntities = [];
-        const commentEntities = [];
-        for (const raw of rawResults) {
-            try {
-                const entity = this.proxy.sanitizationPipeline.sanitizeContent(raw);
-                if (entity) {
-                    if (entity._entity_type === 'post') postEntities.push(entity);
-                    else commentEntities.push(entity);
-                }
-            } catch (e) {
-                console.warn('[ContentAPI] Failed to sanitize entity, skipping:', raw?.author, raw?.permlink, e.message || e);
-            }
-        }
-        return [...postEntities, ...commentEntities];
+        return this.proxy.sanitizationPipeline.sanitizeContentList(rawResults, 'ContentAPI');
     }
 
     async getRepliesByLastUpdate(author, startPermlink = '', limit = 10) {
@@ -6067,16 +6033,7 @@ class ContentAPI {
             return [];
         }
 
-        const sanitized = [];
-        for (const raw of rawResults) {
-            try {
-                const entity = this.proxy.sanitizationPipeline.sanitizeComment(raw);
-                if (entity) sanitized.push(entity);
-            } catch (e) {
-                console.warn('[ContentAPI] Failed to sanitize reply, skipping:', raw?.author, raw?.permlink, e.message || e);
-            }
-        }
-        return sanitized;
+        return this.proxy.sanitizationPipeline.sanitizeCommentList(rawResults, 'ContentAPI');
     }
 
     /**
@@ -6118,20 +6075,7 @@ class ContentAPI {
             return [];
         }
 
-        const postEntities = [];
-        const commentEntities = [];
-        for (const raw of rawResults) {
-            try {
-                const entity = this.proxy.sanitizationPipeline.sanitizeContent(raw);
-                if (entity) {
-                    if (entity._entity_type === 'post') postEntities.push(entity);
-                    else commentEntities.push(entity);
-                }
-            } catch (e) {
-                console.warn('[ContentAPI] Failed to sanitize entity, skipping:', raw?.author, raw?.permlink, e.message || e);
-            }
-        }
-        return [...postEntities, ...commentEntities];
+        return this.proxy.sanitizationPipeline.sanitizeContentList(rawResults, 'ContentAPI');
     }
 
     async getDiscussionsByComments(query) {
@@ -10441,20 +10385,7 @@ class CommunitiesAPI {
             return [];
         }
 
-        const postEntities = [];
-        const commentEntities = [];
-        for (const raw of rawResults) {
-            try {
-                const entity = this.proxy.sanitizationPipeline.sanitizeContent(raw);
-                if (entity) {
-                    if (entity._entity_type === 'post') postEntities.push(entity);
-                    else commentEntities.push(entity);
-                }
-            } catch (e) {
-                console.warn('[CommunitiesAPI] Failed to sanitize entity, skipping:', raw?.author, raw?.permlink, e.message || e);
-            }
-        }
-        return [...postEntities, ...commentEntities];
+        return this.proxy.sanitizationPipeline.sanitizeContentList(rawResults, 'CommunitiesAPI');
     }
 
     /**
@@ -10543,20 +10474,7 @@ class CommunitiesAPI {
             return [];
         }
 
-        const postEntities = [];
-        const commentEntities = [];
-        for (const raw of rawResults) {
-            try {
-                const entity = this.proxy.sanitizationPipeline.sanitizeContent(raw);
-                if (entity) {
-                    if (entity._entity_type === 'post') postEntities.push(entity);
-                    else commentEntities.push(entity);
-                }
-            } catch (e) {
-                console.warn('[CommunitiesAPI] Failed to sanitize entity, skipping:', raw?.author, raw?.permlink, e.message || e);
-            }
-        }
-        return [...postEntities, ...commentEntities];
+        return this.proxy.sanitizationPipeline.sanitizeContentList(rawResults, 'CommunitiesAPI');
     }
 
     // ========================================================================
@@ -12484,8 +12402,12 @@ class SanitizationPipeline {
         // DANGEROUS: sanitize raw JSON strings through WASM, store sanitized strings only
         const rawPostingMeta = raw.posting_json_metadata || '{}';
         const rawJsonMeta    = raw.json_metadata || '{}';
+        // The two are the same text for most accounts (the avatar and the cover
+        // are data URIs, so tens of KB each): sanitize it once.
         const safePostingMetaStr = this.sanitizer.safeJson(rawPostingMeta);
-        const safeJsonMetaStr    = this.sanitizer.safeJson(rawJsonMeta);
+        const safeJsonMetaStr    = rawJsonMeta === rawPostingMeta
+            ? safePostingMetaStr
+            : this.sanitizer.safeJson(rawJsonMeta);
 
         // Parse for field extraction only
         let postingMeta = {}, jsonMeta = {};
@@ -12946,6 +12868,54 @@ class SanitizationPipeline {
         return isPost
             ? this.sanitizePost(raw, renderOptions)
             : this.sanitizeComment(raw, renderOptions);
+    }
+
+    // ── LISTS ───────────────────────────────────────────────────────────
+
+    /**
+     * Sanitize a listing, one row at a time, in slices short enough for the
+     * page to stay responsive meanwhile (utils/time-slice). A row that throws
+     * or sanitizes to nothing is skipped: one malformed post never costs the
+     * reader the page.
+     *
+     * @param {Array<object>} rows - Raw rows of one RPC answer
+     * @param {function(object): (object|null)} sanitize
+     * @param {string} tag - The API the warning is logged for
+     * @returns {Promise<Array<object>>}
+     * @private
+     */
+    async _sanitizeList(rows, sanitize, tag) {
+        const out = [];
+        const pause = createSlicer();
+        for (const raw of rows) {
+            if (!raw) continue;
+            try {
+                const entity = sanitize(raw);
+                if (entity) out.push(entity);
+            } catch (e) {
+                console.warn(`[${tag}] Failed to sanitize, skipping:`, raw.author || raw.name, raw.permlink || '', e.message || e);
+            }
+            const rest = pause();
+            if (rest) await rest;
+        }
+        return out;
+    }
+
+    /** A listing of posts and/or comments; the posts come first. */
+    async sanitizeContentList(rows, tag) {
+        const entities = await this._sanitizeList(rows, (raw) => this.sanitizeContent(raw), tag);
+        return [
+            ...entities.filter((e) => e._entity_type === 'post'),
+            ...entities.filter((e) => e._entity_type !== 'post'),
+        ];
+    }
+
+    sanitizeCommentList(rows, tag) {
+        return this._sanitizeList(rows, (raw) => this.sanitizeComment(raw), tag);
+    }
+
+    sanitizeAccountList(rows, tag) {
+        return this._sanitizeList(rows, (raw) => this.sanitizeAccount(raw), tag);
     }
 }
 

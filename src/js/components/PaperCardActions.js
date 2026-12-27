@@ -5,7 +5,7 @@ import { useState, useRef, useLayoutEffect } from 'preact/hooks';
 import withStyles from '@material-ui/core/styles/withStyles';
 import IconButton from '@material-ui/core/IconButton';
 import CardActions from '@material-ui/core/CardActions';
-import Tooltip from '@material-ui/core/Tooltip';
+import Tooltip from './LazyTooltip';
 import CircularProgress from '@material-ui/core/CircularProgress';
 import CommentRounded from '@material-ui/icons/CommentRounded';
 import ArrowUpDropCircle from '../icons/ArrowUpDropCircle';
@@ -17,7 +17,7 @@ import PayoutSankey from './PayoutSankey';
 import { usePrices } from '../hooks/usePrices';
 import useVotePayoutEstimate from '../hooks/useVotePayoutEstimate';
 
-import { t } from "../utils/text";
+import { t, useLanguage, getRevision } from "../utils/text";
 import { link } from "../utils/link";
 
 // Mirrors the synchronous seed in hooks/usePrices (PricesAPI's
@@ -205,7 +205,7 @@ const styles = theme => ({
 });
 
 // VoteButton Component
-function VoteButton({
+const VoteButton = React.memo(function VoteButton({
                         classes,
                         direction, // 'up' or 'down'
                         isVoted,
@@ -311,12 +311,12 @@ function VoteButton({
     }
 
     return button;
-}
+});
 
 // Vote count next to a vote button. (This component used to be called
 // `Number`, which shadowed the global for the whole module — Payout below
 // had to avoid Number.isFinite because of it.)
-function VoteCount({
+const VoteCount = React.memo(function VoteCount({
                        classes,
                        count,
                        isVoted,
@@ -331,7 +331,7 @@ function VoteCount({
             {count}
         </span>
     );
-}
+});
 
 // Comments Component
 // Always rendered: a post with no replies yet still offers the way into its
@@ -344,7 +344,7 @@ function VoteCount({
 // `commentsHref` is where that leads — the post's address with its replies
 // hash — so both are links (utils/link): a Ctrl+click or the middle button
 // opens the thread in a new tab. A card that hands none keeps plain buttons.
-function Comments({ classes, commentsNumber, onCommentsClick, commentsHref }) {
+const Comments = React.memo(function Comments({ classes, commentsNumber, onCommentsClick, commentsHref }) {
     // Unary plus: the count may arrive as a string from older payloads.
     const count = +commentsNumber || 0;
     const hasReplies = count > 0;
@@ -373,10 +373,10 @@ function Comments({ classes, commentsNumber, onCommentsClick, commentsHref }) {
             ))}
         </span>
     );
-}
+});
 
 // Payout Component — uses PayoutSankey inside the tooltip
-function Payout({ classes, payout, isEstimate, data, pxsUsdPrice, pxaUsdPrice, currency, fiatRate }) {
+const Payout = React.memo(function Payout({ classes, payout, isEstimate, data, pxsUsdPrice, pxaUsdPrice, currency, fiatRate }) {
     // The headline figure is the pending payout in PXS. Underneath we show the
     // same value in the user's display currency: payout(PXS) × USD/PXS × rate.
     // While the card's own vote is still waiting for the chain refresh,
@@ -421,7 +421,7 @@ function Payout({ classes, payout, isEstimate, data, pxsUsdPrice, pxaUsdPrice, c
             </span>
         </Tooltip>
     );
-}
+});
 
 // VoteButtons Component
 function VoteButtons({
@@ -463,6 +463,11 @@ function VoteButtons({
 
     const loggedOut = !voter;
 
+    // Handed to the leaves that print translated words: they are memoized, and
+    // render again when the translations are others.
+    useLanguage();
+    const words = getRevision();
+
     // Identity of the post these buttons belong to. Sorting recycles keyed rows,
     // so a live VoteButton can be handed a different post; keying on identity
     // remounts it with a clean baseline and no leftover floating labels instead.
@@ -483,6 +488,7 @@ function VoteButtons({
                 disabled={upvoteLoading || downvoteLoading}
                 loggedOut={loggedOut}
                 voteNonce={voteNonce}
+                words={words}
             />
             <VoteCount
                 classes={classes}
@@ -500,6 +506,7 @@ function VoteButtons({
                 disabled={upvoteLoading || downvoteLoading}
                 loggedOut={loggedOut}
                 voteNonce={voteNonce}
+                words={words}
             />
             <VoteCount
                 classes={classes}
@@ -513,6 +520,7 @@ function VoteButtons({
                     commentsNumber={commentsNumber}
                     onCommentsClick={onCommentsClick}
                     commentsHref={commentsHref}
+                    words={words}
                 />
             )}
             <Payout
@@ -524,14 +532,16 @@ function VoteButtons({
                 pxaUsdPrice={pxaUsdPrice}
                 currency={currency}
                 fiatRate={fiatRate}
+                words={words}
             />
         </CardActions>
     );
 }
 
-// Main PaperCardActions Component
-function PaperCardActions(props) {
-    return <VoteButtons {...props} />;
-}
-
-export default withStyles(styles)(PaperCardActions);
+// The row is the most expensive part of a card (five buttons, three of them
+// in a tooltip) and a card renders several times without any of it changing:
+// when it becomes visible, when its picture lands, when the grid moves it.
+// Compared by its props, all of them stable in the cards, it renders when a
+// vote, a count or a price does. What changes inside is narrowed down again
+// by the leaves above: a price tick renders Payout, not the vote buttons.
+export default React.memo(withStyles(styles)(VoteButtons));

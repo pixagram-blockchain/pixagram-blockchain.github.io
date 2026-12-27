@@ -135,4 +135,20 @@ export const postsSignature = (posts) =>
         .map((p) => p?.id ?? `${p?.author?.username || p?.author || ""}/${p?.permlink || ""}`)
         .join("|");
 
+/**
+ * Whether two lists of the same posts show the same author names and
+ * pictures: false once an author changed theirs since the first was read
+ * (utils/avatarCache hands out one string per picture, so telling that
+ * nothing changed compares pointers).
+ */
+export const sameAuthors = (a, b) => {
+    const n = Math.min((a || []).length, (b || []).length);
+    for (let i = 0; i < n; i++) {
+        const x = a[i]?.author, y = b[i]?.author;
+        if (x === y) continue;
+        if (x?.image !== y?.image || x?.name !== y?.name) return false;
+    }
+    return true;
+};
+
 export default viewCache;

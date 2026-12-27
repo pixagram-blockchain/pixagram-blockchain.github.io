@@ -113,6 +113,7 @@ import {
     trimMemory,
 } from '@pixagram/upscaler';
 import { idle } from "./idle";
+import { createSlicer, yieldToMain } from "./time-slice";
 import { ColdStore } from "./memory-kit";
 import { threadedUpscale, threadedUpscaleStats } from "./upscale-threads";
 // The WASM module is its own entry point: the package root exports only the
@@ -706,35 +707,63 @@ async function triUpscale() {
 }
 
 // xBRZ keeps its hybrid pipeline: native xBRZ up to 8x, then a vtracer SVG
-// composite for larger factors. Reused scratch surfaces below.
-let xbrzImg = null;
-let xbrzCanvas = null;
-let xbrzCanvas2 = null;
-let xbrzContext = null;
-let xbrzContext2 = null;
+// composite for larger factors.
+//
+// The composite is 2048² for a 128² artwork, and drawing the SVG at that size
+// (thousands of paths) then reading it back used to be one task, in the middle
+// of the post's opening transition: 90 ms on a desktop, 360 ms on a phone. Now
+// createImageBitmap rasterizes the SVG at its final size, which browsers do
+// off the main thread, and what is left, two plain copies, is done a band at a
+// time (see time-slice). Bands and copies are pixel-aligned: same picture.
+const COMPOSITE_BAND_PX = 256;
 
-function ensureXbrzScratch() {
-    if (xbrzCanvas) return;
-    xbrzImg = document.createElement("img");
-    xbrzCanvas = new OffscreenCanvas(1, 1);
-    xbrzCanvas2 = new OffscreenCanvas(1, 1);
-    xbrzContext = xbrzCanvas.getContext("2d", { willReadFrequently: true, powerPreference: "high-performance", desynchronized: "true" });
-    xbrzContext2 = xbrzCanvas2.getContext("2d", { willReadFrequently: true, powerPreference: "high-performance", desynchronized: "true" });
+function loadImage(url) {
+    return new Promise((resolve, reject) => {
+        const img = document.createElement("img");
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error("the SVG could not be decoded"));
+        img.src = url;
+    });
 }
 
-// The scratch canvases are software-backed (willReadFrequently), so their
-// pixels live in the renderer process, outside the JS heap. Sized for one
-// job, they used to keep that size for the rest of the session (a 16x
-// dialog render left 2048² = 16 MiB, or far more for large sources):
-// shrink them as soon as the result has been read. Reusing the canvas
-// objects still saves the allocation; resizing is cheap.
-function releaseXbrzScratch() {
-    if (xbrzCanvas) { xbrzCanvas.width = 1; xbrzCanvas.height = 1; }
-    if (xbrzCanvas2) { xbrzCanvas2.width = 1; xbrzCanvas2.height = 1; }
-    if (xbrzImg) {
-        xbrzImg.onload = null;
-        xbrzImg.onerror = null;
-        xbrzImg.removeAttribute("src"); // drop the decoded SVG raster too
+/** `base` enlarged to `width` × `height` with the SVG at `url` drawn over it. */
+async function compositeSvg(base, url, width, height) {
+    const img = await loadImage(url);
+    let layer = null;
+    try {
+        layer = await createImageBitmap(img, { resizeWidth: width, resizeHeight: height });
+    } catch (e) {} // no SVG source or no resize here: the element is drawn as before
+    const over = layer || img;
+    const overW = layer ? layer.width : (img.naturalWidth || img.width);
+    const overH = layer ? layer.height : (img.naturalHeight || img.height);
+    // An <img> is rasterized again for every draw: one band then.
+    const bandHeight = layer ? Math.min(COMPOSITE_BAND_PX, height) : height;
+
+    // Software-backed (willReadFrequently): the pixels are read right back.
+    const under = new OffscreenCanvas(base.width, base.height);
+    const band = new OffscreenCanvas(width, bandHeight);
+    try {
+        under.getContext("2d", { willReadFrequently: true }).putImageData(base, 0, 0);
+        const ctx = band.getContext("2d", { willReadFrequently: true });
+        const out = new ImageData(width, height);
+        const pause = createSlicer();
+        for (let y = 0; y < height; y += bandHeight) {
+            const waiting = pause();
+            if (waiting) await waiting;
+            const rows = Math.min(bandHeight, height - y);
+            ctx.setTransform(1, 0, 0, 1, 0, -y);
+            ctx.clearRect(0, y, width, bandHeight);
+            ctx.drawImage(under, 0, 0, base.width, base.height, 0, 0, width, height);
+            ctx.drawImage(over, 0, 0, overW, overH, 0, 0, width, height);
+            out.data.set(ctx.getImageData(0, 0, width, rows).data, y * width * 4);
+        }
+        return out;
+    } finally {
+        // These pixels live outside the JS heap: let go of them now, not at
+        // the next garbage collection.
+        if (layer) layer.close();
+        under.width = under.height = band.width = band.height = 1;
+        img.removeAttribute("src");
     }
 }
 
@@ -761,7 +790,6 @@ async function xbrzUpscale(imgd, scale, tempCallback, processN = 1, mode = "GPU"
     // replaces it; it must never be kept in the cold tier under that key
     // (the caller delivers it flagged as a preview).
     tempCallback(imgd2);
-    ensureXbrzScratch();
     let svg_url;
     try {
         const { default: createSVG } = await import("./vtracer");
@@ -776,38 +804,22 @@ async function xbrzUpscale(imgd, scale, tempCallback, processN = 1, mode = "GPU"
         console.warn("[render-pool] createSVG failed; keeping 8x xbrz result:", e);
         return imgd2;
     }
-    return new Promise((resolve) => {
-        const scaleUp = Math.ceil(scale / Math.round(Math.min(scale, 8)));
-        const newWidth = Math.round(imgd2.width * scaleUp);
-        const newHeight = Math.round(imgd2.height * scaleUp);
-        xbrzCanvas2.width = imgd2.width;
-        xbrzCanvas2.height = imgd2.height;
-        xbrzCanvas.width = newWidth;
-        xbrzCanvas.height = newHeight;
-        xbrzImg.onload = () => {
-            xbrzContext2.putImageData(imgd2, 0, 0);
-            xbrzContext.drawImage(xbrzCanvas2, 0, 0, xbrzCanvas2.width, xbrzCanvas2.height, 0, 0, xbrzCanvas.width, xbrzCanvas.height);
-            xbrzContext.drawImage(xbrzImg, 0, 0, xbrzImg.naturalWidth || xbrzImg.width, xbrzImg.naturalHeight || xbrzImg.height, 0, 0, xbrzCanvas.width, xbrzCanvas.height);
-            const out = xbrzContext.getImageData(0, 0, xbrzCanvas.width, xbrzCanvas.height);
-            releaseXbrzScratch();
-            URL.revokeObjectURL(svg_url);
-            resolve(out);
-        };
-        // If the SVG fails to decode, don't hang the pipeline (the old code
-        // left the promise pending and leaked the blob URL): release the URL
-        // and settle with the 8x result the consumer already received.
-        xbrzImg.onerror = () => {
-            releaseXbrzScratch();
-            URL.revokeObjectURL(svg_url);
-            resolve(imgd2);
-        };
-        xbrzImg.src = svg_url;
-    });
+    // If the SVG fails to decode, don't hang the pipeline: settle with the 8x
+    // result the consumer already received.
+    const scaleUp = Math.ceil(scale / Math.round(Math.min(scale, 8)));
+    try {
+        return await compositeSvg(imgd2, svg_url, Math.round(imgd2.width * scaleUp), Math.round(imgd2.height * scaleUp));
+    } catch (e) {
+        console.warn("[render-pool] SVG composite failed; keeping 8x xbrz result:", e);
+        return imgd2;
+    } finally {
+        URL.revokeObjectURL(svg_url);
+    }
 }
 
 // ── Square (nearest-neighbor) upscaler ────────────────────────────────
 // Same output as before; runs on main thread. The two canvases are now
-// reused scratch surfaces (mirrors the xbrz scratch pattern) instead of
+// reused scratch surfaces instead of
 // fresh DOM canvases per call, and willReadFrequently keeps them
 // software-backed so getImageData doesn't stall on a GPU sync each time.
 let sqrCanvas = null;
@@ -835,8 +847,9 @@ function upscale_square(imgd, scale) {
     sqrContext2.putImageData(imgd, 0, 0);
     sqrContext.drawImage(sqrCanvas2, 0, 0, sqrCanvas2.width, sqrCanvas2.height, 0, 0, sqrCanvas.width, sqrCanvas.height);
     const out = sqrContext.getImageData(0, 0, sqrCanvas.width, sqrCanvas.height);
-    // Shrink right after the read (see releaseXbrzScratch): a 512² source
-    // at 6x otherwise pins a 3072² (36 MiB) software canvas for the session.
+    // Shrink right after the read: these pixels live outside the JS heap, for
+    // as long as the canvas has its size. A 512² source at 6x otherwise pins
+    // a 3072² (36 MiB) software canvas for the session.
     sqrCanvas.width = 1; sqrCanvas.height = 1;
     sqrCanvas2.width = 1; sqrCanvas2.height = 1;
     return out;
@@ -1013,7 +1026,7 @@ let coldEncodeChain = Promise.resolve();
 let coldEncodesQueued = 0;
 
 /** PNG-encode a bitmap. The scratch canvas is software-backed and is
- *  shrunk as soon as the encoder is done with it (see releaseXbrzScratch). */
+ *  shrunk as soon as the encoder is done with it (like the scratch canvases above). */
 async function bitmapToBlob(bmp) {
     const width = bmp.width;
     const height = bmp.height;
@@ -1382,6 +1395,8 @@ async function deliver(algorithm, key, bmp, preview, ticket) {
 }
 
 // ── Worker reply handler ─────────────────────────────────────────────
+const LARGE_RENDER_BYTES = 4 * 1024 * 1024;
+
 // A finished render, as the upscaler's ImageData `r`. Turns it into the
 // pool's bitmap, files that and serves the consumer; `r` itself is not
 // retained. `preview` marks the 8x pass of an xbrz>8x render, which calls
@@ -1398,9 +1413,14 @@ async function received(r, id2, algorithm2, preview = false) {
             return;
         }
 
+        // The copy into the bitmap, and what the consumer does with it, are
+        // each worth a task of their own once the render is dialog-sized.
+        const large = r.width * r.height * 4 > LARGE_RENDER_BYTES;
         let bmp = null;
         try {
+            if (large) await yieldToMain();
             bmp = await createImageBitmap(r, 0, 0, r.width, r.height);
+            if (large) await yieldToMain();
         } catch (err) {
             logOnce("warn", "no bitmap for a finished render; it is handed over as pixels and not cached:", err);
         }
