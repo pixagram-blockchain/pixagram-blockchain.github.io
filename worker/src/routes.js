@@ -52,7 +52,12 @@ export function matchRoute(pathname) {
     if (FEED_PERSONAL.test(path)) return { type: "feedpersonal", canonical: null };
 
     m = PROFILE.exec(path);
-    if (m) return { type: "profile", account: m[1], tab: (m[2] || "").replace(/\/+$/, ""), canonical: "/@" + m[1] };
+    if (m) {
+        const tab = (m[2] || "").replace(/\/+$/, "");
+        // The NFTs a person created are a page of their own (render.js,
+        // nftsPage); every other tab is the profile.
+        return { type: "profile", account: m[1], tab, canonical: "/@" + m[1] + (tab === "nfts" ? "/nfts" : "") };
+    }
 
     m = POST.exec(path);
     if (m) return { type: "post", tag: m[1], author: m[2], permlink: m[3], canonical: null };

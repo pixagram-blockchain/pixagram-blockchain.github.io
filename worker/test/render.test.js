@@ -331,6 +331,50 @@ test("a profile without an avatar, or whose account cannot be read, is still a p
     assert.equal(partial.title, "Bobby (@bob) — pixel art and posts | Pixagram");
 });
 
+const minted = (permlink, editions, extra = {}) => ({ author: "bob", permlink, editions, minted: "2026-12-20T10:00:00", post_exists: true, ...extra });
+const described = (permlink, extra = {}) => ({ author: "bob", permlink, category: "pixelart", title: "Title <" + permlink + ">", content: { tags: ["pixelart"], image: { width: 64, height: 48 } }, ...extra });
+
+test("the NFTs a person created have a page of their own", async () => {
+    let asked = null;
+    const chain = {
+        ...profile({ profile_image: WEBP }),
+        "pixamind_nft.list_created": (params) => { asked = params; return { nfts: [minted("one", 10), minted("adult", 5), minted("words", 1), minted("unknown", 3)], total: 4, has_more: false }; },
+        "pixamind_content.get_content_metadata": ({ posts }) => posts.map(([, permlink]) => ({
+            one: described("one"), adult: described("adult", { content: { nsfw: true } }), words: described("words", { category: "portal-1", content: {} }),
+        }[permlink] || null)),
+    };
+    const p = await page("/@bob/nfts", chain);
+    assert.deepEqual(asked, { account: "bob", limit: 100 });
+    assert.deepEqual([p.status, p.canonical, p.robots], [200, "https://pixagram.com/@bob/nfts", "index, follow, max-image-preview:large"]);
+    assert.equal(p.title, "NFTs by Bob <b> (@bob) | Pixagram");
+    assert.equal(p.description, "2 NFTs created by Bob <b> (@bob) on Pixagram, stored 100% on-chain. Latest: “Title <one>”, “Title <words>”.");
+    assert.match(p.image.url, /^https:\/\/pixagram\.com\/_og\/[0-9a-f]{8}\/nfts\/@bob\.jpg$/);
+    assert.equal(p.image.alt, "NFTs by Bob <b> (@bob) · 2 NFTs · 11 editions");
+    assert.ok(p.body.includes(`<h1>NFTs by Bob &lt;b&gt; (@bob)</h1>`));
+    assert.ok(p.body.includes(`<img src="/_art/@bob/one.large.png" width="64" height="48"`));
+    assert.ok(p.body.includes(`<a href="/pixelart/@bob/one">Title &lt;one&gt;</a> — 10 editions, minted <time datetime="2026-12-20T10:00:00Z">Dec 20, 2026</time>`));
+    assert.ok(p.body.includes(`<a href="/portal-1/@bob/words">`));
+    assert.ok(!p.body.includes("adult") && !p.body.includes("<one>"));
+    const web = node(p, "CollectionPage");
+    assert.deepEqual([web.about["@id"], web.mainEntity.numberOfItems, web.mainEntity.itemListElement.length], ["https://pixagram.com/@bob#person", 2, 2]);
+    assert.ok(nodes(p).some((n) => n["@id"] === web.primaryImageOfPage["@id"]));
+
+    // the profile leads there
+    assert.ok((await page("/@bob", chain)).body.includes(`<a href="/@bob/nfts">4 NFTs created by Bob &lt;b&gt;</a>`));
+    assert.ok(!(await page("/@bob", profile())).body.includes("/@bob/nfts"));
+});
+
+test("an NFTs tab with nothing in it, of nobody, or that cannot be read", async () => {
+    const none = await page("/@bob/nfts", profile());
+    assert.deepEqual([none.status, none.robots], [200, "noindex, follow"]);
+    assert.match(none.description, /has not created an NFT/);
+    const unknown = await page("/@bob/nfts", { ...profile(), "pixamind_nft.list_created": new Error("account does not exist") });
+    assert.equal(unknown.robots, "noindex, follow");
+    assert.equal((await page("/@nobody/nfts", { "condenser_api.get_accounts": [] })).status, 404);
+    // never "none" because a node is down: the caller answers 503 (index.js)
+    await assert.rejects(page("/@bob/nfts", { ...profile(), "pixamind_nft.list_created": "DOWN" }));
+});
+
 test("portals list their newest posts by default", async () => {
     let asked = null;
     const p = await page("/portal-130922", {

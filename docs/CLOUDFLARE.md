@@ -33,12 +33,13 @@ portal it reads the chain API, writes the answer into `index.html` and replies
 | `/pixelart/@author/permlink` (artwork) | title, description, canonical, share preview, the picture as an `<img>`, description, size, AI used, license, place, tags, the comments, the author's posts before this one, `SocialMediaPosting` + `ImageObject` data |
 | `/portal-N/@author/permlink` (written post) | the same, with the Markdown body as HTML and `BlogPosting` data |
 | `/@account` | avatar, name, about, links, counts, latest posts, `ProfilePage` data |
+| `/@account/nfts` | the NFTs the account created, up to 100, with their editions and the first twelve artworks, `CollectionPage` data. Not indexed while there are none |
 | `/trending/`, `/trending/tag` | the list as links |
 | `/portal-N` | title, about, newest posts |
 | `/_art/@author/permlink.webp` | the artwork's bytes, as stored on chain |
 | `/_art/@author/permlink.large.png` | the same pixels enlarged by a whole factor to about 1200 px |
 | `/_avatar/@account.webp`, `.large.png` | an account's avatar, the same two ways |
-| `/_og/<version>/@author/permlink.jpg`, `/_og/<version>/@account.jpg` | the share image of a post or a profile, see "Search and sharing" |
+| `/_og/<version>/@author/permlink.jpg`, `/_og/<version>/@account.jpg`, `/_og/<version>/nfts/@account.jpg` | the share image of a post, a profile or its NFTs tab, see "Search and sharing" |
 | `/sitemap.xml`, `/sitemaps/*` | every post, author and portal, each artwork with its picture |
 | `/<key>.txt` | the key behind the notices to search engines |
 
@@ -78,8 +79,9 @@ for.
 | Artwork | the whole picture, never cropped, on giant pixels of its own colours; title, author, tags |
 | Written post | title, portal, author, reading time; the cover dissolves into pixels behind them. Without a cover, the rainbow of the landing page in giant pixels |
 | Profile | avatar, name, about, numbers, and what the account published, on the cover picture of the profile if it has one, else on the rainbow |
+| NFTs tab of a profile | avatar, name, and the latest NFTs the person created with the editions of each, on the same ground as the profile |
 
-All three carry the same two marks: the logo in filigree in the background,
+All of them carry the same two marks: the logo in filigree in the background,
 engraved with fine rainbow waves, and at the bottom right the watermark, the
 logo and PIXAGRAM.COM over the rainbow line. Neither touches the artwork.
 Where a title runs over a light part of a cover, the pixels under it are
@@ -112,7 +114,8 @@ Google Images. The plain pictures are not watermarked.
 its address stays the same. An edited title, or a new avatar, artwork or
 follower on a profile, gives a new address; the old one redirects. After
 changing the design in `card.js`, raise `DESIGN` in `address.js`: every image
-gets a new address. `PROFILE_DESIGN` does the same for profiles only.
+gets a new address. `PROFILE_DESIGN` does the same for profiles only, `NFTS_DESIGN` for their
+NFTs tabs.
 
 **Fonts.** Titles are set in Industry, read from `src/fonts/industry`. For
 characters it lacks (Chinese, Japanese, Korean, Thai, Cyrillic, Arabic…) the

@@ -152,6 +152,36 @@ export function listCommunities(env, limit = 100) {
     return rpc(env, "bridge.list_communities", { limit });
 }
 
+/**
+ * The NFTs an account minted, newest first, whoever holds their editions now:
+ * what the app's NFTs tab lists (pixamind_nft, the indexer's own namespace).
+ *
+ * @returns {Promise<{nfts: object[], total: number, has_more?: boolean}>}
+ */
+export async function listCreatedNfts(env, account, limit = 100) {
+    const nothing = { nfts: [], total: 0 };
+    try {
+        const result = await rpc(env, "pixamind_nft.list_created", { account, limit });
+        return result && Array.isArray(result.nfts) ? result : nothing;
+    } catch (error) {
+        // An account the indexer does not know has made none. "Method not
+        // found" (-32601) is about the node, and says nothing of the account.
+        if (isMissing(error) && error.code !== -32601) return nothing;
+        throw error;
+    }
+}
+
+/**
+ * Title, category, tags and picture size of up to 100 posts, without their
+ * bodies, in the order asked; null for a post the indexer does not know.
+ *
+ * @param {[string, string][]} posts  [author, permlink] each
+ */
+export async function describePosts(env, posts) {
+    const result = posts.length ? await rpc(env, "pixamind_content.get_content_metadata", { posts }) : [];
+    return Array.isArray(result) ? result : [];
+}
+
 // ── The calls the push notifications make (src/push) ─────────────────────
 
 /**
