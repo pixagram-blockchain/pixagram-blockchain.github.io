@@ -463,20 +463,15 @@ function buildPageSteps(pageName) {
                 {
                     target: '[data-tour="profile-tabs"] .MuiTab-root:nth-child(3)',
                     title: t("words.comments"),
-                    content: t("components.tour.comments_theyve_written_on_other_peoples_posts"),
+                    // The tab holds both: what they wrote and what they were answered.
+                    content: `${t("components.tour.comments_theyve_written_on_other_peoples_posts")} ${t("components.tour.replies_other_people_have_left_them")}`,
                     onEnter: () => clickProfileTab(2),
                 },
                 {
                     target: '[data-tour="profile-tabs"] .MuiTab-root:nth-child(4)',
-                    title: t("components.profile_tabs.replies"),
-                    content: t("components.tour.replies_other_people_have_left_them"),
-                    onEnter: () => clickProfileTab(3),
-                },
-                {
-                    target: '[data-tour="profile-tabs"] .MuiTab-root:nth-child(5)',
                     title: t("words.history"),
                     content: t("components.tour.their_on_chain_account_activity_votes_transfers"),
-                    onEnter: () => clickProfileTab(4),
+                    onEnter: () => clickProfileTab(3),
                 },
                 {
                     target: '[data-tour="profile-wallet"]',

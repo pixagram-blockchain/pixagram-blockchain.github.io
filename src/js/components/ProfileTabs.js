@@ -5,7 +5,6 @@ import ButtonBase from "@material-ui/core/ButtonBase";
 import History from "@material-ui/icons/History";
 import Image from "@material-ui/icons/Image";
 import Label from "@material-ui/icons/LabelRounded";
-import Reply from "@material-ui/icons/Reply";
 import Comment from "@material-ui/icons/CommentRounded";
 import AddAPhoto from "@material-ui/icons/AddAPhoto";
 import Tooltip from "@material-ui/core/Tooltip";
@@ -23,7 +22,7 @@ import { isPlainClick } from "../utils/link";
 // would then disagree with the tabs it points at. Both are built inside the
 // component now, memoised on the resolved strings so vnode identity stays
 // stable across scroll ticks exactly as before.
-const ICONS = [Image, Label, Comment, Reply, History];
+const ICONS = [Image, Label, Comment, History];
 const LABEL_ROW = { display: "inline-flex", alignItems: "center" };
 const LABEL_TEXT = { marginLeft: 8 };
 
@@ -97,10 +96,9 @@ const ProfileTabs = React.memo(({
     const postsLabel = t("components.profile_tabs.posts");
     const nftsLabel = t("components.pixa_wallet_dialog.nfts");
     const commentsLabel = t("words.comments");
-    const repliesLabel = t("components.profile_tabs.replies");
     const historyLabel = t("words.history");
     // In the order of Profile's TAB_NAMES.
-    const labels = [postsLabel, nftsLabel, commentsLabel, repliesLabel, historyLabel];
+    const labels = [postsLabel, nftsLabel, commentsLabel, historyLabel];
 
     // The click rule of a link, for the tabs that are one: a modified click
     // is the browser's and changes nothing here.
