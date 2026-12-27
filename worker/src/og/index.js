@@ -12,9 +12,10 @@ import { describeArtwork, describeAvatar, describePicture, shownPicture } from "
 import { renderMarkdown } from "../markdown.js";
 import { coverOf, plainPicture } from "../cover.js";
 import { publishedBy } from "../sitemap.js";
+import { createdNfts } from "../nfts.js";
 import { parseMeta, profileOf, displayNameOf, line, plainText, cleanTags, readingMinutes, isDeleted, isNsfw, isArtworkBody, optional, COMMUNITY_RE } from "../util.js";
-import { parseCardPath, postCardPath, profileCardPath, profileWorks, profileStats, portalOf } from "./address.js";
-import { artworkCard, postCard, profileCard } from "./card.js";
+import { parseCardPath, postCardPath, profileCardPath, profileWorks, profileStats, portalOf, nftWorks, nftsCardPath } from "./address.js";
+import { artworkCard, postCard, profileCard, nftsCard } from "./card.js";
 import { kit, industry, decodePicture, decodeGradient, encodeCard } from "./engine.js";
 import { extraFont, readFont } from "./type.js";
 
@@ -106,7 +107,7 @@ async function fontFor(texts, lost) {
     }
 }
 
-// ── The three cards ──────────────────────────────────────────────────────
+// ── The four cards ───────────────────────────────────────────────────────
 
 const soft = (promise, lost) => promise.catch((error) => { lost.push(String(error && error.message)); return null; });
 
@@ -236,6 +237,38 @@ async function cardOfProfile(env, site, { account }) {
     };
 }
 
+async function cardOfNfts(env, site, { account }) {
+    const [stored, created] = await Promise.all([getAccount(env, account), optional(createdNfts(env, account), null, 4000)]);
+    if (!stored) return null;
+    const profile = profileOf(stored);
+    const works = nftWorks(created, stored.created);
+    return {
+        path: nftsCardPath(account, profile, works),
+        unsure: created ? "" : "NFTs",
+        fallback: GENERIC,
+        plain: !!describeAvatar(account, profile, env),
+        draw: async (lost) => {
+            // An artwork, or the cover of a text that was minted.
+            const pictureOf = async ({ permlink, editions }) => {
+                const post = await soft(getPost(env, account, permlink), lost);
+                const meta = parseMeta(post && post.json_metadata);
+                if (!post || isHidden(post, meta)) return null;
+                const art = isArtworkBody(post.body) ? describeArtwork(post, env) : null;
+                const picture = art ? await soft(decodePicture(art.bytes), lost)
+                    : isArtworkBody(post.body) ? null
+                        : await postCover(site, coverOf(meta, renderMarkdown(post.body, {}).firstImage), lost);
+                return picture && { picture, editions };
+            };
+            const [author, cover, nfts] = await Promise.all([
+                authorFacts(site, account, stored, lost),
+                profilePicture(site, profile.cover_image, lost),
+                Promise.all(works.nfts.map(pictureOf)),
+            ]);
+            return nftsCard(await kit(await fontFor([author.name], lost)), { author, cover, nfts: nfts.filter(Boolean), stats: works.stats });
+        },
+    };
+}
+
 /** @returns {Promise<Response>} */
 export async function handleCard(env, site, url) {
     const asked = parseCardPath(url.pathname);
@@ -243,7 +276,8 @@ export async function handleCard(env, site, url) {
 
     let card;
     try {
-        card = asked.permlink ? await cardOfPost(env, site, asked) : await cardOfProfile(env, site, asked);
+        card = asked.permlink ? await cardOfPost(env, site, asked)
+            : asked.tab === "nfts" ? await cardOfNfts(env, site, asked) : await cardOfProfile(env, site, asked);
     } catch (error) {
         if (isMissing(error)) return notFound();
         console.warn("[og] chain API:", error && error.message);

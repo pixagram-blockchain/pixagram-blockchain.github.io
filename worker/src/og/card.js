@@ -5,6 +5,8 @@
 //   post      the title, with the cover dissolving into pixels behind it
 //   profile   who it is, on the cover the person chose, with the latest
 //             artworks or texts
+//   NFTs tab  the same person, with the NFTs they created and how many
+//             editions there are of each
 //
 // Every card carries the same two marks: the logo in filigree, engraved in
 // the background, and the watermark at the bottom right: the wordmark over
@@ -504,6 +506,31 @@ function panels(kit, canvas, written, x, y, width, height) {
     return { svg, boxes };
 }
 
+/** The cover the person chose, or the rainbow. `wall`: the name lies on it, beside the avatar. */
+function profileGround(canvas, cover, wall) {
+    if (cover) shore(canvas, cover);
+    else rainbowGround(canvas);
+    dim(canvas, (px, py) => {
+        if (!cover) return footlight(py) * 0.8;
+        if (!wall) return 0.92;
+        // Beside the avatar the name lies on the cover: darker there, square by square.
+        const c = Math.floor(px / CELL), r = Math.floor(py / CELL);
+        return Math.min(0.96, Math.max(0.2, 0.24 + ((c - 9) / 14) * 0.7 + (grain(c, r + 40) - 0.5) * 0.18));
+    });
+}
+
+/** What the numbers say, in the corner the watermark leaves free. */
+function numbers(kit, canvas, stats, x) {
+    const { book } = kit.faces;
+    let shown = stats.length;
+    const joined = () => stats.slice(0, shown).join(" · ");
+    while (shown > 1 && measure(joined(), book, 28) > 640) shown--;
+    if (!shown) return "";
+    const foot = HEIGHT - FOOT - 8;
+    calm(canvas, CELL, 0, [place(joined(), book, x, foot, 28)], 50);
+    return text(joined(), book, x, foot, 28, "#c8c8c8");
+}
+
 /**
  * Three arrangements, by what the account has published:
  *
@@ -521,31 +548,12 @@ function panels(kit, canvas, written, x, y, width, height) {
  *   stats: the line at the bottom, the most important first: what does not fit is left out
  */
 export function profileCard(kit, facts) {
-    const { book } = kit.faces;
     const { author, artworks, written, stats } = facts;
     const canvas = blank(WIDTH, HEIGHT);
     const x = 56, wall = artworks.length > 3;
 
-    if (facts.cover) shore(canvas, facts.cover);
-    else rainbowGround(canvas);
-    dim(canvas, (px, py) => {
-        if (!facts.cover) return footlight(py) * 0.8;
-        if (!wall) return 0.92;
-        // Beside the avatar the name lies on the cover: darker there, square by square.
-        const c = Math.floor(px / CELL), r = Math.floor(py / CELL);
-        return Math.min(0.96, Math.max(0.2, 0.24 + ((c - 9) / 14) * 0.7 + (grain(c, r + 40) - 0.5) * 0.18));
-    });
-
-    // What the numbers say, in the corner the watermark leaves free.
-    let shown = stats.length;
-    const joined = () => stats.slice(0, shown).join(" · ");
-    while (shown > 1 && measure(joined(), book, 28) > 640) shown--;
-    const foot = HEIGHT - FOOT - 8;
-    let body = "";
-    if (shown) {
-        calm(canvas, CELL, 0, [place(joined(), book, x, foot, 28)], 50);
-        body += text(joined(), book, x, foot, 28, "#c8c8c8");
-    }
+    profileGround(canvas, facts.cover, wall);
+    let body = numbers(kit, canvas, stats, x);
 
     const pictures = [];
     const hang = (picture, left, top, width, height, crop) => {
@@ -598,6 +606,92 @@ export function profileCard(kit, facts) {
         const { svg, boxes } = panels(kit, canvas, written, right.left, right.top, right.width, right.height);
         body += svg;
         pictures.push(...boxes);
+    }
+    return finish(kit, canvas, body, { pictures });
+}
+
+// ── The NFTs tab of a profile ────────────────────────────────────────────
+
+/** A white label, like the one with the portal on a written post. */
+const label = (face, value, x, y) =>
+    `<rect x="${n(x)}" y="${n(y)}" width="${n(measure(value, face, 26) + 44)}" height="${PILL}" rx="${PILL / 2}" fill="${INK}"/>` +
+    text(value, face, x + 22, y + 32, 26, "#000000");
+
+/** How many editions there are, in the corner of the picture; nothing where it would not fit, or would run off the card. */
+function editionsOn(face, count, [left, top, width, height]) {
+    const value = count ? `${count.toLocaleString("en-US")} ${count === 1 ? "edition" : "editions"}` : "";
+    const wide = measure(value, face, 22) + 32;
+    if (!value || wide + 24 > Math.min(width, WIDTH - left) || height < 90) return "";
+    const y = top + height - 12 - 40;
+    return `<rect x="${n(left + 12)}" y="${n(y)}" width="${n(wide)}" height="40" rx="20" fill="#000000" fill-opacity="0.74"/>` +
+        text(value, face, left + 28, y + 27.5, 22);
+}
+
+/**
+ * Arranged like the profile, so both are seen to be the same person's, but
+ * about the NFTs: they are larger, and each says how many editions it has.
+ *
+ * @param {object} facts  { author: {account, name, avatar}, cover: picture|null,
+ *                          nfts: {picture, editions}[], stats: string[] }
+ */
+export function nftsCard(kit, facts) {
+    const { bold } = kit.faces;
+    const { author, nfts, stats } = facts;
+    const canvas = blank(WIDTH, HEIGHT);
+    const x = 56, wall = nfts.length > 3, gap = 18;
+    profileGround(canvas, facts.cover, wall);
+    let body = numbers(kit, canvas, stats, x);
+
+    const pictures = [];
+    const hang = ({ picture, editions }, left, top, width, height, upper) => {
+        draw(canvas, resample(picture, width, height, covering(picture, width, height, upper)), left, top, { radius: 24 });
+        pictures.push([left, top, width, height]);
+        body += editionsOn(bold, editions, [left, top, width, height]);
+    };
+    const introduce = (who, left, top, size, textLeft, labelTop, textTop) => {
+        const { svg, boxes } = who.set(textLeft, textTop);
+        calm(canvas, CELL, 0, boxes, 80);
+        body += svg + label(bold, "NFTs", textLeft, labelTop) + portraitOf(kit, canvas, author, left, top, size);
+        pictures.push([left, top, size, size]);
+    };
+    const named = { author, about: "" };
+
+    if (wall) {
+        const size = 160, top = 40, left = x + size + 36, tile = 286, under = 226;
+        const who = identity(kit, named, { width: WIDTH - EDGE - left, height: size, sizes: [64, 58, 52, 48, 42], nameLines: 1, aboutLines: 0 });
+        const start = top + Math.max(0, (size - PILL - 18 - who.height) / 2);
+        introduce(who, x, top, size, left, start, start + PILL + 18);
+        // A row that runs off the card. Upright ones that would end before
+        // its edge are cut wider, up to where the watermark ends.
+        const natural = nfts.map(({ picture }) => Math.min(tile * 1.5, Math.max(tile * 0.74, (tile * picture.width) / picture.height)));
+        const free = WIDTH - EDGE - x - gap * (nfts.length - 1);
+        const wider = Math.min(1.4, Math.max(1, free / natural.reduce((sum, width) => sum + width, 0)));
+        let at = x;
+        nfts.forEach((nft, i) => {
+            if (at >= WIDTH) return;
+            const width = Math.round(natural[i] * wider);
+            hang(nft, at, under, width, tile, 0.3);
+            at += width + gap;
+        });
+        return finish(kit, canvas, body, { pictures });
+    }
+
+    const some = nfts.length > 0;
+    const size = some ? 168 : 200, highest = 54, lowest = 526;
+    const above = size + 32 + PILL + 24; // the avatar and the label, with the room under each
+    const who = identity(kit, named, {
+        width: some ? 500 : 1040, height: lowest - highest - above,
+        sizes: some ? [72, 66, 60, 54, 48, 42] : [96, 86, 76, 66, 58], nameLines: some ? 2 : 1, aboutLines: 0,
+    });
+    const top = facts.cover ? highest : Math.round(highest + Math.max(0, lowest - highest - above - who.height) / 2);
+    introduce(who, x, top, size, x, top + size + 32, top + above);
+
+    if (some) {
+        const right = { left: 600, top: 54, width: 560, height: 446 };
+        const spots = gallery(nfts.map((nft) => nft.picture), right.width, right.height, gap);
+        const across = Math.max(...spots.map(([l, , w]) => l + w)), down = Math.max(...spots.map(([, t, , h]) => t + h));
+        spots.forEach(([l, t, w, h], i) => hang(nfts[i],
+            right.left + right.width - across + l, right.top + Math.round((right.height - down) / 2) + t, w, h, 0.4));
     }
     return finish(kit, canvas, body, { pictures });
 }
