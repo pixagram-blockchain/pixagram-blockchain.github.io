@@ -490,7 +490,7 @@ const Masonry = ({ rows, origins, more, onMore, columns, ...card }) => {
     const setBox = useCallback((el) => { box.current = el; listRef.current = el; }, []);
 
     return (
-        <div ref={setBox} className={classes.masonry} style={{ height: layout.height }} data-wallet-nfts="">
+        <div ref={setBox} className={classes.masonry} style={{ height: layout.height, marginTop: card.market ? 0 : undefined }} data-wallet-nfts="">
             {layout.cells.map((cell, i) => (
                 cell.top < end * BAND && cell.top + cell.height > start * BAND
                     ? (
@@ -611,7 +611,7 @@ const WalletNfts = ({ classes, source, holdings, pxsUsd, fiatRate, currency, own
 const CreatedNftsBase = ({ classes, source, holdings, rows, columns, api, own, onOpenPost, onOpenAuthor }) => {
     useLanguage();
     const view = useView();
-    const { pxsUsd, fiatRate, currency } = usePrices(api);
+    const { pxsUsdPrice, fiatRate, currency } = usePrices(api);
     const more = holdings.createdMore;
     const onMore = useCallback(() => { if (source) source.moreCreated(); }, [source]);
     // A page whose NFTs are all filtered out leaves nothing to scroll to.
@@ -632,7 +632,7 @@ const CreatedNftsBase = ({ classes, source, holdings, rows, columns, api, own, o
                     account={source && source.account}
                     own={own}
                     market
-                    pxsUsd={pxsUsd}
+                    pxsUsd={pxsUsdPrice}
                     fiatRate={fiatRate}
                     currency={currency}
                     onOpen={onOpenPost}

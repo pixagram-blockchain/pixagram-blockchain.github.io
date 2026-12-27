@@ -416,11 +416,11 @@ const styles = theme => ({
     },
     masonry: { overflow: "hidden overlay !important", contain: "style layout", "& > .ReactVirtualized__Masonry": { zIndex: 0, position: "absolute", margin: 0, scrollBehavior: "smooth", overscrollBehavior: "none", boxSizing: "content-box !important", touchAction: "pan-y", overflow: "hidden overlay !important", padding: "86px 380px 32px 16px", [theme.breakpoints.down("sm")]: { padding: "100px 16px 32px 16px", width: "calc(100% - 32px)" }, contain: "style layout size", "& > .ReactVirtualized__Masonry__innerScrollContainer": { top: "auto !important", left: "auto !important", overflow: "initial !important", position: "absolute !important", paddingBottom: "144px", boxSizing: "content-box", contain: "style layout size", "& > div": { contain: "style layout" } } } }, // containment on the cell wrappers only (see Feed.js); no will-change: scroll-position
     // The NFTs tab lays its own masonry out (WalletNfts): this is the box that
-    // scrolls it, with the size and the paddings of the grids above.
+    // scrolls it, where the cards of the grids above are.
     nftsScroller: {
         zIndex: 0, position: "absolute", boxSizing: "content-box", scrollBehavior: "smooth", overscrollBehavior: "none", touchAction: "pan-y",
-        overflow: "hidden overlay", contain: "strict", padding: "86px 380px 32px 16px",
-        [theme.breakpoints.down("sm")]: { padding: "100px 16px 32px 16px", width: "calc(100% - 32px) !important" },
+        overflow: "hidden overlay", contain: "strict", padding: "86px 412px 32px 16px",
+        [theme.breakpoints.down("sm")]: { padding: "100px 16px 32px 16px" },
         "& > div": { paddingBottom: 144 },
     },
     inline: { display: 'inline' },
@@ -3842,7 +3842,9 @@ const Profile = ({ classes, settings, pathname, api }) => {
     // Only the ACTIVE tab's empty-state copy can render, so build just that
     // one instead of allocating every entry (plus their icon JSX — now
     // hoisted to module scope as EMPTY_ICONS) on every render.
-    const es = useMemo(() => {
+    // Not memoised: on a cold load the first render comes before the language
+    // does, and a memo would keep its empty words.
+    const es = (() => {
         const own = profile.isOwnProfile;
         switch (category) {
             case TAB_NFTS: return { key: TAB_NAMES[TAB_NFTS], icon: EMPTY_ICONS[TAB_NFTS], title: t("components.pixa_wallet_dialog.no_nfts_found"), sub: own ? t("components.profile.nfts_you_mint_will_appear_here") : t("components.profile.hasnt_minted_any_nfts_yet", {
@@ -3860,7 +3862,7 @@ const Profile = ({ classes, settings, pathname, api }) => {
                     accountName: accountName
                 }) };
         }
-    }, [category, profile.isOwnProfile, accountName]);
+    })();
 
     // ── Tab body ───────────────────────────────────────────────────────
     // Empty only once this tab has loaded for this profile — and it stays
@@ -3987,7 +3989,7 @@ const Profile = ({ classes, settings, pathname, api }) => {
             </ImageMeasurer>
         );
         else if (category === TAB_NFTS) body = (
-            <div className={classes.nftsScroller} key="nfts" ref={setNftsScroller} style={{ width: grid.pageWidth, height: grid.postListHeight }}>
+            <div className={classes.nftsScroller} key="nfts" ref={setNftsScroller} style={{ width: grid.pageWidth - 2 * GUTTER, height: grid.postListHeight }}>
                 <React.Suspense fallback={null}>
                     <LazyCreatedNfts source={nfts.source} holdings={nfts.holdings} rows={nftRows} columns={columnCount} api={api}
                                      own={profile.isOwnProfile} onOpenPost={postNav.openPostAddress} onOpenAuthor={onOpenProfileFromTimeline} />
