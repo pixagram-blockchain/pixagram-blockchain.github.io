@@ -38,6 +38,9 @@
 //   asking        for an NFT that was never sold: the lowest price an edition
 //                 is offered at, in thousandths of a PXS (0: not offered).
 //                 Printed, never counted.
+//   floor         the lowest price an edition can be bought at now, and
+//   lastSale      the latest price paid for one, in thousandths of a PXS (0: none)
+//   forSale       editions of it that can be bought now, whoever sells them
 //
 // Everything is the indexer's, which trails the chain by a block or two. After
 // an NFT action sent from this session — from any dialog, the wallet's or not —
@@ -99,6 +102,9 @@ const rowOf = (account, nft, held, card) => {
         estimate,
         worth: held * estimate.millis,
         asking: estimate.millis === 0 && market && market.floor ? toMillis(market.floor.price) : 0,
+        floor: market && market.floor ? toMillis(market.floor.price) : 0,
+        lastSale: market && market.last_sale ? toMillis(market.last_sale.price) : 0,
+        forSale: (market && market.for_sale) || 0,
     };
 };
 
@@ -148,6 +154,7 @@ export const rowsFor = (holdings, owned, created) => {
  * @param {string}   params.account   whose NFTs
  * @param {function} params.onChange  called with each new snapshot
  * @returns {{account: string, api: object, load: function(boolean=): Promise<void>,
+ *            loadCreated: function(boolean=): Promise<void>,
  *            loadDetails: function(): Promise<void>, moreCreated: function(): Promise<void>,
  *            dispose: function(): void}}
  */
@@ -235,9 +242,9 @@ export function createNftHoldings({ api, account, onChange }) {
         }
     };
 
-    /** Read what the account minted: the first page, once. */
-    const loadCreated = () => (
-        state.createdPhase === "idle" || state.createdPhase === "error" ? readCreated(null) : Promise.resolve()
+    /** Read what the account minted: the first page, once — or again with `force`. */
+    const loadCreated = (force) => (
+        force || state.createdPhase === "idle" || state.createdPhase === "error" ? readCreated(null) : Promise.resolve()
     );
 
     let pageRead = null;
@@ -283,7 +290,8 @@ export function createNftHoldings({ api, account, onChange }) {
         const block = payload && Number.isInteger(payload.blockNum) ? payload.blockNum : 0;
         try { if (block > 0) await api.nft.awaitIndexed(block); } catch (e) { /* read anyway */ }
         if (disposed) return;
-        load(true);
+        // The profile's NFTs tab reads the created ones alone.
+        if (state.phase !== "idle") load(true);
         if (state.createdPhase === "ready") readCreated(null);
         if (originsRun > 0) readOrigins();
     };
@@ -294,6 +302,7 @@ export function createNftHoldings({ api, account, onChange }) {
         account,
         api,
         load,
+        loadCreated,
         loadDetails,
         moreCreated,
         dispose() {
@@ -333,13 +342,14 @@ export const aspectOf = (row) => (
  *
  * @param {object[]} rows
  * @param {number}   width
+ * @param {number}   [count]  that many columns, instead of as many as fit
  * @returns {{columns: number, height: number,
  *            cells: Array<{left: number, top: number, width: number, height: number, artwork: number}>}}
  *          `artwork` is the height of the card's artwork; everything in whole px
  */
-export const layOut = (rows, width) => {
+export const layOut = (rows, width, count = 0) => {
     if (!(width > 0) || rows.length === 0) return { columns: 0, height: 0, cells: [] };
-    const columns = Math.max(1, Math.floor((width + MASONRY_GAP) / (COLUMN_MIN + MASONRY_GAP)));
+    const columns = count > 0 ? count : Math.max(1, Math.floor((width + MASONRY_GAP) / (COLUMN_MIN + MASONRY_GAP)));
     const column = Math.max(1, Math.floor((width - (columns - 1) * MASONRY_GAP) / columns));
     // What the rounding above left over goes between the columns, so the last
     // one still ends at the right edge.

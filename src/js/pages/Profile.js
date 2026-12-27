@@ -30,6 +30,7 @@ import { blogRowsToCards, reblogAuthorsOf } from "../utils/reblog";
 import { promotionFieldsOf } from "../utils/promotion";
 import { nftFieldsOf } from "../utils/nft";
 import { historyFieldsOf } from "../utils/postHistory";
+import useCreatedNfts from "../hooks/useCreatedNfts";
 import { useMintNftDialog, useMintedCards } from "../hooks/useNftMint";
 import { pendingNavigation } from "../utils/link";
 import { resolveThreadRoot, resolveThreadUrl } from "../utils/threadRoot";
@@ -99,6 +100,11 @@ const LazyBlogPostDialog = React.lazy(loadBlogPostDialog);
 const NO_POST = Object.freeze({});
 // The promote dialog before its first use: not mounted at all.
 const PROMOTE_CLOSED = Object.freeze({ open: false, data: null });
+
+// ── Deferred NFTs tab ──────────────────────────────────────────────────
+// The market cards are the wallet's (WalletNfts): loaded with the tab's first
+// showing, so a visit that stays on the posts never fetches them.
+const LazyCreatedNfts = React.lazy(() => import("../components/WalletNfts").then(m => ({ default: m.CreatedNfts })));
 
 // ── Deferred profile-picture viewer ────────────────────────────────────
 // PictureDialog is PostDialog's image half (render pool, hero animation) —
@@ -397,6 +403,14 @@ const styles = theme => ({
     walletMobileButtons: { height: 0, padding: "0px 16px", backgroundColor: "transparent", borderRadius: "0px 0px 16px 16px", textAlign: "center" },
     masonryTimeline: { paddingTop: "16px !important", "& > .ReactVirtualized__Masonry": { paddingLeft: "0px !important", paddingRight: "396px !important", [theme.breakpoints.down("sm")]: { paddingRight: "0px !important" }, "& > .ReactVirtualized__Masonry__innerScrollContainer": { "& div": { textAlign: "end", zIndex: "1" }, "& .MuiPaper-root": { zIndex: 1 }, "& .MuiTimelineSeparator-root": { zIndex: 0 }, "& .MuiTimelineOppositeContent-root": { flex: "0" }, [theme.breakpoints.down("sm")]: { "& .MuiTimelineOppositeContent-root": { display: "none" } } } } },
     masonry: { overflow: "hidden overlay !important", contain: "style layout", "& > .ReactVirtualized__Masonry": { zIndex: 0, position: "absolute", margin: 0, scrollBehavior: "smooth", overscrollBehavior: "none", boxSizing: "content-box !important", touchAction: "pan-y", overflow: "hidden overlay !important", padding: "86px 380px 32px 16px", [theme.breakpoints.down("sm")]: { padding: "100px 16px 32px 16px", width: "calc(100% - 32px)" }, contain: "style layout size", "& > .ReactVirtualized__Masonry__innerScrollContainer": { top: "auto !important", left: "auto !important", overflow: "initial !important", position: "absolute !important", paddingBottom: "144px", boxSizing: "content-box", contain: "style layout size", "& > div": { contain: "style layout" } } } }, // containment on the cell wrappers only (see Feed.js); no will-change: scroll-position
+    // The NFTs tab lays its own masonry out (WalletNfts): this is the box that
+    // scrolls it, with the size and the paddings of the grids above.
+    nftsScroller: {
+        zIndex: 0, position: "absolute", boxSizing: "content-box", scrollBehavior: "smooth", overscrollBehavior: "none", touchAction: "pan-y",
+        overflow: "hidden overlay", contain: "strict", padding: "86px 380px 32px 16px",
+        [theme.breakpoints.down("sm")]: { padding: "100px 16px 32px 16px", width: "calc(100% - 32px) !important" },
+        "& > div": { paddingBottom: 144 },
+    },
     inline: { display: 'inline' },
     emptyState: { display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: "100%", minHeight: "calc(var(--app-h, 100vh) - 200px)", padding: "48px 24px", textAlign: "center", userSelect: "none", animation: `$fadeIn 600ms ${E} 0ms`, "@global": { "@keyframes fadeIn": { "0%": { filter: "opacity(0)", transform: "translateY(24px)" }, "100%": { filter: "opacity(1)", transform: "translateY(0px)" } } } },
     emptyStateIcon: { width: 96, height: 96, borderRadius: "32px", backgroundColor: "#1a1a1a", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 24, "& svg": { width: 48, height: 48, color: "#444" } },
@@ -469,8 +483,8 @@ const styles = theme => ({
 
 // The tabs in the order the bar shows them, by the name each has in the URL.
 // Everything kept per tab (lists, flags, grids) is indexed by the place here.
-const TAB_NAMES = ['posts', 'comments', 'replies', 'history'];
-const [TAB_POSTS, TAB_COMMENTS, TAB_REPLIES, TAB_HISTORY] = TAB_NAMES.keys();
+const TAB_NAMES = ['posts', 'nfts', 'comments', 'replies', 'history'];
+const [TAB_POSTS, TAB_NFTS, TAB_COMMENTS, TAB_REPLIES, TAB_HISTORY] = TAB_NAMES.keys();
 const perTab = (value) => TAB_NAMES.map(() => value);
 // The wallet's tabs, in order: a view's place here is its tab's value.
 const WALLET_VIEW_NAMES = ['power', 'pixa', 'supra', 'nfts', 'history'];
@@ -483,7 +497,7 @@ const parseProfilePathname = (pathname) => {
     const hi = s.indexOf('#'); if (hi !== -1) s = s.slice(0, hi);
     s = s.replace(/\/{2,}/g, '/');
     if (!s.startsWith('/')) s = '/' + s;
-    const m = s.match(/^\/@([a-z0-9\.\-]+)(\/(posts|comments|replies|history))?(\/(followers|following|wallet)(\/(overview|power|pixa|supra|nfts|history))?)?/);
+    const m = s.match(/^\/@([a-z0-9\.\-]+)(\/(posts|nfts|comments|replies|history))?(\/(followers|following|wallet)(\/(overview|power|pixa|supra|nfts|history))?)?/);
     if (m) return { username: m[1] || '', tab: m[3] || 'posts', modal: m[5] || '', walletView: m[7] || 'overview' };
     // The loose `/@<name>/` match is the source of truth for username
     // extraction on community-post URLs and any other URL that mentions an
@@ -1850,12 +1864,13 @@ const useTabData = (api, account, category, ready) => {
         busyRef.current = perTab(0);
     }
 
+    // (The NFTs tab has its own reader, useCreatedNfts.)
     // Load the visible tab on a tab switch and on a profile switch — once
     // that profile has REALLY loaded (`ready`, see readyName in
     // useProfileData). Keyed on the name alone, this used to fire for the
     // `{ name }` placeholder committed while the API initializes, bail on
     // the cold API, and never fire again for the real account (same name).
-    useEffect(() => { if (account?.name && ready) loadTabData(category); }, [account?.name, ready, category]); // eslint-disable-line
+    useEffect(() => { if (account?.name && ready && category !== TAB_NFTS) loadTabData(category); }, [account?.name, ready, category]); // eslint-disable-line
 
     // ── Refresh on new content for THIS profile ────────────────────────
     // When the user publishes a new post or comment, the relevant tab on
@@ -2255,7 +2270,7 @@ const useMasonryGrid = ({ windowWidth, windowHeight, isMobile, overscanByPixels,
     }, [scrollStore]);
 
     const columnCount = useMemo(() => {
-        if (category !== TAB_POSTS) return 1;
+        if (category !== TAB_POSTS && category !== TAB_NFTS) return 1;
         if (windowWidth >= 1920) return 3;
         if (windowWidth >= 1280) return 2;
         return 1;
@@ -2503,7 +2518,7 @@ const useMasonryGrid = ({ windowWidth, windowHeight, isMobile, overscanByPixels,
 };
 
 // ── usePostNavigation (Profile) ────────────────────────────────────────
-const usePostNavigation = ({ api, posts, masonryRefs, scrollToIndex, setSelectedPostIndex, profileUsername, nsfwEnabled }) => {
+const usePostNavigation = ({ api, posts, masonryRefs, scrollToIndex, setSelectedPostIndex, profileUsername, nsfwEnabled, postsShown }) => {
     const [artworkOpen, setArtworkOpen] = useState(false);
     const [currentPost, setCurrentPost] = useState({});
     const [originRect, setOriginRect] = useState(null);
@@ -2782,21 +2797,22 @@ const usePostNavigation = ({ api, posts, masonryRefs, scrollToIndex, setSelected
     // exhausted direction surfaces its callback as `undefined` (the orphan
     // convention) and the dialog unmounts that arrow.
     // Artworks only: BlogPostDialog has no prev/next (as on the portal page).
+    // And from the posts tab only: the walk goes through that tab's grid.
     const canGoNext = useMemo(() => {
-        if (!artworkOpen || isOrphan || postKind !== POST_KIND_ARTWORK) return false;
+        if (!artworkOpen || !postsShown || isOrphan || postKind !== POST_KIND_ARTWORK) return false;
         const list = posts || [];
         if (!list.length) return false;
         const ci = list.findIndex((p) => isSamePost(p, currentPost));
         return findNavigableIndex(list, ci, 1, nsfwEnabled) !== -1;
-    }, [artworkOpen, isOrphan, postKind, posts, currentPost, nsfwEnabled]);
+    }, [artworkOpen, postsShown, isOrphan, postKind, posts, currentPost, nsfwEnabled]);
 
     const canGoPrev = useMemo(() => {
-        if (!artworkOpen || isOrphan || postKind !== POST_KIND_ARTWORK) return false;
+        if (!artworkOpen || !postsShown || isOrphan || postKind !== POST_KIND_ARTWORK) return false;
         const list = posts || [];
         if (!list.length) return false;
         const ci = list.findIndex((p) => isSamePost(p, currentPost));
         return findNavigableIndex(list, ci, -1, nsfwEnabled) !== -1;
-    }, [artworkOpen, isOrphan, postKind, posts, currentPost, nsfwEnabled]);
+    }, [artworkOpen, postsShown, isOrphan, postKind, posts, currentPost, nsfwEnabled]);
 
     // Live rect of the open post's card canvas (data-artwork-id stamp in
     // PaperCard) for PostDialog's reverse-hero close; null (no card
@@ -2925,6 +2941,7 @@ const usePostNavigation = ({ api, posts, masonryRefs, scrollToIndex, setSelected
 // scroll ticks included — even though at most one is ever shown.
 const EMPTY_ICONS = [
     <><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></>,
+    <path d="M17.6 5.8A2 2 0 0 0 16 5H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h11a2 2 0 0 0 1.6-.8L22 12z"/>,
     <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>,
     <><polyline points="9 17 4 12 9 7"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></>,
     <><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></>,
@@ -3053,6 +3070,11 @@ const Profile = ({ classes, settings, pathname, api }) => {
     const tabsReady = !!profile.readyName
         && profile.readyName.toLowerCase() === String(profile.account?.name || '').toLowerCase();
     const tabData = useTabData(api, profile.account, category, tabsReady);
+    const nfts = useCreatedNfts(api, tabsReady ? profile.account.name : "", category === TAB_NFTS);
+    // As on the posts tab: with the NSFW filter on, the ones labelled so are left out.
+    const nftRows = useMemo(
+        () => (settings._nsfw_filter ? nfts.holdings.created.filter((row) => !row.nsfw) : nfts.holdings.created),
+        [nfts.holdings.created, settings._nsfw_filter]);
 
     const loadMoreFn = useMemo(() => {
         if (category === TAB_POSTS) return tabData.loadMorePosts;
@@ -3088,7 +3110,7 @@ const Profile = ({ classes, settings, pathname, api }) => {
         return { visiblePosts: visible, measurablePosts: measurable.length === visible.length ? visible : measurable };
     }, [tabData.posts, settings._nsfw_filter, settings._nsfw_enabled, exitedKeys]);
 
-    const postNav = usePostNavigation({ api, posts: visiblePosts, masonryRefs: grid.masonryRefs, scrollToIndex: grid.scrollToIndex, setSelectedPostIndex: grid.setSelectedPostIndex, profileUsername: parsed.username, nsfwEnabled: settings._nsfw_enabled });
+    const postNav = usePostNavigation({ api, posts: visiblePosts, masonryRefs: grid.masonryRefs, scrollToIndex: grid.scrollToIndex, setSelectedPostIndex: grid.setSelectedPostIndex, profileUsername: parsed.username, postsShown: category === TAB_POSTS, nsfwEnabled: settings._nsfw_enabled });
 
     // ── Text epoch (comments, replies, history) ────────────────────────
     // A list row is measured once, with the copy it had then. A language
@@ -3234,7 +3256,7 @@ const Profile = ({ classes, settings, pathname, api }) => {
     }, [scrollStore]);
 
     // Force masonry update when data changes
-    const activeData = [tabData.posts, tabData.comments, tabData.replies, tabData.timeline][category];
+    const activeData = [tabData.posts, nftRows, tabData.comments, tabData.replies, tabData.timeline][category];
 
     // No masonry reset when the visible tab's rows change (a reload after a
     // publish, an edit or a delete, the NSFW filter flipping, a profile
@@ -3259,10 +3281,11 @@ const Profile = ({ classes, settings, pathname, api }) => {
         return emptyStateRef.current;
     }, [grid.masonryRefs, category]);
     const reloadTab = tabData.reloadTab;
+    const nftSource = nfts.source;
     const refreshProfilePage = useCallback(() => Promise.all([
         profile.refreshProfile(),
-        reloadTab(category),
-    ]), [profile.refreshProfile, reloadTab, category]);
+        category === TAB_NFTS ? nftSource && nftSource.loadCreated(true) : reloadTab(category),
+    ]), [profile.refreshProfile, reloadTab, nftSource, category]);
     usePullToRefresh({
         getContainer: getScrollContainer,
         onRefresh: refreshProfilePage,
@@ -3695,6 +3718,9 @@ const Profile = ({ classes, settings, pathname, api }) => {
     const es = useMemo(() => {
         const own = profile.isOwnProfile;
         switch (category) {
+            case TAB_NFTS: return { key: TAB_NAMES[TAB_NFTS], icon: EMPTY_ICONS[TAB_NFTS], title: t("components.pixa_wallet_dialog.no_nfts_found"), sub: own ? t("components.profile.nfts_you_mint_will_appear_here") : t("components.profile.hasnt_minted_any_nfts_yet", {
+                    accountName: accountName
+                }) };
             case TAB_COMMENTS: return { key: TAB_NAMES[TAB_COMMENTS], icon: EMPTY_ICONS[TAB_COMMENTS], title: t("components.profile.no_comments_yet"), sub: own ? t("components.profile.comments_you_leave_will_appear_here") : t("components.profile.hasnt_commented_on_any_posts_yet", {
                     accountName: accountName
                 }) };
@@ -3715,7 +3741,9 @@ const Profile = ({ classes, settings, pathname, api }) => {
     // empty-stated while a later reload revalidates in the background (the
     // old global-loading test flashed it before every first load and blinked
     // it, fade-in and all, whenever any tab refreshed).
-    const tabLoaded = (tabData.loadedMask & tabBit(category)) !== 0;
+    const tabLoaded = category === TAB_NFTS
+        ? nfts.holdings.createdPhase === "ready" && !nfts.holdings.createdMore
+        : (tabData.loadedMask & tabBit(category)) !== 0;
     const isEmpty = tabLoaded && !profile.isLoading && activeData.length === 0 && accountName;
     let emptyState = isEmpty ? (<div className={classes.emptyState} key={`empty-${es.key}`} ref={emptyStateRef}><div className={classes.emptyStateIcon}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">{es.icon}</svg></div><div className={classes.emptyStateTitle}>{es.title}</div><div className={classes.emptyStateSubtitle}>{es.sub}</div></div>) : null;
 
@@ -3819,6 +3847,12 @@ const Profile = ({ classes, settings, pathname, api }) => {
         );
     }, [withBlogEntries, masonryProps, postsKeyMapper, postsLayoutKey, exitingKeys, gridCache, gridPositioner, cellRendererPosts, setMasonryRef]);
 
+    // What the grid hook, the chrome and pull-to-refresh need of a tab's
+    // Masonry is the element that scrolls; the NFTs tab mounts its own cards.
+    const setNftsScroller = useCallback((el) => {
+        setMasonryRef(TAB_NFTS)(el && { _scrollingContainer: el, forceUpdate() {}, clearCellPositions() {} });
+    }, [setMasonryRef]);
+
     let body = null;
     if (!isEmpty) {
         // `renderWhenEmpty` once a blog card is loaded: the measurer only
@@ -3830,6 +3864,14 @@ const Profile = ({ classes, settings, pathname, api }) => {
                            renderWhenEmpty={hasBlogCards}>
                 {renderPostsMasonry}
             </ImageMeasurer>
+        );
+        else if (category === TAB_NFTS) body = (
+            <div className={classes.nftsScroller} key="nfts" ref={setNftsScroller} style={{ width: grid.pageWidth, height: grid.postListHeight }}>
+                <React.Suspense fallback={null}>
+                    <LazyCreatedNfts source={nfts.source} holdings={nfts.holdings} rows={nftRows} columns={columnCount} api={api}
+                                     own={profile.isOwnProfile} onOpenPost={postNav.openPostAddress} onOpenAuthor={onOpenProfileFromTimeline} />
+                </React.Suspense>
+            </div>
         );
         else if (category === TAB_COMMENTS) body = (<div className={classes.masonry} key="comments"><MasonryExtended key="masonry-comments" {...masonryProps} cellCount={(tabData.comments||[]).length|0} items={tabData.comments} keyMapper={commentsKeyMapper} cellLayoutKey={commentsLayoutKey} cellMeasurerCache={grid.cellMeasurerCache} cellPositioner={grid.cellPositioner} cellRenderer={cellRendererComments} ref={grid.setMasonryRef(TAB_COMMENTS)} /></div>);
         else if (category === TAB_REPLIES) body = (<div className={classes.masonry} key="replies"><MasonryExtended key="masonry-replies" {...masonryProps} cellCount={(tabData.replies||[]).length|0} items={tabData.replies} keyMapper={repliesKeyMapper} cellLayoutKey={repliesLayoutKey} cellMeasurerCache={grid.cellMeasurerCache} cellPositioner={grid.cellPositioner} cellRenderer={cellRendererReplies} ref={grid.setMasonryRef(TAB_REPLIES)} /></div>);

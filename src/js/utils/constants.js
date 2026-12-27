@@ -32,7 +32,7 @@ export const PAGE_ROUTES = [
         tabs: ""
     },
     {
-        page_regex: /^\/@([a-z0-9\.\-]+)(\/(posts|comments|replies|history))?(\/(followers|following|wallet)(\/(overview|power|pixa|supra|nfts|history))?)?/,
+        page_regex: /^\/@([a-z0-9\.\-]+)(\/(posts|nfts|comments|replies|history))?(\/(followers|following|wallet)(\/(overview|power|pixa|supra|nfts|history))?)?/,
         page_name: "profile",
         tabs: ""
     },
