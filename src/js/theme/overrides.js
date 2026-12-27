@@ -269,8 +269,11 @@ export const overrides = {
             "span.MuiSlider-valueLabel > span > span": {
                 color: "#222"
             },
-            ".MuiCollapse-entering, .MuiCollapse-exiting": {
-                willChange: "height"
+            // A spinner waiting in a tab that is not on screen (the comments
+            // of a post, before their tab is opened) would restyle the page on
+            // every frame: its dash animation cannot run on the compositor.
+            ".react-swipeable-view-container > [aria-hidden=\"true\"] .MuiCircularProgress-root, .react-swipeable-view-container > [aria-hidden=\"true\"] .MuiCircularProgress-circle": {
+                animationPlayState: "paused",
             },
             ".shiny::after:hover": {
                 backgroundPosition: "0% 50%",
@@ -323,8 +326,8 @@ export const overrides = {
                 animationDelay: "500ms",
                 "@global": {
                     "@keyframes fadin500500": {
-                        "0%": {filter: "opacity(0)"},
-                        "100%": {filter: "opacity(1)"},
+                        "0%": {opacity: 0},
+                        "100%": {opacity: 1},
                     }
                 }
             },

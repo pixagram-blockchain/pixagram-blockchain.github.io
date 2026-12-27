@@ -269,8 +269,7 @@ const styles = (theme) => ({
     // Slow opacity fade-in for the two blur backplate <img>s, applied
     // imperatively by setImgd at the same tick that swaps their src.
     blurFadeIn: {
-        animation: "$pictureBlurFade 1600ms cubic-bezier(0.2, 0.9, 0.3, 1) forwards",
-        willChange: "opacity",
+        animation: "$pictureBlurFade 1600ms cubic-bezier(0.2, 0.9, 0.3, 1) 5ms both",
     },
 });
 

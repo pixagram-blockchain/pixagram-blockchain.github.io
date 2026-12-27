@@ -27,6 +27,6 @@ export const RAINBOW_RIPPLE_SIMPLE = `radial-gradient(circle at 50% 50%,
 // JSS keyframe-body generator for the slide-in entrances
 // (translateX/translateY + opacity).
 export const slideKF = (axis, from) => ({
-    "0%": { transform: `translate${axis}(${from}px)`, filter: "opacity(0)" },
-    "100%": { transform: `translate${axis}(0px)`, filter: "opacity(1)" },
+    "0%": { transform: `translate${axis}(${from}px)`, opacity: 0 },
+    "100%": { transform: `translate${axis}(0px)`, opacity: 1 },
 });

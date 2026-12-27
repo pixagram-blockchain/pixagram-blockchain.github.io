@@ -270,11 +270,19 @@ const styles = theme => ({
     sumSkeleton: {
         height: "92px",
         borderRadius: "12px",
-        background: "linear-gradient(90deg, #141414 0%, #1a1a1a 50%, #141414 100%)",
-        backgroundSize: "200% 100%",
-        animation: "$sumShimmer 1.4s ease-in-out infinite"
+        background: "#141414",
+        position: "relative",
+        overflow: "hidden",
+        // moved with a transform (compositor), as the kit's skeleton is
+        "&::after": {
+            content: '""',
+            position: "absolute",
+            top: 0, right: 0, bottom: 0, left: 0,
+            background: "linear-gradient(90deg, transparent 0%, #1a1a1a 50%, transparent 100%)",
+            animation: "$sumShimmer 1.4s ease-in-out 5ms infinite both"
+        }
     },
-    "@keyframes sumShimmer": { "0%": { backgroundPosition: "200% 0" }, "100%": { backgroundPosition: "-200% 0" } },
+    "@keyframes sumShimmer": { "0%": { transform: "translateX(-100%)" }, "100%": { transform: "translateX(100%)" } },
     // the way into a category, at the foot of its card
     more: {
         appearance: "none",
