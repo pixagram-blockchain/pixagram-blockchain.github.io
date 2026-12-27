@@ -11,7 +11,8 @@ import MasonryExtended from "../components/MasonryExtended";
 import useWindowDimensions from "../hooks/useWindowDimensions";
 import useMasonryGrid, { GUTTER_SIZE, useCellExit, DELETE_EXIT_DELAY_MS } from "../hooks/useMasonryGrid";
 import { idle, cancelIdle } from "../utils/idle";
-import viewCache, { postsSignature } from "../utils/viewCache";
+import viewCache, { postsSignature, sameAuthors } from "../utils/viewCache";
+import { loadAvatars } from "../utils/avatarCache";
 import useVoteSync from "../hooks/useVoteSync";
 import useActiveAccount from "../hooks/useActiveAccount";
 import usePullToRefresh from "../hooks/usePullToRefresh";
@@ -515,7 +516,7 @@ const fetchAndEnrichPosts = async (api, loggedInUser, existingPosts, pagination,
     if (onAvatars) {
         const uniqueNames = collectNames();
         if (uniqueNames.length > 0 && api?.accounts) {
-            api.accounts.getAccounts(uniqueNames)
+            loadAvatars(api, uniqueNames)
                 .then(accs => { const { accountsMap, voterProfiles } = buildMaps(accs); onAvatars(buildEnriched(accountsMap, voterProfiles)); })
                 .catch(() => {});
         }
@@ -526,7 +527,7 @@ const fetchAndEnrichPosts = async (api, loggedInUser, existingPosts, pagination,
     const uniqueNames = collectNames();
     let accountsMap = {}, voterProfiles = {};
     if (uniqueNames.length > 0 && api?.accounts) {
-        const accs = await api.accounts.getAccounts(uniqueNames).catch(() => []);
+        const accs = await loadAvatars(api, uniqueNames);
         ({ accountsMap, voterProfiles } = buildMaps(accs));
     }
     return buildEnriched(accountsMap, voterProfiles);
@@ -646,8 +647,9 @@ const useFeedPersonalData = (api, pathname) => {
                     // identity — layoutEpoch — re-packs it.
                     if (replaced) setDataVersion(v => v + 1);
                     if (freshLayout) setLayoutEpoch(e => e + 1);
-                } else if (votesSignature(enriched) !== votesSignature(postsRef.current)) {
-                    // Same membership, fresher vote/payout rows: commit without
+                } else if (votesSignature(enriched) !== votesSignature(postsRef.current) || !sameAuthors(enriched, postsRef.current)) {
+                    // Same membership, fresher vote/payout rows (or an author's
+                    // new name or picture): commit without
                     // the Masonry reset (heights don't depend on votes). The
                     // old branch dropped this data, which is how an optimistic
                     // vote vanished on the next return visit.
@@ -1848,7 +1850,7 @@ const FeedPersonal = ({ classes, settings, pathname, api }) => {
                 <CellMeasurer cache={cellMeasurerCache} index={index} key={key} parent={parent}>
                     <PaperCardBlog stacked noMargin onOpen={openPost} onCommentsClick={openPostComments}
                                    locales={locales} data={item} onMenuClick={openCardMenu} api={api}
-                                   voter={loggedInUser} onVoteChange={onVoteChange} is_scrolling={isScrolling}
+                                   voter={loggedInUser} onVoteChange={onVoteChange}
                                    selected={selectedPostIndex === index} visible={cellMeasurerCache.visible_ids[size.id]}
                                    column_width={columnWidth} id={size.id} key={size.id} rowIndex={rowIdx} columnIndex={colIdx}
                                    style={style} muted={Boolean(stats.hide || stats.gray)} />
@@ -1861,7 +1863,7 @@ const FeedPersonal = ({ classes, settings, pathname, api }) => {
             <CellMeasurer cache={cellMeasurerCache} index={index} key={key} parent={parent}>
                 <PaperCard onOpen={openPost} onCommentsClick={openPostComments} locales={locales} nsfw={settings._nsfw_enabled} data={item}
                            renderer={settings._renderer} mode={settings._mode} onMenuClick={openCardMenu} api={api}
-                           voter={loggedInUser} onVoteChange={onVoteChange} is_scrolling={isScrolling}
+                           voter={loggedInUser} onVoteChange={onVoteChange}
                            selected={selectedPostIndex === index} size={size} visible={cellMeasurerCache.visible_ids[size.id]}
                            column_width={columnWidth} image_height={ih} image_width={columnWidth}
                            id={size.id} key={size.id} rowIndex={rowIdx} columnIndex={colIdx} style={style} />

@@ -62,6 +62,7 @@ import Fade from "@material-ui/core/Fade";
 import CircularProgress from "@material-ui/core/CircularProgress";
 import shareContent from "../utils/share";
 import { idle, cancelIdle } from "../utils/idle";
+import { bindAvatarCache, cachedAvatars, rememberAccounts } from "../utils/avatarCache";
 import { createShareFlow } from "../utils/shareArtwork";
 import getIT from "../data/pixaLogoWhite";
 // No static sanitizer import anymore. `safeHTML` was only used to highlight
@@ -2066,6 +2067,10 @@ function useSessionAvatar(apiRef, apiReady, apiGeneration) {
         const api = apiRef.current;
         if (!apiReady || !api?.eventEmitter) { setAvatar(null); return undefined; }
 
+        // Before anything can change a profile: a picture kept from an earlier
+        // visit is dropped when its owner replaces it.
+        bindAvatarCache(api);
+
         let cancelled = false;
         let token = 0;        // retires a lookup overtaken by a newer session event
         let account = null;   // the account the shown avatar belongs to (set on success)
@@ -2073,9 +2078,16 @@ function useSessionAvatar(apiRef, apiReady, apiGeneration) {
         const resolve = async (name, force) => {
             if (!name || (name === account && !force)) return;
             const mine = ++token;
+            // The picture kept from the last visit first, then the chain's.
+            if (!force) {
+                cachedAvatars(api, [name]).then(({ accounts }) => {
+                    if (!cancelled && mine === token && account !== name && accounts[0]?.image) setAvatar(accounts[0].image);
+                });
+            }
             let url = null;
             try {
                 const rows = await api.accounts.getAccounts([name], true);
+                rememberAccounts(rows);
                 url = rows?.[0]?._profile?.profile_image || null;
             } catch (e) { url = null; }
             if (cancelled || mine !== token) return;
@@ -4158,14 +4170,17 @@ function Index({ classes, history, settings: rawSettings }) {
             // on its chunk download.
             () => import("../components/PublishLogoLoader"),
         ];
-        const id = idle(() => {
-            let i = 0;
-            const next = () => {
-                if (cancelled || i >= importers.length) return;
-                importers[i++]().catch(() => {}).then(next);
-            };
-            next();
-        });
+        // Each in an idle period of its own: an import also runs the module
+        // (styles, module-level constants), 20 to 60 ms a page on a desktop.
+        // Back to back, they held the thread for as long as a slow frame
+        // takes just when the first cards had come in.
+        let i = 0;
+        let id = null;
+        const next = () => {
+            if (cancelled || i >= importers.length) return;
+            importers[i++]().catch(() => {}).then(() => { if (!cancelled) id = idle(next); });
+        };
+        id = idle(next);
         return () => {
             cancelled = true;
             cancelIdle(id);

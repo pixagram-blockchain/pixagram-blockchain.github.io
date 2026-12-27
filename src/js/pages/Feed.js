@@ -14,7 +14,8 @@ import MasonryExtended from "../components/MasonryExtended";
 import useWindowDimensions from "../hooks/useWindowDimensions";
 import useMasonryGrid, { useCellExit, DELETE_EXIT_DELAY_MS } from "../hooks/useMasonryGrid";
 import { idle, cancelIdle } from "../utils/idle";
-import viewCache, { postsSignature } from "../utils/viewCache";
+import viewCache, { postsSignature, sameAuthors } from "../utils/viewCache";
+import { loadAvatars } from "../utils/avatarCache";
 import useVoteSync from "../hooks/useVoteSync";
 import useActiveAccount from "../hooks/useActiveAccount";
 import usePullToRefresh from "../hooks/usePullToRefresh";
@@ -694,7 +695,7 @@ const fetchAndEnrichPosts = async (api, sort, tag, existingPosts, pagination, on
     if (onAvatars) {
         const uniqueNames = collectNames();
         if (uniqueNames.length > 0 && api?.accounts) {
-            api.accounts.getAccounts(uniqueNames)
+            loadAvatars(api, uniqueNames)
                 .then(accs => {
                     const { accountsMap, voterProfiles } = buildMaps(accs);
                     onAvatars(buildEnriched(accountsMap, voterProfiles));
@@ -708,7 +709,7 @@ const fetchAndEnrichPosts = async (api, sort, tag, existingPosts, pagination, on
     const uniqueNames = collectNames();
     let accountsMap = {}, voterProfiles = {};
     if (uniqueNames.length > 0 && api?.accounts) {
-        const accs = await api.accounts.getAccounts(uniqueNames).catch(() => []);
+        const accs = await loadAvatars(api, uniqueNames);
         ({ accountsMap, voterProfiles } = buildMaps(accs));
     }
     return buildEnriched(accountsMap, voterProfiles);
@@ -911,8 +912,8 @@ const useFeedData = (api, pathname, gridBridgeRef) => {
             // folds the profile images into the cards before returning). The
             // card therefore paints once, image and profile together, instead
             // of a names-only first pass followed by an avatar patch. Cost is
-            // one extra round-trip on a COLD load only; viewCache serves return
-            // visits instantly.
+            // one extra round-trip, for the authors utils/avatarCache does not
+            // hold yet; viewCache serves return visits instantly.
             const fetched = await fetchAndEnrichPosts(api, sort, tag, null, null, null);
             // A newer loadPage for another listing (tab click mid-fetch)
             // owns the screen now: don't paint this one over it.
@@ -947,7 +948,8 @@ const useFeedData = (api, pathname, gridBridgeRef) => {
                     setDataVersion(v => v + 1);
                     if (freshLayout) setLayoutEpoch(e => e + 1);
                 } else if (votesSignature(enriched) !== votesSignature(postsRef.current)
-                    || (sort === 'promoted' && promotedSignature(enriched) !== promotedSignature(postsRef.current))) {
+                    || (sort === 'promoted' && promotedSignature(enriched) !== promotedSignature(postsRef.current))
+                    || !sameAuthors(enriched, postsRef.current)) {
                     // Same membership, fresher vote/payout data — a vote (ours
                     // or anyone's) landed since the cached list was stored.
                     // Commit it as is: card heights don't depend on votes.
@@ -955,7 +957,8 @@ const useFeedData = (api, pathname, gridBridgeRef) => {
                     // vote shown optimistically vanished on the next sort
                     // round-trip and never came back.
                     // The Promoted listing's totals likewise: more burned for
-                    // a post that keeps its rank changes no height either.
+                    // a post that keeps its rank changes no height either. And
+                    // an author's new name or picture, which is of one size.
                     postsKeyRef.current = cacheKey;
                     postsReadRef.current = wasRead;
                     setPosts(enriched);
@@ -2036,7 +2039,7 @@ const Feed = ({ classes, settings, pathname, api }) => {
     } = grid;
     const { openPost, openPostComments } = postNav;
     const cellRenderer = useCallback((data) => {
-        const { index, key, parent, style, isScrolling, top: placedTop } = data;
+        const { index, key, parent, style, top: placedTop } = data;
         if (!parent?.props?.itemsWithSizes?.[index | 0]) return null;
 
         const { item, size } = parent.props.itemsWithSizes[index | 0];
@@ -2102,7 +2105,6 @@ const Feed = ({ classes, settings, pathname, api }) => {
                     api={api}
                     voter={loggedInUser}
                     onVoteChange={onVoteChange}
-                    is_scrolling={isScrolling}
                     selected={selectedPostIndex === index}
                     size={size}
                     visible={cellMeasurerCache.visible_ids[size.id]}
