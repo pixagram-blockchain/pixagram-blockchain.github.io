@@ -40,7 +40,6 @@ import Typography from "@material-ui/core/Typography";
 import CircularProgress from "@material-ui/core/CircularProgress";
 import ImageMeasurer from "../components/ImageMeasurer";
 import PaperCardComment from "../components/PaperCardComment";
-import PaperCardReply from "../components/PaperCardReply";
 import timeAgo from "../utils/TimeAgo";
 import ProfileTabs from "../components/ProfileTabs";
 import ProfileMobileCard from "../components/ProfileMobileCard";
@@ -469,9 +468,11 @@ const styles = theme => ({
 
 // The tabs in the order the bar shows them, by the name each has in the URL.
 // Everything kept per tab (lists, flags, grids) is indexed by the place here.
-const TAB_NAMES = ['posts', 'comments', 'replies', 'history'];
-const [TAB_POSTS, TAB_COMMENTS, TAB_REPLIES, TAB_HISTORY] = TAB_NAMES.keys();
+const TAB_NAMES = ['posts', 'comments', 'history'];
+const [TAB_POSTS, TAB_COMMENTS, TAB_HISTORY] = TAB_NAMES.keys();
 const perTab = (value) => TAB_NAMES.map(() => value);
+// Addresses of tabs that no longer exist → the tab that holds their rows.
+const TAB_ALIASES = { replies: 'comments' };
 // The wallet's tabs, in order: a view's place here is its tab's value.
 const WALLET_VIEW_NAMES = ['power', 'pixa', 'supra', 'nfts', 'history'];
 
@@ -484,7 +485,7 @@ const parseProfilePathname = (pathname) => {
     s = s.replace(/\/{2,}/g, '/');
     if (!s.startsWith('/')) s = '/' + s;
     const m = s.match(/^\/@([a-z0-9\.\-]+)(\/(posts|comments|replies|history))?(\/(followers|following|wallet)(\/(overview|power|pixa|supra|nfts|history))?)?/);
-    if (m) return { username: m[1] || '', tab: m[3] || 'posts', modal: m[5] || '', walletView: m[7] || 'overview' };
+    if (m) return { username: m[1] || '', tab: TAB_ALIASES[m[3]] || m[3] || 'posts', modal: m[5] || '', walletView: m[7] || 'overview' };
     // The loose `/@<name>/` match is the source of truth for username
     // extraction on community-post URLs and any other URL that mentions an
     // account. It runs BEFORE `parsePostUrl` — that helper is owned by
@@ -1438,15 +1439,14 @@ const rowIdentity = (x) => {
     return String(x.id);
 };
 
-// The height-relevant content of a row, per list tab (comments, replies,
-// history): what has to change for its measured height to go stale.
+// The height-relevant content of a row, per list tab (comments, history):
+// what has to change for its measured height to go stale.
 // Handed to that tab's MasonryExtended as `cellLayoutKey` (rowLayoutKey):
 // a row whose shape changes is re-measured in place and the rows past it
 // re-flow. Votes, payouts and avatars repaint in place and are deliberately
 // left out. (The posts grid uses PaperCard's own paperCardLayoutKey.)
 const ROW_SHAPES = {
-    [TAB_COMMENTS]: (c) => `${rowIdentity(c)}|${c.title}|${c.body}`,
-    [TAB_REPLIES]: (r) => `${rowIdentity(r)}|${r.title}|${r.body}|${(r.replyTo && r.replyTo.username) || ''}`,
+    [TAB_COMMENTS]: (c) => `${rowIdentity(c)}|${c.title}|${c.body}|${(c.replyTo && c.replyTo.username) || ''}`,
     [TAB_HISTORY]: (e) => rowIdentity(e),
 };
 // One string per row object and text epoch (a render then costs a WeakMap
@@ -1483,6 +1483,26 @@ const keepLoadedTail = (prev, fresh) => {
     const inFresh = new Set(fresh.map(rowIdentity));
     const tail = prev.slice(at + 1).filter((x) => !inFresh.has(rowIdentity(x)));
     return tail.length ? fresh.concat(tail) : fresh;
+};
+
+// ── Comments tab: two lists, one view ──────────────────────────────────
+// The tab shows what the account wrote under other posts and what others
+// answered to it, newest first. The node serves those as two lists, each
+// paged on its own, so one page of each can reach back very different
+// lengths of time. A list that still has pages to load only vouches for the
+// time down to its last loaded row: rows of the other list older than that
+// are held back until it catches up, otherwise a later page would land in
+// the middle of what is already being read. An account answering itself is
+// in both lists; the row counts once.
+const oldestDate = (rows) => rows.reduce((min, x) => Math.min(min, x.date), Infinity);
+// How far back a list vouches for: everything once it is fully loaded, and
+// nothing to wait for while it has no row at all.
+const listFloor = (rows, hasMore) => (hasMore && rows.length ? oldestDate(rows) : -Infinity);
+const mergeCommentRows = (comments, replies, floor) => {
+    const own = new Set(comments.map(rowIdentity));
+    return comments.concat(replies.filter((r) => !own.has(rowIdentity(r))))
+        .filter((x) => x.date >= floor)
+        .sort((a, b) => b.date - a.date);
 };
 
 // Phase-2 patch (voter profiles) onto a list that may carry a kept tail:
@@ -1524,6 +1544,8 @@ const useTabData = (api, account, category, ready) => {
     const [posts, setPosts] = useState([]);
     // A post minted as an NFT from here: its card is restated at once.
     useMintedCards(api, setPosts);
+    // The two lists behind the comments tab (mergeCommentRows): written by
+    // the account, and answered to it.
     const [comments, setComments] = useState([]);
     const [replies, setReplies] = useState([]);
     const [timeline, setTimeline] = useState([]);
@@ -1533,6 +1555,16 @@ const useTabData = (api, account, category, ready) => {
     // attempts. Reset to true whenever the tab is (re)loaded from scratch.
     const [hasMorePosts, setHasMorePosts] = useState(true);
     const [hasMoreComments, setHasMoreComments] = useState(true);
+    const [hasMoreReplies, setHasMoreReplies] = useState(true);
+    // The last row of the replies as the node returned them — its order is
+    // the last update's, not the date shown — where the next page starts.
+    const repliesCursorRef = useRef(null);
+    const commentsFloor = listFloor(comments, hasMoreComments);
+    const repliesFloor = listFloor(replies, hasMoreReplies);
+    const commentRows = useMemo(
+        () => mergeCommentRows(comments, replies, Math.max(commentsFloor, repliesFloor)),
+        [comments, replies, commentsFloor, repliesFloor],
+    );
     const [hasMoreTimeline, setHasMoreTimeline] = useState(true);
     // Lowest RAW account-history index fetched so far — the timeline's
     // pagination floor. Tracked from the raw node responses rather than the
@@ -1567,7 +1599,9 @@ const useTabData = (api, account, category, ready) => {
     const loadGenRef = useRef(perTab(0));
     // The lists as last rendered — what a reload merges into / compares with.
     const listsRef = useRef(null);
-    listsRef.current = [posts, comments, replies, timeline];
+    listsRef.current = { [TAB_POSTS]: posts, [TAB_COMMENTS]: commentRows, [TAB_HISTORY]: timeline };
+    const threadsRef = useRef(null);
+    threadsRef.current = { comments, replies };
     // The authors of the posts this profile reblogged, by name, as their
     // accounts are read (readReblogAuthors): a reload or a next page reuses
     // them, so a reblog's card is complete at once the second time.
@@ -1602,6 +1636,22 @@ const useTabData = (api, account, category, ready) => {
     // pull-to-refresh can wait on it.
     const loadTabDataRef = useRef(null);
     const retryTimersRef = useRef(perTab(0));
+    // Second phase of a page of replies: the accounts of their authors, of
+    // the accounts they answer and of their voters, read in one request and
+    // patched into the cards. `isCurrent` tells whether the page still belongs
+    // on screen once they arrive.
+    const patchReplyAccounts = useCallback((rows, owner, isCurrent) => {
+        const names = [...new Set(rows.flatMap(x => [...(x.active_votes || []).map(v => v?.voter), x.author, x.parent_author]).filter(Boolean))];
+        if (!names.length) return;
+        api.accounts.getAccounts(names).then(a => {
+            if (!isCurrent() || !Array.isArray(a)) return;
+            const vp = {}; if (owner.name) vp[owner.name] = owner.image;
+            const fa = a.filter(Boolean);
+            fa.forEach(x => { const n = x.name || x._entity_id; if (n) vp[n] = x._profile?.profile_image || ''; });
+            const patched = overlayPendingVotes(transformRepliesToCardFormat(rows, owner, vp, fa));
+            setReplies(list => patchRows(list, patched));
+        }).catch(() => {});
+    }, [api]);
     const loadTabData = useCallback(async (cat, attempt = 0) => {
         if (!account?.name) return;
         if (!api?.initialized) {
@@ -1687,62 +1737,52 @@ const useTabData = (api, account, category, ready) => {
                     break;
                 }
                 case TAB_COMMENTS: {
-                    const res = await firstRows(
-                        () => api.content.getDiscussionsByComments({ tag: name, start_author: name, limit: 20 }),
-                    );
+                    // Both lists together, so the grid is laid out once.
+                    const [res, r] = await Promise.all([
+                        firstRows(() => api.content.getDiscussionsByComments({ tag: name, start_author: name, limit: 20 })),
+                        bounded(() => api.content.getRepliesByLastUpdate(name, '', 20), TAB_READ_TIMEOUT_MS),
+                    ]);
                     if (!isLatest()) return;
+                    // Either one failing is retried; the other's rows show
+                    // meanwhile.
                     const c = res.rows;
-                    if (!c.length) {
-                        failed = res.failed;
-                        suspectEmpty = !failed && hasChainContent;
-                        if (failed || suspectEmpty) break;
-                    }
-                    // Two-phase (mirrors the posts): every comment here is authored
-                    // by the profile owner, whose avatar is `account` — already
-                    // loaded — so the tab is VISUALLY COMPLETE now. Only
-                    // voter-list profile images need the extra fetch, so defer
-                    // it and patch in place — avatar swaps don't change card
-                    // height, and both phases map/sort the same `c`.
-                    const ownOnly = {}; if (account?.name) ownOnly[account.name] = account.image;
-                    const buildComments = (vp) => overlayPendingVotes(c.map((x,i)=>enrichCommentForCard(x,account,i,vp)).sort((a,b)=>b.date-a.date));
-                    const fresh = buildComments(ownOnly);
-                    const merged = keepLoadedTail(prev(), fresh);
-                    if (merged === fresh) setHasMoreComments(true);
-                    setComments(merged);
-                    if (c.length) {
-                        fetchVoterProfiles(c, account, api)
-                            .then(vp => {
-                                if (!isLatest()) return;
-                                const patched = buildComments(vp);
-                                setComments(list => patchRows(list, patched));
-                            })
-                            .catch(() => {});
-                    }
-                    break;
-                }
-                case TAB_REPLIES: {
-                    const r = await bounded(() => api.content.getRepliesByLastUpdate(name, '', 20), TAB_READ_TIMEOUT_MS);
-                    if (!isLatest()) return;
-                    if (isFailure(r)) { failed = true; break; }
-                    const rr = Array.isArray(r) ? r : [];
-                    // Two-phase (mirrors the posts and the feeds' onAvatars path):
-                    // commit text-ready reply cards NOW and resolve the
-                    // author/voter accounts in the background. (No load-more on
-                    // this tab, so no tail to keep: the fresh page is the list.)
+                    failed = res.failed || isFailure(r);
+                    suspectEmpty = !failed && !c.length && hasChainContent;
+                    // Two-phase (mirrors the posts): every comment here is
+                    // authored by the profile owner, whose avatar is
+                    // `account` — already loaded — and every reply is
+                    // readable without its author's picture. Those and the
+                    // voter-list images are patched in place afterwards;
+                    // avatar swaps don't change card height.
                     const ownOnly = {}; if (account.name) ownOnly[account.name] = account.image;
-                    const fresh = overlayPendingVotes(transformRepliesToCardFormat(rr, account, ownOnly, []));
-                    setReplies(fresh);
-                    const relAccs = rr.flatMap(x=>[x.author,x.parent_author].filter(Boolean));
-                    const allVotes = rr.flatMap(x=>x.active_votes||[]);
-                    const allToFetch = [...new Set([...allVotes.map(v=>v?.voter).filter(Boolean),...relAccs])];
-                    if (allToFetch.length) {
-                        api.accounts.getAccounts(allToFetch).then(a => {
-                            if (!isLatest() || !Array.isArray(a)) return;
-                            const vp = {}; if (account.name) vp[account.name] = account.image;
-                            const fa = a.filter(Boolean);
-                            fa.forEach(x => { const n=x.name||x._entity_id; if(n) vp[n]=x._profile?.profile_image||''; });
-                            setReplies(overlayPendingVotes(transformRepliesToCardFormat(rr, account, vp, fa)));
-                        }).catch(() => {});
+                    // Never wipe comments already on screen with a failed or
+                    // suspect empty answer.
+                    if (c.length || !(res.failed || suspectEmpty)) {
+                        const buildComments = (vp) => overlayPendingVotes(c.map((x,i)=>enrichCommentForCard(x,account,i,vp)).sort((a,b)=>b.date-a.date));
+                        const fresh = buildComments(ownOnly);
+                        const merged = keepLoadedTail(threadsRef.current.comments, fresh);
+                        if (merged === fresh) setHasMoreComments(true);
+                        setComments(merged);
+                        if (c.length) {
+                            fetchVoterProfiles(c, account, api)
+                                .then(vp => {
+                                    if (!isLatest()) return;
+                                    const patched = buildComments(vp);
+                                    setComments(list => patchRows(list, patched));
+                                })
+                                .catch(() => {});
+                        }
+                    }
+                    if (!isFailure(r)) {
+                        const rr = Array.isArray(r) ? r : [];
+                        const fresh = overlayPendingVotes(transformRepliesToCardFormat(rr, account, ownOnly, []));
+                        const merged = keepLoadedTail(threadsRef.current.replies, fresh);
+                        if (merged === fresh) {
+                            setHasMoreReplies(true);
+                            repliesCursorRef.current = rr[rr.length - 1] || null;
+                        }
+                        setReplies(merged);
+                        patchReplyAccounts(rr, account, isLatest);
                     }
                     break;
                 }
@@ -1789,7 +1829,7 @@ const useTabData = (api, account, category, ready) => {
             return;
         }
         setLoadedMask(m => m | tabBit(cat));
-    }, [api, account]);
+    }, [api, account, patchReplyAccounts]);
     loadTabDataRef.current = loadTabData;
     // Pending retries die with the page.
     useEffect(() => () => { retryTimersRef.current.forEach(t => t && clearTimeout(t)); }, []);
@@ -1812,6 +1852,7 @@ const useTabData = (api, account, category, ready) => {
         };
         setPosts(fix);
         setComments(fix);
+        setReplies(fix);
     }, [account?.image]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // ── Reset on profile switch ────────────────────────────────────────
@@ -1842,6 +1883,8 @@ const useTabData = (api, account, category, ready) => {
         reblogAuthorsRef.current = {};
         setHasMorePosts(true);
         setHasMoreComments(true);
+        setHasMoreReplies(true);
+        repliesCursorRef.current = null;
         setHasMoreTimeline(true);
         // Nothing loaded and nothing in flight for the new profile yet. (The
         // emptied lists clear the grid's layout: MasonryExtended re-flows from
@@ -1864,7 +1907,7 @@ const useTabData = (api, account, category, ready) => {
     // actually changes:
     //
     //   post_published    → posts tab (top-level blog entries)
-    //   comment_published → comments tab (replies authored by this user)
+    //   comment_published → comments tab (comments authored by this user)
     //   content_deleted   → whichever tab might contain the deleted entry
     //   reblog_done       → posts tab: a post this account reblogged joins
     //                       its blog, one it took back leaves it
@@ -2027,28 +2070,56 @@ const useTabData = (api, account, category, ready) => {
         finally { if (currentNameRef.current === name) busyRef.current[TAB_POSTS] = Math.max(0, busyRef.current[TAB_POSTS] - 1); }
     }, [api, account, posts, hasMorePosts]);
 
+    const loadMoreOwnComments = useCallback(async (name) => {
+        const last = comments[comments.length-1]; if (!last?.permlink) { setHasMoreComments(false); return; }
+        const PAGE = 20;
+        const c = await api.content.getDiscussionsByComments({tag:name,start_author:name,start_permlink:last.permlink,limit:PAGE})
+            .then(r => Array.isArray(r) ? r : []).catch(() => []);
+        if (currentNameRef.current !== name) return;
+        // Same cursor handling as loadMorePosts: strip the cursor row only
+        // if the node echoed it; an exclusive node returns new rows only.
+        const fresh = rowsAfterCursor(c, rowAuthor(last) || name, last.permlink, comments);
+        if (fresh.length) {
+            const nc = overlayPendingVotes(fresh.map((x,i)=>enrichCommentForCard(x,account,comments.length+i)));
+            setComments(prev=>[...prev,...nc]);
+            if (c.length < PAGE) setHasMoreComments(false);
+        } else {
+            setHasMoreComments(false);
+        }
+    }, [api, account, comments]);
+
+    const loadMoreReplies = useCallback(async (name) => {
+        const cursor = repliesCursorRef.current;
+        if (!cursor?.author || !cursor.permlink) { setHasMoreReplies(false); return; }
+        // The page starts at a reply, named by its own author; the node finds
+        // the account it answers from there. Should it read that author as
+        // the account whose replies are wanted, its rows are not this
+        // profile's and are dropped.
+        const r = await api.content.getRepliesByLastUpdate(cursor.author, cursor.permlink, 20)
+            .then(x => Array.isArray(x) ? x : []).catch(() => []);
+        if (currentNameRef.current !== name) return;
+        const fresh = rowsAfterCursor(r, cursor.author, cursor.permlink, replies).filter(x => x.parent_author === name);
+        if (!fresh.length) { setHasMoreReplies(false); return; }
+        repliesCursorRef.current = fresh[fresh.length - 1];
+        const cards = overlayPendingVotes(transformRepliesToCardFormat(fresh, account, {}, []));
+        setReplies(prev => [...prev, ...cards].sort((a, b) => b.date - a.date));
+        patchReplyAccounts(fresh, account, () => currentNameRef.current === name);
+    }, [api, account, replies, patchReplyAccounts]);
+
+    // The next page of the comments tab comes from the list that holds the
+    // other one back (mergeCommentRows): the one whose loaded rows reach the
+    // least far into the past. A list with no row yet has nothing to page from.
     const loadMoreComments = useCallback(async () => {
-        if (!api || busyRef.current[TAB_COMMENTS] > 0 || !hasMoreComments || !account?.name || !comments.length) return; const last = comments[comments.length-1]; if (!last?.permlink) return;
+        if (!api || busyRef.current[TAB_COMMENTS] > 0 || !account?.name) return;
+        const floor = Math.max(commentsFloor, repliesFloor);
+        if (floor === -Infinity) return;
         const name = account.name;
         busyRef.current[TAB_COMMENTS] += 1;
         try {
-            const PAGE = 20;
-            const c = await api.content.getDiscussionsByComments({tag:name,start_author:name,start_permlink:last.permlink,limit:PAGE})
-                .then(r => Array.isArray(r) ? r : []).catch(() => []);
-            if (currentNameRef.current !== name) return;
-            // Same cursor handling as loadMorePosts: strip the cursor row only
-            // if the node echoed it; an exclusive node returns new rows only.
-            const fresh = rowsAfterCursor(c, rowAuthor(last) || name, last.permlink, comments);
-            if (fresh.length) {
-                const nc = overlayPendingVotes(fresh.map((x,i)=>enrichCommentForCard(x,account,comments.length+i)));
-                setComments(prev=>[...prev,...nc]);
-                if (c.length < PAGE) setHasMoreComments(false);
-            } else {
-                setHasMoreComments(false);
-            }
+            await (commentsFloor === floor ? loadMoreOwnComments(name) : loadMoreReplies(name));
         } catch {}
         finally { if (currentNameRef.current === name) busyRef.current[TAB_COMMENTS] = Math.max(0, busyRef.current[TAB_COMMENTS] - 1); }
-    }, [api, account, comments, hasMoreComments]);
+    }, [api, account, commentsFloor, repliesFloor, loadMoreOwnComments, loadMoreReplies]);
 
     const loadMoreTimeline = useCallback(async () => {
         if (!api || busyRef.current[TAB_HISTORY] > 0 || !hasMoreTimeline || !account?.name || !timeline.length) return;
@@ -2138,12 +2209,13 @@ const useTabData = (api, account, category, ready) => {
     }, []);
 
     return useMemo(() => ({
-        posts, comments, replies, timeline, loadedMask, isTabBusy,
+        // `comments`: both lists as the tab shows them (mergeCommentRows).
+        posts, comments: commentRows, timeline, loadedMask, isTabBusy,
         loadMorePosts, loadMoreComments, loadMoreTimeline, handleVoteChange, setPosts, markPostDeleted,
         // Pull-to-refresh: reload one tab from its first page (keeps any
         // deeper pages that still line up — keepLoadedTail).
         reloadTab: loadTabData,
-    }), [posts, comments, replies, timeline, loadedMask, isTabBusy,
+    }), [posts, commentRows, timeline, loadedMask, isTabBusy,
         loadMorePosts, loadMoreComments, loadMoreTimeline, handleVoteChange, markPostDeleted, loadTabData]);
 };
 
@@ -2255,7 +2327,7 @@ const useMasonryGrid = ({ windowWidth, windowHeight, isMobile, overscanByPixels,
     }, [scrollStore]);
 
     const columnCount = useMemo(() => {
-        if (category !== TAB_POSTS) return 1;
+        if (category === TAB_HISTORY) return 1;
         if (windowWidth >= 1920) return 3;
         if (windowWidth >= 1280) return 2;
         return 1;
@@ -2270,7 +2342,11 @@ const useMasonryGrid = ({ windowWidth, windowHeight, isMobile, overscanByPixels,
 
     const pageWidth = isMobile ? windowWidth : windowWidth - 284 - 396;
 
-    const cacheDefaults = useMemo(() => ({ defaultHeight: category===TAB_HISTORY?107:600, defaultWidth: columnWidth||356, fixedWidth: true, minHeight: category===TAB_HISTORY?107:144 }), [columnWidth, category]);
+    // `defaultHeight` stands in for the cells not measured yet: the scroll
+    // height is sized with it. A comment is far shorter than an artwork, and
+    // at an artwork's height the grid scrolled well past its last card, into
+    // nothing, until the rest was measured.
+    const cacheDefaults = useMemo(() => ({ defaultHeight: category===TAB_HISTORY?107:category===TAB_COMMENTS?240:600, defaultWidth: columnWidth||356, fixedWidth: true, minHeight: category===TAB_HISTORY?107:144 }), [columnWidth, category]);
 
     const cellMeasurerCache = useMemo(() => { const c = new CellMeasurerCache(cacheDefaults); c.visible_ids = {}; return c; }, [cacheDefaults]);
 
@@ -2475,7 +2551,7 @@ const useMasonryGrid = ({ windowWidth, windowHeight, isMobile, overscanByPixels,
     // [columnWidth, …, category] layout effect above, but callable. (A tab's
     // reload no longer calls it: MasonryExtended re-flows changed rows in
     // place.)
-    // The CellMeasurerCache and cellPositioner are shared across all four
+    // The CellMeasurerCache and cellPositioner are shared across all
     // tabs in this hook, so clearing them is safe — each tab will re-measure
     // its own cells on the next render. We still target a specific tab's
     // Masonry ref for clearCellPositions/forceUpdate because that's the one
@@ -2920,13 +2996,12 @@ const usePostNavigation = ({ api, posts, masonryRefs, scrollToIndex, setSelected
 
 
 // ── Static empty-state icons (module scope) ────────────────────────────
-// Constant SVG fragments for the four tabs' empty states. Building them
-// inside the component re-allocated four element trees on every render —
+// Constant SVG fragments for the tabs' empty states. Building them
+// inside the component re-allocated every element tree on every render —
 // scroll ticks included — even though at most one is ever shown.
 const EMPTY_ICONS = [
     <><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></>,
     <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>,
-    <><polyline points="9 17 4 12 9 7"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></>,
     <><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></>,
 ];
 
@@ -3090,7 +3165,7 @@ const Profile = ({ classes, settings, pathname, api }) => {
 
     const postNav = usePostNavigation({ api, posts: visiblePosts, masonryRefs: grid.masonryRefs, scrollToIndex: grid.scrollToIndex, setSelectedPostIndex: grid.setSelectedPostIndex, profileUsername: parsed.username, nsfwEnabled: settings._nsfw_enabled });
 
-    // ── Text epoch (comments, replies, history) ────────────────────────
+    // ── Text epoch (comments, history) ─────────────────────────────────
     // A list row is measured once, with the copy it had then. A language
     // switch rewrites that copy in place (each row subscribes to the language
     // itself) and a web font arriving late reflows it, so measured heights go
@@ -3234,7 +3309,7 @@ const Profile = ({ classes, settings, pathname, api }) => {
     }, [scrollStore]);
 
     // Force masonry update when data changes
-    const activeData = [tabData.posts, tabData.comments, tabData.replies, tabData.timeline][category];
+    const activeData = { [TAB_POSTS]: tabData.posts, [TAB_COMMENTS]: tabData.comments, [TAB_HISTORY]: tabData.timeline }[category];
 
     // No masonry reset when the visible tab's rows change (a reload after a
     // publish, an edit or a delete, the NSFW filter flipping, a profile
@@ -3538,10 +3613,10 @@ const Profile = ({ classes, settings, pathname, api }) => {
         selectedPostIndex, postListHeight,
     } = grid;
     const { openPost, openPostComments, openCommentArtwork } = postNav;
-    // Stable comment/reply open handler — replaces the per-cell inline
+    // Stable comment open handler — replaces the per-cell inline
     // `(d) => postNav.openCommentArtwork(d, api, profile.account)` closure
-    // and narrows those renderers' dependency from the whole `profile`
-    // object down to the two fields they actually use.
+    // and narrows the renderer's dependency from the whole `profile`
+    // object down to the two fields it actually uses.
     // The clicked card IS a comment of the thread being opened — hand its
     // identity to openCommentArtwork as the focus ref, so the root opens on
     // "#replies&focus=<b64>" with that comment pinned and centered
@@ -3558,7 +3633,7 @@ const Profile = ({ classes, settings, pathname, api }) => {
     // forceUpdate effect on [activeData, category] above already re-runs it
     // for appends and vote patches. Keying it on the list handed the mounted
     // MasonryExtended a new cellRenderer on every list change for nothing.
-    // (The comments / replies / timeline renderers index their lists
+    // (The comments / timeline renderers index their lists
     // directly, so theirs stay.)
     const cellRendererPosts = useCallback((data) => {
         const {index, key, parent, style, isScrolling, top: placedTop} = data;
@@ -3613,17 +3688,9 @@ const Profile = ({ classes, settings, pathname, api }) => {
         const {index, key, parent, style, isScrolling} = data; const c = tabData.comments[index|0]; if (!c) return null;
         style.width = columnWidth;
         return (<CellMeasurer cache={cellMeasurerCache} index={index} key={key} parent={parent}>
-            <PaperCardComment onOpen={onOpenComment} locales={locales} data={c} renderer={settings._renderer} onMenuClick={openCardMenu} is_scrolling={isScrolling} api={api} voter={profile.loggedInUser} selected={false} visible={true} column_width={columnWidth} id={c.date||c.id} key={c.date||c.id} style={style} />
+            <PaperCardComment onOpen={onOpenComment} locales={locales} data={c} renderer={settings._renderer} onMenuClick={openCardMenu} is_scrolling={isScrolling} api={api} voter={profile.loggedInUser} selected={false} visible={true} column_width={columnWidth} id={key} key={key} style={style} />
         </CellMeasurer>);
     }, [tabData.comments, columnWidth, cellMeasurerCache, onOpenComment, locales, settings, openCardMenu, api, profile.loggedInUser]);
-
-    const cellRendererReplies = useCallback((data) => {
-        const {index, key, parent, style, isScrolling} = data; const r = tabData.replies[index|0]; if (!r) return null;
-        style.width = columnWidth;
-        return (<CellMeasurer cache={cellMeasurerCache} index={index} key={key} parent={parent}>
-            <PaperCardReply onOpen={onOpenComment} locales={locales} data={r} renderer={settings._renderer} onMenuClick={openCardMenu} is_scrolling={isScrolling} api={api} voter={profile.loggedInUser} selected={false} visible={true} column_width={columnWidth} id={r.date||r.id} key={r.date||r.id} style={style} />
-        </CellMeasurer>);
-    }, [tabData.replies, columnWidth, cellMeasurerCache, onOpenComment, locales, settings, openCardMenu, api, profile.loggedInUser]);
 
     const onOpenProfileFromTimeline = useCallback((username) => {
         if (!username) return;
@@ -3690,17 +3757,16 @@ const Profile = ({ classes, settings, pathname, api }) => {
 
     // ── Empty states ───────────────────────────────────────────────────
     // Only the ACTIVE tab's empty-state copy can render, so build just that
-    // one instead of allocating all four entries (plus their icon JSX — now
+    // one instead of allocating every entry (plus their icon JSX — now
     // hoisted to module scope as EMPTY_ICONS) on every render.
     const es = useMemo(() => {
         const own = profile.isOwnProfile;
         switch (category) {
-            case TAB_COMMENTS: return { key: TAB_NAMES[TAB_COMMENTS], icon: EMPTY_ICONS[TAB_COMMENTS], title: t("components.profile.no_comments_yet"), sub: own ? t("components.profile.comments_you_leave_will_appear_here") : t("components.profile.hasnt_commented_on_any_posts_yet", {
-                    accountName: accountName
-                }) };
-            case TAB_REPLIES: return { key: TAB_NAMES[TAB_REPLIES], icon: EMPTY_ICONS[TAB_REPLIES], title: t("components.profile.no_replies_yet"), sub: own ? t("components.profile.replies_will_show_up_here") : t("components.profile.hasnt_received_any_replies_yet", {
-                    accountName: accountName
-                }) };
+            // What the account wrote, and what it was answered: the tab
+            // holds both, and says so.
+            case TAB_COMMENTS: return { key: TAB_NAMES[TAB_COMMENTS], icon: EMPTY_ICONS[TAB_COMMENTS], title: t("components.profile.no_comments_yet"), sub: own
+                    ? `${t("components.profile.comments_you_leave_will_appear_here")} ${t("components.profile.replies_will_show_up_here")}`
+                    : `${t("components.profile.hasnt_commented_on_any_posts_yet", { accountName })} ${t("components.profile.hasnt_received_any_replies_yet", { accountName })}` };
             case TAB_HISTORY: return { key: TAB_NAMES[TAB_HISTORY], icon: EMPTY_ICONS[TAB_HISTORY], title: t("components.profile.no_activity_yet"), sub: own ? t("components.profile.your_activity_will_appear_here") : t("components.profile.doesnt_have_any_recorded_activity_yet", {
                     accountName: accountName
                 }) };
@@ -3719,7 +3785,7 @@ const Profile = ({ classes, settings, pathname, api }) => {
     const isEmpty = tabLoaded && !profile.isLoading && activeData.length === 0 && accountName;
     let emptyState = isEmpty ? (<div className={classes.emptyState} key={`empty-${es.key}`} ref={emptyStateRef}><div className={classes.emptyStateIcon}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">{es.icon}</svg></div><div className={classes.emptyStateTitle}>{es.title}</div><div className={classes.emptyStateSubtitle}>{es.sub}</div></div>) : null;
 
-    // The four Masonry instances are rendered UNCONTROLLED — no `scrollTop`
+    // The Masonry instances are rendered UNCONTROLLED — no `scrollTop`
     // prop (see the note in MasonryExtended): they track their own scroll
     // events, and the hook's scrollTo writes the container directly. The
     // page chrome (ProfileTabs, ProfileMobileCard, the FAB) reads the
@@ -3736,22 +3802,20 @@ const Profile = ({ classes, settings, pathname, api }) => {
     }), [grid.scrollingResetTimeInterval, grid.postListHeight, grid.overscanByPixels, grid.pageWidth, grid.onRelayout]);
 
     // ── Masonry key-mappers, one per tab, created once ─────────────────
-    // All four were inline lambdas — a fresh `keyMapper` prop on every
+    // They were inline lambdas — a fresh `keyMapper` prop on every
     // Profile render, which alone fails MasonryExtended's shallow prop
     // compare. Each now reads its list through a ref refreshed during
     // render, before the Masonry vnode is created, so it never goes stale.
-    // The keys are the ones the lambdas produced (size id, date, date,
-    // event id); only the never-hit fallbacks are now deterministic.
+    // The keys are the ones the lambdas produced (size id, event
+    // id), except a comment's: two rows of the merged list can share a date,
+    // so its key is its author and permlink; only the never-hit fallbacks are now deterministic.
     const postsItemsRef = useRef(EMPTY_ITEMS);
     const commentsRef = useRef(tabData.comments);
-    const repliesRef = useRef(tabData.replies);
     const timelineRef = useRef(tabData.timeline);
     commentsRef.current = tabData.comments;
-    repliesRef.current = tabData.replies;
     timelineRef.current = tabData.timeline;
     const postsKeyMapper = useCallback((i) => { const e = postsItemsRef.current[i]; return e ? e.size.id : `missing_${i}`; }, []);
-    const commentsKeyMapper = useCallback((i) => { const c = commentsRef.current?.[i]; return c ? c.date : `missing_${i}`; }, []);
-    const repliesKeyMapper = useCallback((i) => { const r = repliesRef.current?.[i]; return r ? r.date : `missing_${i}`; }, []);
+    const commentsKeyMapper = useCallback((i) => { const c = commentsRef.current?.[i]; return c ? rowIdentity(c) : `missing_${i}`; }, []);
     const timelineKeyMapper = useCallback((i) => { const ev = timelineRef.current?.[i]; return ev ? ev.id : `tl_${i}`; }, []);
     // What each cell's height depends on, per tab (the cards' own keys for
     // the posts grid, ROW_SHAPES for the lists): a row whose key changes —
@@ -3765,7 +3829,6 @@ const Profile = ({ classes, settings, pathname, api }) => {
         return isBlogCard(entry.item) ? paperCardBlogLayoutKey(entry.item) : paperCardLayoutKey(entry);
     }, []);
     const commentsLayoutKey = useCallback((i) => rowLayoutKey(TAB_COMMENTS, commentsRef.current?.[i], textEpochRef.current), []);
-    const repliesLayoutKey = useCallback((i) => rowLayoutKey(TAB_REPLIES, repliesRef.current?.[i], textEpochRef.current), []);
     const timelineLayoutKey = useCallback((i) => rowLayoutKey(TAB_HISTORY, timelineRef.current?.[i], textEpochRef.current), []);
 
     // ── Posts grid entries: measured artworks + blog placeholders ──────
@@ -3832,7 +3895,6 @@ const Profile = ({ classes, settings, pathname, api }) => {
             </ImageMeasurer>
         );
         else if (category === TAB_COMMENTS) body = (<div className={classes.masonry} key="comments"><MasonryExtended key="masonry-comments" {...masonryProps} cellCount={(tabData.comments||[]).length|0} items={tabData.comments} keyMapper={commentsKeyMapper} cellLayoutKey={commentsLayoutKey} cellMeasurerCache={grid.cellMeasurerCache} cellPositioner={grid.cellPositioner} cellRenderer={cellRendererComments} ref={grid.setMasonryRef(TAB_COMMENTS)} /></div>);
-        else if (category === TAB_REPLIES) body = (<div className={classes.masonry} key="replies"><MasonryExtended key="masonry-replies" {...masonryProps} cellCount={(tabData.replies||[]).length|0} items={tabData.replies} keyMapper={repliesKeyMapper} cellLayoutKey={repliesLayoutKey} cellMeasurerCache={grid.cellMeasurerCache} cellPositioner={grid.cellPositioner} cellRenderer={cellRendererReplies} ref={grid.setMasonryRef(TAB_REPLIES)} /></div>);
         else body = (<div className={`${classes.masonry} ${classes.masonryTimeline}`} key="timeline"><MasonryExtended key="masonry-timeline" {...masonryProps} cellCount={(tabData.timeline||[]).length|0} items={tabData.timeline} keyMapper={timelineKeyMapper} cellLayoutKey={timelineLayoutKey} cellMeasurerCache={grid.cellMeasurerCache} cellPositioner={grid.cellPositioner} cellRenderer={cellRendererTimeline} ref={grid.setMasonryRef(TAB_HISTORY)} /></div>);
     }
 
