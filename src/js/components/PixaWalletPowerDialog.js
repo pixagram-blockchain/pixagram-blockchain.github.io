@@ -14,7 +14,7 @@ import PixaLiquid from "../icons/PixaLiquid";
 import PixaPower from "../icons/PixaPower";
 
 import { t } from "../utils/text";
-import { formatAmount, formatNumber, formatFiatFromUsd, formatDate, resolveLocale } from "../utils/numberFormat";
+import { formatAmount, formatNumber, formatWorth, formatDate, resolveLocale } from "../utils/numberFormat";
 import { previewPowerDown } from "../utils/powerDown";
 import { floorTo } from "../utils/amount";
 
@@ -166,13 +166,11 @@ class PixaWalletPowerDialog extends React.PureComponent {
     }
 
     // Fiat value of a PXA-denominated amount in the user's reference currency
-    // (PXP is PXA-denominated too). Null while the price is unknown, so the
-    // fiat parenthesis is simply not printed rather than printing "0.00".
+    // (PXP is PXA-denominated too). "" while the price or the currency's rate
+    // is unknown, and a dash is printed for it rather than "0.00".
     _fiat = (pxaAmount) => {
         const { pixaUsdPrice, fiatRate, fiatCurrency } = this.props;
-        const price = Number(pixaUsdPrice);
-        if (!Number.isFinite(price) || price <= 0) return null;
-        return formatFiatFromUsd(pxaAmount * price, fiatRate, fiatCurrency || "USD", 2);
+        return formatWorth(pxaAmount, pixaUsdPrice, fiatRate, fiatCurrency);
     };
 
     /**

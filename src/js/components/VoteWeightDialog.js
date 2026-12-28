@@ -9,7 +9,7 @@ import { withPrices } from "../hooks/usePrices";
 import { t, tk, tx } from "../utils/text";
 import { withLanguage } from "../utils/withLanguage";
 import {
-    estimateVoteValue, fiatOf, formatPxs, postRsharesFromVotes,
+    estimateVoteValue, fiatText, formatPxs, postRsharesFromVotes,
     getRewardSnapshot, getRewardSnapshotSync,
     getVoterAccount, getVoterAccountSync,
 } from "../utils/voteValue";
@@ -393,19 +393,19 @@ class VoteWeightDialog extends React.PureComponent {
 
     /**
      * What a vote at `weight` would add to (or take from) the post's payout
-     * right now → { pxs, fiat, currency, ready }. Pure math over the cached
+     * right now → { pxs, fiatText, ready }. Pure math over the cached
      * snapshot + account + the post's rshares (vote evaluator → rshares →
      * author reward curve → reward fund → PXA), priced through usePrices() —
      * PXA anchored in USD, PXS derived from it — rather than the raw 1:1
-     * bootstrap feed. Tracks the thumb live while dragging.
+     * bootstrap feed. `fiatText` is unsigned, and "" while there is no price.
+     * Tracks the thumb live while dragging.
      */
     _estimate = (weight) => {
         const { snapshot, account, post } = this.state;
         const prices = this.props.prices;
         const ready = !!(snapshot && snapshot.ok && account && post);
         const value = ready ? estimateVoteValue(account, weight, snapshot, prices, undefined, post) : { pxs: 0, usd: 0 };
-        const fiat = fiatOf(value.usd, prices);
-        return { pxs: value.pxs, fiat: fiat.amount, currency: fiat.currency, ready };
+        return { pxs: value.pxs, fiatText: fiatText(Math.abs(value.usd), prices), ready };
     };
 
     /** Estimate shown inside the confirm button → { pxsText, fiatText } or null. */
@@ -417,7 +417,7 @@ class VoteWeightDialog extends React.PureComponent {
         const sign = est.pxs > 0 ? "+" : est.pxs < 0 ? "−" : "";
         return {
             pxsText: "≈ " + sign + formatPxs(Math.abs(est.pxs)) + " PXS",
-            fiatText: Math.abs(est.fiat).toFixed(2) + " " + est.currency,
+            fiatText: est.fiatText,
         };
     };
 

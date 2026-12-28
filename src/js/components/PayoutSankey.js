@@ -92,13 +92,6 @@ function truncate(str, maxW, fontSize) {
     return str.slice(0, maxChars - 1) + '\u2026';
 }
 
-// Last-resort prices, identical to the synchronous seed in hooks/usePrices
-// (PricesAPI: PXA at PXA_USD_ANCHOR, PXS at DESIGN_BIG_MAC_USD). Only
-// reached when usePrices hands out 0, and then the card and this tooltip
-// still agree with each other.
-const DESIGN_PXS_USD = 6.22;
-const DESIGN_PXA_USD = 0.025;
-
 /**
  * Who gets the creators' share, in percent of that share.
  *
@@ -166,20 +159,19 @@ const AUTHOR_GAP = 2;
 const AUTHOR_LABEL_H = 12;
 const AUTHOR_MIN_H = AUTHOR_LABEL_H + 1;
 
-function PayoutSankey({ classes, payout, isEstimate, data, pxsUsdPrice, pxaUsdPrice, currency, fiatRate }) {
+function PayoutSankey({ classes, payout, isEstimate, data, pxsUsdPrice, pxaPerPxs, currency, fiatRate }) {
     useLanguage();
     const [tip, setTip] = useState(null);
 
     const info = useMemo(() => {
         // Prices flow in as props from PaperCardActions (which reads them from
-        // api.prices via usePrices).
-        const pxsRate = Number.isFinite(pxsUsdPrice) && pxsUsdPrice > 0 ? pxsUsdPrice : DESIGN_PXS_USD;
-        const pxaRate = Number.isFinite(pxaUsdPrice) && pxaUsdPrice > 0 ? pxaUsdPrice : DESIGN_PXA_USD;
-
+        // api.prices via usePrices): 0 while not known. An amount that cannot
+        // be told without one is NaN, and the tooltip leaves it out.
         // `payout` is the post's pending payout, denominated in PXS.
-        const totalUSD = payout * pxsRate;
+        const totalUSD = pxsUsdPrice > 0 ? payout * pxsUsdPrice : NaN;
 
-        // Reward split: 50% paid as PXS (liquid stable), 50% as PXP (staked, PXA-equiv).
+        // Reward split: 50% paid as PXS (liquid stable), 50% as PXP (staked, PXA-equiv),
+        // at the witnesses' ratio.
         // If `data` provides explicit breakdowns (e.g. from reward_pxs_balance and
         // reward_vesting_balance on chain), prefer those over the 50/50 assumption.
         let pxsAmount, pxaAmount;
@@ -187,9 +179,8 @@ function PayoutSankey({ classes, payout, isEstimate, data, pxsUsdPrice, pxaUsdPr
             pxsAmount = data.rewardPxs;
             pxaAmount = data.rewardPxa;
         } else {
-            const halfUSD = totalUSD / 2;
-            pxsAmount = halfUSD / pxsRate;
-            pxaAmount = halfUSD / pxaRate;
+            pxsAmount = payout / 2;
+            pxaAmount = pxaPerPxs > 0 ? payout / 2 * pxaPerPxs : NaN;
         }
 
         const creatorsP = data?.creatorsPercent ?? 60;
@@ -219,7 +210,7 @@ function PayoutSankey({ classes, payout, isEstimate, data, pxsUsdPrice, pxaUsdPr
             curatorsPXS, curatorsPXA,
             authors, payoutDate,
         };
-    }, [payout, data, pxsUsdPrice, pxaUsdPrice]);
+    }, [payout, data, pxsUsdPrice, pxaPerPxs]);
 
     // ─── layout ───
     const barW = 48;
@@ -302,7 +293,7 @@ function PayoutSankey({ classes, payout, isEstimate, data, pxsUsdPrice, pxaUsdPr
     // (not symbol) keeps "$"/"kr"/"¥" unambiguous across currencies.
     // While the card's own vote is still an estimate (see useVotePayoutEstimate)
     // every figure here inherits the "≈" the headline shows.
-    const fiatMul = Number.isFinite(fiatRate) && fiatRate > 0 ? fiatRate : 1;
+    const fiatMul = fiatRate > 0 ? fiatRate : NaN;
     const fiatCur = currency || 'USD';
     const approx = isEstimate ? '≈ ' : '';
     // Two decimals in the user's number format ("1 234,56" in fr-CH).
@@ -464,9 +455,9 @@ function PayoutSankey({ classes, payout, isEstimate, data, pxsUsdPrice, pxaUsdPr
                         style={{ left: tip.x, top: tip.y, opacity: 1 }}
                     >
                         <div><strong>{tx(tip.content.title)}</strong></div>
-                        <div>{fmt(tip.content.usd)}</div>
+                        {Number.isFinite(tip.content.usd * fiatMul) && <div>{fmt(tip.content.usd)}</div>}
                         <div className="sub">+{fmtP(tip.content.pxs)} PXS</div>
-                        <div className="sub">+{fmtP(tip.content.pxa)} PXA</div>
+                        {Number.isFinite(tip.content.pxa) && <div className="sub">+{fmtP(tip.content.pxa)} PXA</div>}
                     </div>
                 </Portal>
             )}

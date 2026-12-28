@@ -16,7 +16,7 @@ import { t, useLanguage } from "../utils/text";
 import { usePrices } from "../hooks/usePrices";
 import {
     voteSign, votePercentBp, formatPxs,
-    valueOfRshares, estimateVoteRshares, fiatOf,
+    valueOfRshares, estimateVoteRshares, fiatText,
     getRewardSnapshot, getRewardSnapshotSync,
     getVoterAccount, getVoterAccountSync,
 } from "../utils/voteValue";
@@ -251,7 +251,6 @@ function rankVotes(votes, snap, prices, accounts, api) {
             const d = new Date(vote.time).getTime();
             if (Number.isFinite(d)) time = d;
         }
-        const fiat = val.ready ? fiatOf(Math.abs(val.usd), prices) : null;
         const entry = {
             voter: vote.voter,
             optimistic: !!vote._optimistic,
@@ -260,7 +259,7 @@ function rankVotes(votes, snap, prices, accounts, api) {
             ready: val.ready,
             estimate: val.estimate,
             pxsText: val.ready ? (val.estimate ? "≈ " : "") + formatPxs(Math.abs(val.pxs)) + " PXS" : "",
-            fiatText: fiat ? fiat.amount.toFixed(2) + " " + fiat.currency : "",
+            fiatText: val.ready ? fiatText(Math.abs(val.usd), prices) : "",
             pctText: bp != null ? (Math.abs(bp) / 100).toFixed(0) + "%" : "",
             time,
         };
@@ -275,8 +274,9 @@ function rankVotes(votes, snap, prices, accounts, api) {
     return { up, down, upTotal: totalOf(up, prices), downTotal: totalOf(down, prices) };
 }
 
-// Sum of what the listed votes are worth (PXS + display currency). "≈"
-// while any row is still an estimate or the fund snapshot hasn't landed.
+// Sum of what the listed votes are worth (PXS + display currency, the latter
+// "" while there is no price). "≈" while any row is still an estimate or the
+// fund snapshot hasn't landed.
 function totalOf(entries, prices) {
     if (!entries.length) return null;
     let pxs = 0, usd = 0, approx = false;
@@ -285,11 +285,10 @@ function totalOf(entries, prices) {
         pxs += e.absPxs;
         usd += e.absUsd;
     }
-    const fiat = fiatOf(usd, prices);
     return {
         count: entries.length,
         pxsText: (approx ? "≈ " : "") + formatPxs(pxs) + " PXS",
-        fiatText: fiat.amount.toFixed(2) + " " + fiat.currency,
+        fiatText: fiatText(usd, prices),
     };
 }
 
@@ -304,7 +303,7 @@ const VoterRow = memo(function VoterRow({ classes, vclasses, entry, image, local
             <span className={entry.estimate ? vclasses.voteValue + " " + vclasses.voteValueEstimate : vclasses.voteValue}>
                 {entry.pxsText}
             </span>
-            <span className={vclasses.voteValueFiat}>{" · " + entry.fiatText}</span>
+            {entry.fiatText ? <span className={vclasses.voteValueFiat}>{" · " + entry.fiatText}</span> : null}
         </React.Fragment>
     ) : (
         <span className={vclasses.voteValue + " " + vclasses.voteValueEstimate}>{entry.estimate ? "≈ …" : "…"}</span>
@@ -330,7 +329,7 @@ const TotalLine = memo(function TotalLine({ className, total }) {
         <div className={className}>
             <span>{"Σ " + total.count}</span>
             <b>{total.pxsText}</b>
-            <span>{total.fiatText}</span>
+            {total.fiatText ? <span>{total.fiatText}</span> : null}
         </div>
     );
 });

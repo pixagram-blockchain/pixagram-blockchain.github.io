@@ -17,16 +17,17 @@ import { gatedInterval } from '../utils/visibility';
 // subscription and fans changes out to every hook instance; when the last
 // component unmounts it releases both.
 
-// Bare fallback when there is no PricesAPI to read: mirrors its seed — PXA at
-// PXA_USD_ANCHOR (2.5 cents), PXS at the design Big Mac price (6.22).
-const DESIGN_SEED = { pxaUsd: 0.025, pxsUsd: 6.22 };
-
 // How often the store asks PricesAPI for fresh prices while anything is
 // mounted. PXA is read from the market (pixa.markets) and PXS follows it, so
 // both move during a session; PricesAPI's own freshness window is 60 s, hence
 // a touch more. Ticks are skipped while the tab is hidden and one fires on
 // return.
 const POLL_MS = 65_000;
+
+// The same while something is not known: no amount of money is on screen then,
+// and it is to appear soon after the market, the chain or the rates answer.
+// PricesAPI spaces the requests themselves (RETRY_MS).
+const RETRY_MS = 5_000;
 
 const NO_API = {};             // store key for callers that have no api yet
 const stores = new WeakMap();  // api → store (dies with the api)
@@ -52,28 +53,38 @@ function read_currency() {
 function create_store(prices, emitter) {
     const live = !!(prices && emitter);  // live price events need both
     const subscribers = new Set();       // one re-render callback per mounted hook
-    let state = null;      // { pxaUsd, pxsUsd, currency, fiatRate } — replaced, never mutated
+    let state = null;      // { pxaUsd, pxsUsd, pxaPerPxs, currency, fiatRate, missing } — replaced, never mutated
     let detach = null;     // set while at least one component is subscribed
     let refreshed = false; // refresh() already ran in this tick
+    let prices_asked = false; // the prices have been asked for, and the answer is in
+    let rate_asked = false;   // the same for the rate of state.currency
 
-    // USD prices out of a PricesAPI snapshot (event payload or getSync()).
+    // The prices of a PricesAPI snapshot (event payload or getSync()): 0 for
+    // each that is not known, as all are without a PricesAPI.
     const usd_of = (snap) => ({
         pxaUsd: Number(snap && snap.pxaUsd) || 0,
         pxsUsd: Number(snap && snap.pxsUsd) || 0,
+        pxaPerPxs: Number(snap && snap.ratio) || 0,
     });
-    const read_usd = () => usd_of(has_fn(prices, 'getSync') ? prices.getSync() : DESIGN_SEED);
+    const read_usd = () => usd_of(has_fn(prices, 'getSync') ? prices.getSync() : null);
 
-    // The rate PricesAPI already holds for `currency` — no network involved.
+    // The rate PricesAPI already holds for `currency`, else 0 — no network
+    // involved.
     const cached_rate = (currency) => {
-        if (currency === 'USD' || !has_fn(prices, 'getFiatRate') || !has_fn(prices, 'usdToFiat')) return 1;
-        return valid_rate(prices.usdToFiat(1, currency)) || 1;
+        if (currency === 'USD') return 1;
+        return has_fn(prices, 'usdToFiat') ? valid_rate(prices.usdToFiat(1, currency)) : 0;
     };
 
     // Swap in a new state object only when a value really changed, so a
     // 'prices_updated' that carries the same numbers re-renders nothing.
-    const commit = (next) => {
+    // `missing`: something is not known although it has been asked for. Until
+    // the answer is in, there is nothing to tell the user.
+    const commit = (values) => {
+        const next = { ...state, ...values };
+        next.missing = (prices_asked && !(next.pxaUsd > 0 && next.pxsUsd > 0))
+            || (rate_asked && !(next.fiatRate > 0));
         if (state && Object.keys(next).every((key) => Object.is(state[key], next[key]))) return false;
-        state = { ...state, ...next };
+        state = next;
         return true;
     };
     const publish = (next) => {
@@ -82,26 +93,37 @@ function create_store(prices, emitter) {
 
     // Re-read the synchronous sources without notifying anyone. The store hears
     // no events while nothing is mounted, so reads go through here until then.
-    // Rate: what PricesAPI has cached if it has anything (a cached_rate of 1
-    // also means "nothing"), else the last rate seen for this currency, else 1.
+    // Rate: what PricesAPI has cached if it has anything, else the last rate
+    // seen for this currency, else 0: not known.
     const resync = () => {
         const currency = read_currency();
-        const cached = cached_rate(currency);
-        const last_seen = state && state.currency === currency ? state.fiatRate : 1;
-        commit({ ...read_usd(), currency, fiatRate: cached !== 1 ? cached : last_seen });
+        const same = !!state && state.currency === currency;
+        if (!same) rate_asked = false;
+        commit({ ...read_usd(), currency, fiatRate: cached_rate(currency) || (same ? state.fiatRate : 0) });
+    };
+
+    // Refresh the prices from the market and the chain (PricesAPI caches them).
+    // They arrive as 'prices_updated', if they changed.
+    const request_prices = () => {
+        if (!live || !has_fn(prices, 'get')) return;
+        as_promise(() => prices.get()).catch(() => {}).then(() => {
+            if (prices_asked) return;
+            prices_asked = true;
+            publish({});
+        });
     };
 
     // Refresh the USD→currency rate from the network (PricesAPI caches it).
     const request_rate = () => {
         const { currency } = state;
         if (currency === 'USD' || !has_fn(prices, 'getFiatRate')) return;
-        as_promise(() => prices.getFiatRate(currency)).then((rate) => {
-            const r = valid_rate(rate);
+        as_promise(() => prices.getFiatRate(currency)).catch(() => 0).then((rate) => {
             // Drop an answer for a currency the user has since left. A failed
-            // or unusable refresh keeps the rate already on screen instead of
-            // resetting it to 1.
-            if (r && state.currency === currency) publish({ fiatRate: r });
-        }, () => {});
+            // or unusable refresh keeps the rate already on screen.
+            if (state.currency !== currency) return;
+            rate_asked = true;
+            publish({ fiatRate: valid_rate(rate) || state.fiatRate });
+        });
     };
 
     const on_prices = (next) => publish(next ? usd_of(next) : read_usd());
@@ -111,6 +133,7 @@ function create_store(prices, emitter) {
         if (currency === state.currency) return;
         // Code and rate change in one step: no render ever pairs the new
         // currency code with the previous currency's rate.
+        rate_asked = false;
         publish({ currency, fiatRate: cached_rate(currency) });
         request_rate();
     };
@@ -128,8 +151,16 @@ function create_store(prices, emitter) {
         // Keep prices moving for as long as something is on screen. The answer
         // arrives as 'prices_updated' (only when a number changed), which every
         // other listener on the emitter — wallet, dashboard — hears as well.
+        let asked = Date.now();
+        const poll = () => {
+            const known = state.pxaUsd > 0 && state.pxsUsd > 0 && state.fiatRate > 0;
+            if (known && Date.now() - asked < POLL_MS) return;
+            asked = Date.now();
+            request_prices();
+            request_rate();
+        };
         const stop_poll = live && has_fn(prices, 'get')
-            ? gatedInterval(() => { as_promise(() => prices.get()).catch(() => {}); }, POLL_MS, { fireOnResume: true })
+            ? gatedInterval(poll, RETRY_MS, { fireOnResume: true })
             : null;
         return () => {
             if (typeof stop_poll === 'function') stop_poll();
@@ -164,15 +195,15 @@ function create_store(prices, emitter) {
         },
 
         /**
-         * Ask PricesAPI for fresh prices and a fresh rate, so values move past
-         * the synchronous seed. Every mounting component calls this; a whole
-         * batch of mounts (one effects flush) collapses into a single request.
+         * Ask PricesAPI for fresh prices and a fresh rate. Every mounting
+         * component calls this; a whole batch of mounts (one effects flush)
+         * collapses into a single request.
          */
         refresh() {
             if (refreshed) return;
             refreshed = true;
             Promise.resolve().then(() => { refreshed = false; });
-            if (live && has_fn(prices, 'get')) as_promise(() => prices.get()).catch(() => {});
+            request_prices();
             request_rate();
         },
     };
@@ -195,8 +226,8 @@ function get_store(api) {
 /**
  * Live token prices + the user's display currency, in one hook.
  *
- * Token values are anchored in USD by PricesAPI (pixaproxyapi): PXA is the
- * one anchored token — its traded price read from pixa.markets
+ * Token values are anchored in USD by PricesAPI (utils/api/prices.js): PXA is
+ * the one anchored token — its traded price read from pixa.markets
  * (PricesAPI.EXCHANGE) — and PXS is always derived from it through the
  * on-chain PXS/PXA witness feed: PXS = PXA × ratio. Either way
  * this hook only sees pxaUsd / pxsUsd. The *display* currency is a pure
@@ -204,13 +235,18 @@ function get_store(api) {
  * USD→currency rate from Frankfurter (cached on api.prices), then expose
  * helpers to convert/format any USD figure.
  *
+ * A price, the ratio or the rate is 0 for as long as it has not been read:
+ * NOT KNOWN. A caller shows no amount of money then — neither 0.00 nor one
+ * from a price of its own (utils/numberFormat, formatWorth, does that).
+ *
  * Returns:
  *   - pxsUsdPrice / pxaUsdPrice : USD per 1 PXS / PXA   (unchanged field names —
- *                                 existing callers depend on these)
+ *                                 existing callers depend on these); 0: not known
+ *   - pxaPerPxs                : PXA per 1 PXS by the witnesses' feed; 0: not known
  *   - currency                 : ISO 4217 code, e.g. "CHF"
- *   - fiatRate                 : units of `currency` per 1 USD (1 for USD)
- *   - toFiat(usd)              : number, usd converted to `currency`
- *   - formatFiat(usd, d=2)     : string, e.g. "12.34 CHF"
+ *   - fiatRate                 : units of `currency` per 1 USD (1 for USD); 0: not known
+ *   - toFiat(usd)              : number, usd converted to `currency`; 0 without a rate
+ *   - formatFiat(usd, d=2)     : string, e.g. "12.34 CHF"; "" without a rate
  *
  * Everything re-renders live: price changes arrive via the 'prices_updated'
  * event, currency changes via the settings subscription, and the fiat rate is
@@ -239,28 +275,45 @@ export function usePrices(api) {
         return unsubscribe;
     }, [store]);
 
-    const { pxaUsd, pxsUsd, currency, fiatRate } = state;
+    const { pxaUsd, pxsUsd, pxaPerPxs, currency, fiatRate } = state;
 
     const toFiat = useCallback((usd) => (Number(usd) || 0) * fiatRate, [fiatRate]);
     const formatFiat = useCallback(
-        (usd, decimals = 2) =>
-            `${((Number(usd) || 0) * fiatRate).toFixed(decimals)} ${currency}`,
+        (usd, decimals = 2) => (fiatRate > 0
+            ? `${((Number(usd) || 0) * fiatRate).toFixed(decimals)} ${currency}`
+            : ''),
         [fiatRate, currency]
     );
 
-    return { pxsUsdPrice: pxsUsd, pxaUsdPrice: pxaUsd, currency, fiatRate, toFiat, formatFiat };
+    return { pxsUsdPrice: pxsUsd, pxaUsdPrice: pxaUsd, pxaPerPxs, currency, fiatRate, toFiat, formatFiat };
 }
 
 /**
  * Class-component bridge: injects the live usePrices() result as a `prices`
- * prop ({ pxsUsdPrice, pxaUsdPrice, currency, fiatRate, toFiat, formatFiat }),
- * reading the api from `props.api`. Used by VotingListModal and
+ * prop ({ pxsUsdPrice, pxaUsdPrice, pxaPerPxs, currency, fiatRate, toFiat,
+ * formatFiat }), reading the api from `props.api`. Used by VotingListModal and
  * VoteWeightDialog, which are class components and can't call the hook.
  */
 export function withPrices(Component) {
     const WithPrices = (props) => h(Component, { ...props, prices: usePrices(props.api) });
     WithPrices.displayName = `withPrices(${Component.displayName || Component.name || 'Component'})`;
     return WithPrices;
+}
+
+/**
+ * The same for a component that can neither call the hook nor be wrapped (the
+ * wallet): calls `on_change` with { pxaUsd, pxsUsd, pxaPerPxs, currency,
+ * fiatRate, missing } — at once, then whenever one of them changes — until the
+ * function it returns is called. `missing` tells a price or a rate that could
+ * not be read from one that has yet to come.
+ */
+export function watchPrices(api, on_change) {
+    const store = get_store(api);
+    const notify = () => on_change(store.get_state());
+    const stop = store.subscribe(notify);
+    notify();
+    store.refresh();
+    return stop;
 }
 
 export default usePrices;

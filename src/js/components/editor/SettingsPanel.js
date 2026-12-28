@@ -211,7 +211,7 @@ export const settingsPanelStyles = (theme) => ({
 // Duration, daily payout, total payout and the listing fee, each shown in
 // PXS with the user's display currency underneath (witness-feed PXS/USD ×
 // USD→currency rate — the exact conversion PaperCardActions and the wallet
-// use, including the 5.69 design fallback). The fee row only renders in
+// use; in PXS alone while either is not known). The fee row only renders in
 // create mode: the chain charges it once, on create_proposal.
 const ProposalCostSummary = React.memo(({
                                             classes,
@@ -237,10 +237,8 @@ const ProposalCostSummary = React.memo(({
     const daily = Number(dailyPay);
     const validDaily = Number.isFinite(daily) && daily > 0;
 
-    // Same guards + design fallback as PaperCardActions / PixaWalletDialog.
     const cur = currency || 'USD';
-    const rate = (Number.isFinite(fiatRate) && fiatRate > 0) ? fiatRate : 1;
-    const pxsRate = (Number.isFinite(pxsUsdPrice) && pxsUsdPrice > 0) ? pxsUsdPrice : 5.69;
+    const priced = pxsUsdPrice > 0 && fiatRate > 0;
 
     const extraDays = durationDays != null
         ? Math.max(0, durationDays - PROPOSAL_FEE_INCREASE_THRESHOLD_DAYS)
@@ -253,9 +251,9 @@ const ProposalCostSummary = React.memo(({
     const pxsAndFiat = (v, decimals) => (
         <React.Fragment>
             {formatFixed(v, decimals)} PXS
-            <span className={classes.proposalSummaryFiat}>
-                ≈ {formatFixed(v * pxsRate * rate, 2)} {cur}
-            </span>
+            {priced && <span className={classes.proposalSummaryFiat}>
+                ≈ {formatFixed(v * pxsUsdPrice * fiatRate, 2)} {cur}
+            </span>}
         </React.Fragment>
     );
 

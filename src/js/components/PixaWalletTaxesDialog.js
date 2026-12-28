@@ -40,7 +40,7 @@ import EmojiEventsRounded from "@material-ui/icons/EmojiEventsRounded";
 //   pixa-tax-engine  — TaxEvent[] + profile  → ReportBundle (wealth/tx/ops)
 //   taxReport        — ReportBundle          → PDF (pdf-lib) + CSV
 import { defaultConfig, accountHistoryToTaxEvents } from "../utils/tax/pixa-tax-ingest";
-import { buildAllReports, PxsAnchoredPriceProvider, summarizeCounterparties, incomeTimingFor } from "../utils/tax/pixa-tax-engine";
+import { buildAllReports, summarizeCounterparties, incomeTimingFor } from "../utils/tax/pixa-tax-engine";
 import { generateTaxReportPdf, generateTaxReportCsvs, printableInReport } from "../utils/tax/taxReport";
 
 import { T } from "../utils/T";
@@ -48,7 +48,7 @@ import { t, tk } from "../utils/text";
 // Engine/ingest text arrives as tk() descriptors: uiText() shows them in the
 // UI language; the PDF is written in the document language (docLanguage.js).
 import { uiText, renderInDocLanguage, uiDocTranslator } from "../utils/docLanguage";
-import { formatNumber, formatInteger, formatAmount } from "../utils/numberFormat";
+import { formatNumber, formatInteger, formatAmount, isKnown } from "../utils/numberFormat";
 
 import { withLanguage } from "../utils/withLanguage";
 /**
@@ -236,8 +236,26 @@ function movementLabel(kind, direction) {
 const MAX_PAGES = 5000;      // safety cap (5M ops)
 
 /**
+ * What a report values the tokens at: PXA and PXS in USD (api.prices), and the
+ * USD rate of the user's currency → { pxaUsd, pxsUsd, fiatRate }, or null while
+ * one of the three is not known. There is no report then: it would hold made-up
+ * figures, and nothing in it would tell. A reading that has just failed is
+ * tried again here, since someone is waiting for it.
+ */
+async function reportPrices(api, fiatCurrency) {
+    const prices = api && api.prices;
+    if (!prices) return null;
+    const known = (p) => isKnown(p.pxaUsd) && isKnown(p.pxsUsd);
+    const [{ pxaUsd, pxsUsd }, fiatRate] = await Promise.all([
+        prices.get({ forceRefresh: !known(prices.getSync()) }),
+        prices.getFiatRate(fiatCurrency),
+    ]);
+    return known({ pxaUsd, pxsUsd }) && isKnown(fiatRate) ? { pxaUsd, pxsUsd, fiatRate } : null;
+}
+
+/**
  * Price provider backed by the wallet's live feed, so the report's figures match
- * what the wallet shows. Token prices arrive in USD (api.prices.pxaUsd / pxsUsd);
+ * what the wallet shows. Token prices arrive in USD (reportPrices);
  * `fiatRate` converts USD → the user's selected display currency and
  * `fiatCurrency` is the label. PXA and PXP are valued at the PXA price (PXP is
  * vesting PXA); PXS at the PXS price.
@@ -252,10 +270,9 @@ const MAX_PAGES = 5000;      // safety cap (5M ops)
  */
 class WalletPriceProvider {
     constructor({ pxaUsd, pxsUsd, fiatRate, fiatCurrency, pixaPerVest }) {
-        const r = Number.isFinite(fiatRate) && fiatRate > 0 ? fiatRate : 1;
         const ppv = Number.isFinite(pixaPerVest) && pixaPerVest > 0 ? pixaPerVest : 1;
-        this._pxa = (Number(pxaUsd) || 0) * r;
-        this._pxs = (Number(pxsUsd) || 0) * r;
+        this._pxa = pxaUsd * fiatRate;
+        this._pxs = pxsUsd * fiatRate;
         // PXP amounts reach the engine already converted to PXP units (the ingest
         // applies VESTS x ratio = PXP via pixaPerVest), and 1 PXP = 1 PXA in value,
         // so PXP is priced at the PXA price. pixaPerVest (the vesting share price,
@@ -687,11 +704,12 @@ class PixaWalletTaxesDialog extends React.Component {
      *   full account history  →  accountHistoryToTaxEvents (ingest)
      *                         →  buildAllReports (engine)        →  ReportBundle
      * The date range maps to the engine's reporting period; the filing year and
-     * residence are taken from the range end. Valuation comes from the engine's
-     * PXS-anchored price provider.
+     * residence are taken from the range end. Valued at the wallet's prices, and
+     * refused while there are none (reportPrices).
      */
     _generate = async () => {
-        const { api, account, fiatRate, fiatCurrency } = this.props;
+        const { api, account } = this.props;
+        const fiatCurrency = this.props.fiatCurrency || 'USD';
         const { _startDate, _endDate, _jurisdiction } = this.state;
         if (!api || !account || !account.username) { this._setError(t("components.pixa_wallet_taxes_dialog.wallet_not_ready")); return; }
 
@@ -703,6 +721,11 @@ class PixaWalletTaxesDialog extends React.Component {
         this.setState({ _loading: true, _error: '', _bundle: null, _ingest: null, _progress: { count: 0, page: 0, oldestDate: '' } }, () => this.forceUpdate());
 
         try {
+            // The prices first: without them there is no report to read a whole
+            // account history for.
+            const valuation = await reportPrices(api, fiatCurrency);
+            if (!valuation) { this._setError(t("components.pixa_wallet_taxes_dialog.no_report_without_a_price", { cur: fiatCurrency })); return; }
+
             // 1) Full account history (oldest→newest). Cost-basis lots need every
             //    prior acquisition, so we never early-stop at the range start.
             const rawHistory = await this._fetchAllHistory(account.username, (count, page, oldestTs) => {
@@ -735,32 +758,17 @@ class PixaWalletTaxesDialog extends React.Component {
             const pixaPerVest = this._effectiveVestingRate();   // PXA per VEST (share price)
             const profile = this._buildProfile();
 
-            // Valuation: use the wallet's live price feed + selected currency so the
-            // figures match what the wallet shows. Token prices come from api.prices
-            // in USD; the fiatRate prop converts USD → the user's display currency.
-            // If no live price is available, fall back to the demo provider (CHF).
-            let pxaUsd = 0, pxsUsd = 0;
-            try {
-                const p = api.prices
-                    ? await Promise.resolve(api.prices.get ? api.prices.get() : null)
-                        .catch(() => (typeof api.prices.getSync === 'function' ? api.prices.getSync() : null))
-                    : null;
-                if (p) { pxaUsd = Number(p.pxaUsd) || 0; pxsUsd = Number(p.pxsUsd) || 0; }
-            } catch (e) { /* fall back to the demo provider below */ }
-
-            const haveLivePrices = pxaUsd > 0 && pxsUsd > 0;
-            const prices = haveLivePrices
-                ? new WalletPriceProvider({ pxaUsd, pxsUsd, fiatRate, fiatCurrency, pixaPerVest })
-                : new PxsAnchoredPriceProvider();
-            const fiatOverride = haveLivePrices ? (fiatCurrency || undefined) : undefined;
+            // Valuation: the wallet's live prices + the selected currency, so the
+            // figures match what the wallet shows.
+            const prices = new WalletPriceProvider({ ...valuation, fiatCurrency, pixaPerVest });
 
             const year = new Date(endMs).getUTCFullYear();
             const period = { start: new Date(startMs).toISOString(), end: new Date(endMs).toISOString() };
-            const bundle = buildAllReports(profile, ingest.events, year, prices, period, fiatOverride);
+            const bundle = buildAllReports(profile, ingest.events, year, prices, period, fiatCurrency);
 
             // Cache everything needed to rebuild WITHOUT re-fetching, so labelling a
             // counterparty or entering a deduction just re-runs the engine in memory.
-            const engineCtx = { prices, fiatOverride, year, period };
+            const engineCtx = { prices, fiatOverride: fiatCurrency, year, period };
             this.setState({ _bundle: bundle, _ingest: ingest, _engineCtx: engineCtx, _loading: false, _step: 1 }, () => this.forceUpdate());
         } catch (e) {
             this._setError((e && e.message) || t("components.pixa_wallet_taxes_dialog.failed_to_generate_report"));
@@ -964,11 +972,7 @@ class PixaWalletTaxesDialog extends React.Component {
 
     // Pricing caveat for the PDF, as a descriptor: the report resolves it in the
     // document's language, which may differ from the UI's (see docLanguage.js).
-    _pricingNote = (b) => (
-        String(b.priceDataVersion || '').indexOf('wallet-live') === 0
-            ? tk("components.pixa_wallet_taxes_dialog.values_use_the_wallets_current_price_a", { fiat: b.fiat })
-            : tk("components.pixa_wallet_taxes_dialog.fiat_values_come_from_the_engines_pxs", { priceDataVersion: b.priceDataVersion })
-    );
+    _pricingNote = (b) => tk("components.pixa_wallet_taxes_dialog.values_use_the_wallets_current_price_a", { fiat: b.fiat });
 
     _exportPdf = async () => {
         const b = this._filteredBundle(this._recompute());
@@ -1314,19 +1318,12 @@ class PixaWalletTaxesDialog extends React.Component {
                         ingest: (_ingest && _ingest.events.length) || 0,
                         text: ' ',
 
-                        fiat: String(_bundle.priceDataVersion || '').indexOf('wallet-live') === 0
-                            ? t(
-                                "components.pixa_wallet_taxes_dialog.values_use_the_wallets_current_price_a",
-                                {
-                                    fiat: _bundle.fiat
-                                }
-                            )
-                            : t(
-                                "components.pixa_wallet_taxes_dialog.fiat_values_come_from_the_engines_pxs",
-                                {
-                                    priceDataVersion: _bundle.priceDataVersion
-                                }
-                            ),
+                        fiat: t(
+                            "components.pixa_wallet_taxes_dialog.values_use_the_wallets_current_price_a",
+                            {
+                                fiat: _bundle.fiat
+                            }
+                        ),
 
                         text_2: ' ',
                         note: t("components.pixa_wallet_taxes_dialog." + this._jurisdictionMeta().noteKey)

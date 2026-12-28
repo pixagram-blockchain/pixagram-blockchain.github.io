@@ -19,7 +19,7 @@ import PixaSupra from "../icons/PixaSupra";
 import * as actions from "../actions/utils";
 import { usePrices } from "../hooks/usePrices";
 import { t, useLanguage } from "../utils/text";
-import { NBSP, formatAmount, formatDateTime, formatFiatFromUsd, formatInteger, formatNumber } from "../utils/numberFormat";
+import { NBSP, formatAmount, formatDateTime, formatInteger, formatNumber, formatWorth } from "../utils/numberFormat";
 import { get_cached_settings as getCachedSettings } from "../utils/settings";
 import { accountNameOf } from "../utils/reblog";
 import { PIXA_LICENSE_BASE } from "../utils/pixa_license";
@@ -544,9 +544,10 @@ function MintNftDialogInner({ classes, open, onClose, api, account, data, onMint
         ? t("components.mint_nft_dialog.royalty_invalid", { max: royaltyTextOf(maxRoyalty) })
         : t("components.mint_nft_dialog.royalty_helper", { max: royaltyTextOf(maxRoyalty) });
     const priceError = priceIssue === "too_small";
+    const priceWorth = priceMillis > 0 ? formatWorth(millisToNumber(priceMillis), pxsUsdPrice, fiatRate, currency) : "";
     let priceHelper = "";
     if (priceError) priceHelper = t("components.mint_nft_dialog.price_invalid", { amount: amountText(1) });
-    else if (priceMillis > 0 && pxsUsdPrice > 0) priceHelper = "≈ " + formatFiatFromUsd(millisToNumber(priceMillis) * pxsUsdPrice, fiatRate, currency);
+    else if (priceWorth) priceHelper = "≈ " + priceWorth;
 
     let notice = "";
     if (block === "unavailable") notice = t("components.mint_nft_dialog.unavailable");

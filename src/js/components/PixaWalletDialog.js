@@ -12,7 +12,7 @@ import { utils } from "@pixagram/dpixa";
 import Portal from '@material-ui/core/Portal';
 import {HISTORY, profilePath} from "../utils/constants";
 import { link } from "../utils/link";
-import { get_cached_settings, subscribe as subscribe_settings } from "../utils/settings";
+import { subscribe as subscribe_settings } from "../utils/settings";
 import DialogTitle from "@material-ui/core/DialogTitle";
 import InfoOutlined from "@material-ui/icons/InfoOutlined";
 import Typography from "@material-ui/core/Typography";
@@ -134,8 +134,8 @@ import { NO_HOLDINGS, createNftHoldings, holderOf } from "../utils/walletNfts";
 import { T } from "../utils/T";
 import { t } from "../utils/text";
 import {
-    formatNumber, formatInteger, formatAmount, formatFiatFromUsd, formatPercent,
-    formatDate, formatRelativeDays, resolveLocale,
+    NBSP, formatNumber, formatInteger, formatAmount, formatFiat, formatFiatFromUsd, formatWorth,
+    formatPercent, formatDate, formatRelativeDays, isKnown, resolveLocale,
 } from "../utils/numberFormat";
 import {
     loadPowerDownConfig, powerDownStatus, previewPowerDown,
@@ -143,6 +143,7 @@ import {
 } from "../utils/powerDown";
 
 import { withLanguage } from "../utils/withLanguage";
+import { watchPrices } from "../hooks/usePrices";
 
 const styles = theme => ({
     backdrop: {
@@ -1073,7 +1074,7 @@ export function formatPriceChartData(prices, dateType = "D"){
     });
 }
 
-const CustomTooltip = ({ active, payload, label, fiatRate = 1, currency = 'USD' }) => {
+const CustomTooltip = ({ active, payload, label, fiatRate, currency }) => {
     if (!active || !payload?.length) return null;
     const { price, date } = payload[0].payload;
 
@@ -1086,7 +1087,7 @@ const CustomTooltip = ({ active, payload, label, fiatRate = 1, currency = 'USD' 
             fontSize: 13
         }}>
             <div><strong>{t("components.pixa_wallet_dialog.date")}</strong> {date}</div>
-            <div><strong>{t("components.pixa_wallet_dialog.price")}</strong> {formatFiatFromUsd(price, fiatRate, currency || 'USD', 3)}</div>
+            <div><strong>{t("components.pixa_wallet_dialog.price")}</strong> {formatFiatFromUsd(price, fiatRate, currency, 3)}</div>
         </div>
     );
 };
@@ -1313,29 +1314,10 @@ const resolveOwnWallet = (props, account) => {
     return props.isOwnProfile === true;
 };
 
-/**
- * First-paint prices for the wallet: PricesAPI's synchronous snapshot when the
- * api is already wired (it seeds itself with PXA at PXA_USD_ANCHOR, 2.5 cents,
- * and PXS at the design Big Mac price, 6.22), else those same two numbers, so the
- * two never disagree.
- */
-function wallet_seed_prices(api) {
-    const snap = api && api.prices && typeof api.prices.getSync === 'function'
-        ? api.prices.getSync()
-        : null;
-    const pxaUsd = Number(snap && snap.pxaUsd);
-    const pxsUsd = Number(snap && snap.pxsUsd);
-    return {
-        pxaUsd: Number.isFinite(pxaUsd) && pxaUsd > 0 ? pxaUsd : 0.025,
-        pxsUsd: Number.isFinite(pxsUsd) && pxsUsd > 0 ? pxsUsd : 6.22,
-    };
-}
-
 class PixaWalletDialog extends React.PureComponent {
 
     constructor(props) {
         super(props);
-        const seedPrices = wallet_seed_prices(props.api);
         const account = normalizeWalletAccount(props.account);
         this.state = {
             classes: props.classes,
@@ -1436,17 +1418,19 @@ class PixaWalletDialog extends React.PureComponent {
             // fr-CH, same catalogue) still re-renders this PureComponent and
             // the sub-dialogs it hands it to.
             _locale: resolveLocale(),
-            // Seed from PricesAPI's last-known snapshot (its own seed is PXA at
-            // PXA_USD_ANCHOR, PXS at the design Big Mac price 6.22) so the
-            // first paint and the refreshed figures come from the same model.
-            _pixaUsdPrice: seedPrices.pxaUsd,
-            _pxsUsdPrice: seedPrices.pxsUsd,
-            _fiatRate: 1,
+            // USD for one PXA and for one PXS, PXA for one PXS by the witnesses'
+            // feed, and the user's currency with its rate — followed while the
+            // wallet is open (_follow_prices). 0 for one that is not known: no
+            // amount of money is shown for it then. The amounts themselves are
+            // worked out from these and the balances where they are shown, and
+            // never kept.
+            _pixaUsdPrice: 0,
+            _pxsUsdPrice: 0,
+            _pxaPerPxs: 0,
+            _fiatRate: 0,
             _currency: 'USD',
-            _pxpUsd: 0,
-            _pixaUsd: 0,
-            _pxsUsd: 0,
-            _totalUsd: 0,
+            // One of them has been asked for and could not be read: worth a word.
+            _priceMissing: false,
             _outgoingDelegations: [],
             _incomingDelegations: [],
             // Savings (PXA + PXS) and pending savings withdrawals
@@ -1543,15 +1527,22 @@ class PixaWalletDialog extends React.PureComponent {
         this._nft_source = null;
     };
 
-    /** USD value of the NFTs held: their estimate in PXS at the PXS price of the moment. */
-    _nfts_usd = () => millisToNumber(this.state._nfts.worth) * (Number(this.state._pxsUsdPrice) || 0);
-
     /**
-     * The "estimated wealth" figure, in the header, at the centre of the
-     * overview's gauge and where a reward claim starts counting from: the
-     * tokens (`_totalUsd`) and the NFTs.
+     * The "estimated wealth" figure in USD, in the header, at the centre of the
+     * overview's gauge and where a reward claim starts counting from: cleanly
+     * owned, spendable value, and the NFTs at their estimate. Owned PXP counts
+     * whole (lent-out stake is still yours, borrowed stake never was); PXA and
+     * PXS count liquid and in flight (on their way to spendable). Savings are
+     * shown on the cards but not totalled, the same way a statement shows money
+     * on deposit separately from the spendable balance.
+     * null while the balances have not been read, or PXA or PXS has no price.
      */
-    _headline_usd = () => (Number(this.state._totalUsd) || 0) + this._nfts_usd();
+    _headline_usd = () => {
+        const s = this.state;
+        if (!s._walletLoaded || !isKnown(s._pixaUsdPrice) || !isKnown(s._pxsUsdPrice)) return null;
+        return (s._ownPxp + s._pixaBalance + s._pendingPixa) * s._pixaUsdPrice
+            + (s._pxsBalance + s._pendingPxs + millisToNumber(s._nfts.worth)) * s._pxsUsdPrice;
+    };
 
     componentWillReceiveProps(new_props) {
         const normalizedAccount = normalizeWalletAccount(new_props.account);
@@ -1609,6 +1600,7 @@ class PixaWalletDialog extends React.PureComponent {
             if (!isNewlyClosed && this.state.open && (isNewlyOpened || isNewAccount || (!wasOwn && this.state._itsOwnProfile))) {
                 this._maybe_start_tour();
             }
+            this._follow_prices();
             if (isNewlyOpened || isNewAccount) {
                 this._fetch_wallet_data();
                 this._load_nfts();
@@ -1617,27 +1609,47 @@ class PixaWalletDialog extends React.PureComponent {
     }
 
     /**
-     * Fetch the USD->display-currency rate (frankfurter, cached on api.prices)
-     * for the selected currency and stash it in state. Decoupled from the
-     * heavy _fetch_wallet_data so a currency switch stays cheap.
+     * Follow the prices, the user's currency and its rate for as long as the
+     * wallet is open: one shared source with the cards (hooks/usePrices), which
+     * also asks again when one of them could not be read.
      */
-    _refresh_fiat_rate = () => {
-        const cur = (get_cached_settings().currency) || 'USD';
-        const api = this.state.api || this.props.api;
-        const prices = api && api.prices;
-        if (this.state._currency !== cur) this.setState({ _currency: cur });
+    _follow_prices = () => {
+        const api = this.state.open ? (this.state.api || this.props.api || null) : null;
+        if (this._followed_api === api) return;
+        if (this._unfollow_prices) this._unfollow_prices();
+        this._followed_api = api;
+        this._followed_price = 0;
+        this._unfollow_prices = api ? watchPrices(api, this._on_prices) : null;
+    };
+
+    _followed_api = null;
+    _followed_price = 0;      // of PXA and PXS together, as last heard
+    _unfollow_prices = null;
+
+    _on_prices = ({ pxaUsd, pxsUsd, pxaPerPxs, currency, fiatRate, missing }) => {
+        const price = pxaUsd + pxsUsd;
+        const moved = this._followed_price > 0 && price !== this._followed_price;
+        this._followed_price = price;
+        this.setState({
+            _pixaUsdPrice: pxaUsd,
+            _pxsUsdPrice: pxsUsd,
+            _pxaPerPxs: pxaPerPxs,
+            _currency: currency,
+            _fiatRate: fiatRate,
+            _priceMissing: missing,
+        });
+        // The prices move while the wallet is open. Each time, the balances
+        // and the NFTs are read again as well: something may have been bought,
+        // sold or received meanwhile.
+        if (moved) {
+            this._fetch_wallet_data();
+            this._load_nfts();
+        }
+    };
+
+    _refresh_locale = () => {
         const loc = resolveLocale();
         if (this.state._locale !== loc) this.setState({ _locale: loc });
-        if (!prices || typeof prices.getFiatRate !== 'function' || cur === 'USD') {
-            if (this.state._fiatRate !== 1) this.setState({ _fiatRate: 1 });
-            return;
-        }
-        prices.getFiatRate(cur)
-            .then((rate) => {
-                const r = Number(rate);
-                this.setState({ _fiatRate: Number.isFinite(r) && r > 0 ? r : 1 });
-            })
-            .catch(() => { this.setState({ _fiatRate: 1 }); });
     };
 
     componentDidMount() {
@@ -1645,26 +1657,8 @@ class PixaWalletDialog extends React.PureComponent {
         this._recompute_chart();
         this._fetch_wallet_data();
         this._load_nfts();
-        this._refresh_fiat_rate();
-        this._unsub_settings = subscribe_settings(() => this._refresh_fiat_rate());
-        // Live prices: PXA is read from the market and PXS follows it, so both
-        // move while the wallet is open. Re-run the load, which re-values every
-        // balance from the new snapshot (PricesAPI answers from its cache, so
-        // this cannot re-trigger the event).
-        const price_api = this.state.api || this.props.api;
-        const emitter = price_api && price_api.eventEmitter;
-        if (emitter && typeof emitter.on === 'function') {
-            this._prices_emitter = emitter;
-            // A closed wallet catches up when it opens (it loads then anyway).
-            // The NFTs are read again along with the balances: one may have
-            // been bought, sold or received meanwhile.
-            this._on_prices_updated = () => {
-                if (!this.state.open) return;
-                this._fetch_wallet_data();
-                this._load_nfts();
-            };
-            emitter.on('prices_updated', this._on_prices_updated);
-        }
+        this._unsub_settings = subscribe_settings(this._refresh_locale);
+        this._follow_prices();
         if (this.state.open) this._maybe_start_tour();
     }
 
@@ -1857,13 +1851,13 @@ class PixaWalletDialog extends React.PureComponent {
      * - Full account object (balances, vesting, rewards)
      * - Dynamic global properties (for VESTS→PXA conversion)
      * - Vesting delegations (incoming/outgoing)
-     * - Market ticker (for USD pricing)
      * - Recent account history (transfers)
      *
-     * Two-phase for responsiveness: phase 1 resolves balances/prices in a single
+     * Two-phase for responsiveness: phase 1 resolves the balances in a single
      * round trip and paints them immediately; phase 2 fetches the secondary
      * lists (delegations, savings/conversion requests, history, profile images)
-     * concurrently and refines the view.
+     * concurrently and refines the view. Prices come apart from it, and hold
+     * nothing up (_follow_prices).
      */
     _fetch_wallet_data = async () => {
         const { api, account } = this.state;
@@ -1889,15 +1883,9 @@ class PixaWalletDialog extends React.PureComponent {
 
         try {
             // Fetch in parallel for speed
-            const [accountsResult, globalProps, ticker, prices] = await Promise.all([
+            const [accountsResult, globalProps] = await Promise.all([
                 api.accounts.getAccounts([account.username]),
                 api.globals.getDynamicGlobalProperties(),
-                api.market.getTicker().catch(() => null),
-                // Pricing logic lives on the API — see PricesAPI in pixaproxyapi.js.
-                // PXA is the USD anchor (its traded price on pixa.markets);
-                // PXS = PXA × the witness median feed ratio (design ratio
-                // while the feed is unset or implausible).
-                api.prices.get().catch(() => api.prices.getSync()),
             ]);
             if (superseded()) return;
 
@@ -1956,7 +1944,7 @@ class PixaWalletDialog extends React.PureComponent {
             const ownPxp = vestToPixa(ownVests);
             const delegatedPxp = vestToPixa(delegatedVests);
             const receivedPxp = vestToPixa(receivedVests);
-            // For USD pricing, PXP is already in PXA terms
+            // PXP is already in PXA terms
             const pxpInPixa = pxpBalance;
 
             // Rewards pending
@@ -1974,32 +1962,10 @@ class PixaWalletDialog extends React.PureComponent {
             const nextWithdrawalDate = fullAccount.next_vesting_withdrawal;
             const isPoweringDown = withdrawRate > 0 && toWithdraw > withdrawn;
 
-            // USD pricing comes from api.prices — see PricesAPI for the full model.
-            // Short version: PXA = its traded price on pixa.markets;
-            // PXS = PXA × ratio, the ratio being the witness median feed when
-            // plausible, else the design one.
-            const pixaUsdPrice = prices.pxaUsd;
-            const pxsUsdPrice  = prices.pxsUsd;
-
-            const pxpUsd  = pxpInPixa  * pixaUsdPrice;  // PXP is PXA-denominated
-            // Per-token USD is assembled in layers: liquid (spendable) + savings
-            // + pending (funds already debited on-chain for a savings withdrawal
-            // or a PXS→PXA conversion but not yet settled). These full-holdings
-            // figures drive the per-token cards, the distribution gauge, and the
-            // "% of wealth" splits, so nothing the user owns goes missing there.
-            // The headline TOTAL is deliberately narrower (see earlyTotalUsd /
-            // liveTotalUsd below): it counts only cleanly-owned, spendable value
-            // — owned PXP, plus liquid (+ in-flight) PXA/PXS — and EXCLUDES both
-            // savings and delegated-in PXP. Those two are shown on the cards /
-            // delegation lists but not totalled, the same way a statement shows
-            // money on deposit separately from the spendable balance.
-            const pixaUsd = (pixaBalance + savingsPixa) * pixaUsdPrice;
-            const pxsUsd  = (pxsBalance  + savingsPxs)  * pxsUsdPrice;
-
             // ── EARLY PAINT ──────────────────────────────────────────────────
             // Everything above comes from a single round trip (accounts + global
-            // props + prices). Paint the headline total and the three per-token
-            // balances NOW, before the slower secondary reads (delegations,
+            // props). Paint the headline total and the three per-token balances
+            // NOW, before the slower secondary reads (delegations,
             // savings/conversion lists, the 1000-row history, profile images).
             // Those reads only fill in collapsible sub-sections and a small
             // pending layer, so blocking the whole wallet on them is what made it
@@ -2008,17 +1974,8 @@ class PixaWalletDialog extends React.PureComponent {
             //
             // PXP here is the account-object figure; the final pass takes
             // Math.max against the live delegation breakdown, so this can only be
-            // revised upward — no jarring downward correction.
-            const earlyPxpUsd   = pxpInPixa * pixaUsdPrice;
-            // Headline total: cleanly-owned, spendable value only. ownPxp counts
-            // your owned stake — delegated-OUT PXP is still yours, so it stays in;
-            // delegated-IN PXP isn't yours, so it never enters. Liquid PXA/PXS
-            // only — savings is excluded from the total even though it's shown on
-            // the token cards. Pending is folded in at the final pass, once its
-            // lists exist (not known yet at early paint).
-            const earlyTotalUsd = ownPxp * pixaUsdPrice
-                + pixaBalance * pixaUsdPrice
-                + pxsBalance  * pxsUsdPrice;
+            // revised upward — no jarring downward correction. What is pending
+            // is folded in at the final pass, once its lists exist.
             this.setState({
                 _fullAccount: fullAccount,
                 _globalProps: globalProps,
@@ -2045,12 +2002,6 @@ class PixaWalletDialog extends React.PureComponent {
                 _toWithdraw: toWithdraw,
                 _withdrawn: withdrawn,
                 _withdrawRateVests: withdrawRate,
-                _pixaUsdPrice: pixaUsdPrice,
-                _pxsUsdPrice: pxsUsdPrice,
-                _pxpUsd: earlyPxpUsd,
-                _pixaUsd: pixaUsd,
-                _pxsUsd: pxsUsd,
-                _totalUsd: earlyTotalUsd,
                 _savingsPixa: savingsPixa,
                 _savingsPxs: savingsPxs,
                 _walletLoaded: true,
@@ -2290,8 +2241,8 @@ class PixaWalletDialog extends React.PureComponent {
             // instant they're initiated and release (the remainder) only after
             // their delay window. While in flight the amount is in neither
             // `balance` nor `savings_balance`, so without this it would vanish
-            // from the wallet until it settles. Sum per display symbol and fold
-            // into each token's valuation. (The PXS leg of a collateralized
+            // from the wallet until it settles. Sum per display symbol; render()
+            // counts it with each token's holdings. (The PXS leg of a collateralized
             // convert is credited instantly and already lives in `pxs_balance`,
             // so only the locked PXA collateral is counted as pending here.)
             // What an offer on the market sells has left the balance as well,
@@ -2304,9 +2255,6 @@ class PixaWalletDialog extends React.PureComponent {
                 + _sumCollateral(pendingCollateralizedConversions, 'PXA') + _sumPending(marketOffers, 'PXA');
             const pendingPxs  = _sumPending(savingsWithdrawals, 'PXS') + _sumPending(pendingConversions, 'PXS')
                 + _sumCollateral(pendingCollateralizedConversions, 'PXS') + _sumPending(marketOffers, 'PXS');
-            // Final per-token USD = liquid + savings (computed above) + pending.
-            const pixaUsdWithPending = pixaUsd + pendingPixa * pixaUsdPrice;
-            const pxsUsdWithPending  = pxsUsd  + pendingPxs  * pxsUsdPrice;
 
             // rawHistory was fetched in parallel with the other secondary reads
             // (see _fetch_wallet_history_raw). Here we only process it: derive
@@ -2505,7 +2453,7 @@ class PixaWalletDialog extends React.PureComponent {
             const liveReceivedPxpFromBreakdown = incomingDelegations.reduce((sum, d) => sum + (d.pxp || 0), 0);
             const liveDelegatedPxp = Math.max(delegatedPxp, liveDelegatedPxpFromBreakdown);
             const liveReceivedPxp = Math.max(receivedPxp, liveReceivedPxpFromBreakdown);
-            // Effective PXP (voting power, USD valuation): own + received - delegated.
+            // Effective PXP (voting power): own + received - delegated.
             const livePxpBalance = ownPxp - liveDelegatedPxp + liveReceivedPxp;
             // Power-down eligibility, delegate-out eligibility, and direct PXP
             // transfer eligibility all depend on the *owned, undelegated* stake
@@ -2514,16 +2462,6 @@ class PixaWalletDialog extends React.PureComponent {
             const powerDownablePxp = Math.max(0, ownPxp - liveDelegatedPxp);
             // PXP is already in PXA-equivalent terms
             const livePxpInPixa = livePxpBalance;
-            const livePxpUsd = livePxpInPixa * pixaUsdPrice;
-            // Headline total: cleanly-owned, spendable value only — NOT
-            // livePxpUsd + pixaUsdWithPending + pxsUsdWithPending (those carry
-            // delegated-in PXP and savings, which are shown but not totalled).
-            // ownPxp keeps your owned stake (delegated-out is still yours);
-            // delegated-in never enters. PXA/PXS = liquid + pending (in-flight
-            // funds on their way to spendable); savings excluded.
-            const liveTotalUsd = ownPxp * pixaUsdPrice
-                + (pixaBalance + pendingPixa) * pixaUsdPrice
-                + (pxsBalance  + pendingPxs)  * pxsUsdPrice;
 
             // ── Older history pages (loaded on scroll) ───────────────────────
             // New wallet → fresh cursor below this first window. Refresh of
@@ -2596,12 +2534,6 @@ class PixaWalletDialog extends React.PureComponent {
                 _toWithdraw: toWithdraw,
                 _withdrawn: withdrawn,
                 _withdrawRateVests: withdrawRate,
-                _pixaUsdPrice: pixaUsdPrice,
-                _pxsUsdPrice: pxsUsdPrice,
-                _pxpUsd: livePxpUsd,
-                _pixaUsd: pixaUsdWithPending,
-                _pxsUsd: pxsUsdWithPending,
-                _totalUsd: liveTotalUsd,
                 _outgoingDelegations: outgoingDelegations,
                 _incomingDelegations: incomingDelegations,
                 _savingsPixa: savingsPixa,
@@ -2691,6 +2623,9 @@ class PixaWalletDialog extends React.PureComponent {
         // Snapshot BEFORE broadcasting: the pre-claim total and the pending
         // amounts are the animation's starting point.
         const claim = this._reward_claim_snapshot();
+        // It is all about a total in the user's currency: without a price, or
+        // a rate, the snackbar tells of the success instead.
+        const animated = !!claim && claim.startUsd !== null && isKnown(this.state._fiatRate);
         this._claiming = true;
         this.setState({ _claiming_rewards: true }, () => this.forceUpdate());
         try {
@@ -2700,11 +2635,10 @@ class PixaWalletDialog extends React.PureComponent {
             //  API translates PXP→VESTS before sending to the chain).
             const rawVestsAmount = parseFloat(_fullAccount.reward_vesting_balance) || 0;
             await api.broadcast.claimRewardBalance(account.username);
-            if (claim) {
-                // The animation is the success feedback (its live region reads
-                // the same sentence the snackbar used to show).
-                this._play_reward_claim(claim);
-            } else if (actions?.trigger_snackbar) {
+            if (claim) this._pour_in_rewards(claim, animated);
+            // The animation is the success feedback where it plays (its live
+            // region reads the same sentence).
+            if (!animated && actions?.trigger_snackbar) {
                 actions.trigger_snackbar(t("components.pixa_wallet_dialog.rewards_claimed_successfully"), 'success');
             }
             // Refresh data after claim
@@ -2722,18 +2656,16 @@ class PixaWalletDialog extends React.PureComponent {
 
     /**
      * What a claim is about to pour into the wallet: the headline total before
-     * it (the "estimated wealth" figure, NFTs included) and every pending reward
-     * > 0 with its USD value, in filling order PXS → PXA → PXP (PXP is
-     * PXA-denominated). null when nothing is pending.
+     * it (the "estimated wealth" figure, NFTs included; null while there is
+     * none) and every pending reward > 0 with its USD value, in filling order
+     * PXS → PXA → PXP (PXP is PXA-denominated). null when nothing is pending.
      */
     _reward_claim_snapshot = () => {
         const s = this.state;
-        const pxaUsd = Number(s._pixaUsdPrice) || 0;
-        const pxsUsd = Number(s._pxsUsdPrice) || 0;
         const items = [
-            { symbol: 'PXS', amount: Number(s._rewardPxs) || 0, price: pxsUsd },
-            { symbol: 'PXA', amount: Number(s._rewardPixa) || 0, price: pxaUsd },
-            { symbol: 'PXP', amount: Number(s._rewardPxp) || 0, price: pxaUsd },
+            { symbol: 'PXS', amount: Number(s._rewardPxs) || 0, price: s._pxsUsdPrice },
+            { symbol: 'PXA', amount: Number(s._rewardPixa) || 0, price: s._pixaUsdPrice },
+            { symbol: 'PXP', amount: Number(s._rewardPxp) || 0, price: s._pixaUsdPrice },
         ]
             .filter((it) => it.amount > 0)
             .map((it) => ({ symbol: it.symbol, amount: it.amount, usd: it.amount * it.price }));
@@ -2741,27 +2673,23 @@ class PixaWalletDialog extends React.PureComponent {
     };
 
     /**
-     * Start the claim animation and fold the claimed rewards into the
-     * balances at once, on the load path's headline basis (owned PXP +
-     * liquid / in-flight PXA and PXS), so the wallet the animation fades back
-     * to already shows the total it climbed to and no longer offers the
-     * claim. _refresh_after_tx() then replaces this with the chain's figures.
+     * Fold the claimed rewards into the balances at once, and start the claim
+     * animation (`animated`): the wallet it fades back to already shows the
+     * total it climbed to and no longer offers the claim. _refresh_after_tx()
+     * then replaces this with the chain's figures.
      */
-    _play_reward_claim = (claim) => {
+    _pour_in_rewards = (claim, animated) => {
         const claimed = (symbol) => (claim.items.find((it) => it.symbol === symbol) || {}).amount || 0;
         const pxs = claimed('PXS');
         const pxa = claimed('PXA');
         const pxp = claimed('PXP');
-        const pouredUsd = claim.items.reduce((sum, it) => sum + it.usd, 0);
         this.setState((prev) => {
-            const pxa$ = prev._pixaUsdPrice || 0;
-            const pxs$ = prev._pxsUsdPrice || 0;
             const nextPixa = (prev._pixaBalance || 0) + pxa;
             const nextPxs = (prev._pxsBalance || 0) + pxs;
             const nextOwnPxp = (prev._ownPxp || 0) + pxp;
             const nextPxp = (prev._pxpBalance || 0) + pxp;
             return {
-                _reward_claim: claim,
+                _reward_claim: animated ? claim : null,
                 _rewardPixa: 0,
                 _rewardPxs: 0,
                 _rewardPxp: 0,
@@ -2772,11 +2700,6 @@ class PixaWalletDialog extends React.PureComponent {
                 _pxpBalance: nextPxp,
                 _pxpInPixa: nextPxp,
                 _powerDownablePxp: Math.max(0, nextOwnPxp - (prev._delegatedPxp || 0)),
-                _pixaUsd: (nextPixa + (prev._savingsPixa || 0) + (prev._pendingPixa || 0)) * pxa$,
-                _pxsUsd: (nextPxs + (prev._savingsPxs || 0) + (prev._pendingPxs || 0)) * pxs$,
-                _pxpUsd: nextPxp * pxa$,
-                // Same sum the animation's total climbs by.
-                _totalUsd: (prev._totalUsd || 0) + pouredUsd,
             };
         }, () => this.forceUpdate());
     };
@@ -2831,14 +2754,12 @@ class PixaWalletDialog extends React.PureComponent {
 
     /**
      * Fiat value of a PXA-denominated amount (PXP is PXA-denominated too) in
-     * the user's reference currency, or null while the price is unknown so a
-     * "≈ 0.00" is never printed.
+     * the user's reference currency, or "" while the price or the rate is
+     * unknown so a "≈ 0.00" is never printed.
      */
-    _fiat_of_pxa = (pxaAmount, decimals = 2) => {
-        const price = Number(this.state._pixaUsdPrice);
-        if (!Number.isFinite(price) || price <= 0) return null;
-        return formatFiatFromUsd((Number(pxaAmount) || 0) * price, this.state._fiatRate, this.state._currency || 'USD', decimals);
-    };
+    _fiat_of_pxa = (pxaAmount, decimals = 2) => formatWorth(
+        pxaAmount, this.state._pixaUsdPrice, this.state._fiatRate, this.state._currency, decimals
+    );
 
     /**
      * Handle confirmed power-up or power-down from PixaWalletPowerDialog
@@ -2898,32 +2819,12 @@ class PixaWalletDialog extends React.PureComponent {
                         const nextOwnPxp = (prev._ownPxp || 0) + amount;
                         const nextPxp = (prev._pxpBalance || 0) + amount;
                         const nextPowerDownable = Math.max(0, nextOwnPxp - (prev._delegatedPxp || 0));
-                        const pxa$ = prev._pixaUsdPrice || 0;
-                        const pxs$ = prev._pxsUsdPrice  || 0;
-                        // Per-token valuations stay full-holdings (liquid +
-                        // savings + in-flight) so the cards, gauge and "% of
-                        // wealth" line keep matching the refreshed values.
-                        const pixaUsd = (nextPixa + (prev._savingsPixa || 0) + (prev._pendingPixa || 0)) * pxa$;
-                        const pxpUsd  = nextPxp  * pxa$;  // PXP denominated in PXA (effective)
-                        const pxsUsd  = ((prev._pxsBalance || 0) + (prev._savingsPxs || 0) + (prev._pendingPxs || 0)) * pxs$;
-                        // Headline total uses the same cleanly-owned basis as the
-                        // load path: owned PXP (nextOwnPxp, not effective nextPxp),
-                        // plus liquid + pending PXA/PXS, savings excluded. Power-up
-                        // just moves liquid PXA into owned PXP 1:1 (PXA terms), so
-                        // this figure stays stable through the optimistic preview.
-                        const headlineUsd = nextOwnPxp * pxa$
-                            + (nextPixa + (prev._pendingPixa || 0)) * pxa$
-                            + ((prev._pxsBalance || 0) + (prev._pendingPxs || 0)) * pxs$;
                         return {
                             _pixaBalance: nextPixa,
                             _pxpBalance: nextPxp,
                             _ownPxp: nextOwnPxp,
                             _powerDownablePxp: nextPowerDownable,
                             _pxpInPixa: nextPxp,
-                            _pixaUsd: pixaUsd,
-                            _pxpUsd: pxpUsd,
-                            _pxsUsd: pxsUsd,
-                            _totalUsd: headlineUsd,
                         };
                     }, () => this.forceUpdate());
                 } else if (type === 'POWER-DOWN') {
@@ -3172,10 +3073,7 @@ class PixaWalletDialog extends React.PureComponent {
         this._drop_nft_source();
         window.removeEventListener("resize", this._computeSize);
         if (this._unsub_settings) { this._unsub_settings(); this._unsub_settings = null; }
-        if (this._prices_emitter && typeof this._prices_emitter.off === 'function') {
-            this._prices_emitter.off('prices_updated', this._on_prices_updated);
-        }
-        this._prices_emitter = null;
+        if (this._unfollow_prices) { this._unfollow_prices(); this._unfollow_prices = null; }
         if (this._refreshTimer) clearTimeout(this._refreshTimer);
         if (this._refreshTimer2) clearTimeout(this._refreshTimer2);
         if (this._tour_timer) { clearTimeout(this._tour_timer); this._tour_timer = null; }
@@ -4226,11 +4124,10 @@ class PixaWalletDialog extends React.PureComponent {
             _withdrawn,
             _pixaUsdPrice,
             _pxsUsdPrice,
+            _pxaPerPxs,
             _fiatRate,
             _currency,
-            _pxpUsd,
-            _pixaUsd,
-            _pxsUsd,
+            _priceMissing,
             _nfts,
             _outgoingDelegations,
             _incomingDelegations,
@@ -4266,6 +4163,15 @@ class PixaWalletDialog extends React.PureComponent {
         // Computed display values — every figure goes through utils/numberFormat
         // so grouping, decimal marks, percent and currency-code placement follow
         // the language/location set in Settings.
+        const _headlineUsd = this._headline_usd();
+        // Total holdings per token = liquid + savings + pending (in-flight). Used
+        // for the big number on each token tab and in the distribution legend.
+        // The liquid-only _pixaBalance / _pxsBalance are still what gate
+        // transfer/swap/power-up and the savings deposit limit.
+        const _pixaHoldings = (Number(_pixaBalance) || 0) + (Number(_savingsPixa) || 0) + (Number(_pendingPixa) || 0);
+        const _pxsHoldings = (Number(_pxsBalance) || 0) + (Number(_savingsPxs) || 0) + (Number(_pendingPxs) || 0);
+        // What the NFTs held are estimated at, in PXS.
+        const _nftsPxs = millisToNumber(_nfts.worth);
         // Gauge basis = ACCOUNT VALUE: delegation flows are excluded entirely
         // from the PXP component — borrowed (delegated-in) stake never adds
         // value and lent (delegated-out) stake never removes it, so PXP
@@ -4275,18 +4181,17 @@ class PixaWalletDialog extends React.PureComponent {
         // is still intentionally LARGER than the headline (owned PXP +
         // liquid/in-flight PXA/PXS + NFTs): the gap is exactly savings, shown
         // on the cards but not totalled.
-        // (_pxpUsd — the usable/effective valuation — keeps driving the
-        // POWER view's usage story below.)
-        const _pxpRawUsd = (Number(_ownPxp) || 0) * (Number(_pixaUsdPrice) || 0);
-        const _nftsUsd = this._nfts_usd();
-        const _holdingsUsd = _pxpRawUsd + (Number(_pixaUsd) || 0) + (Number(_pxsUsd) || 0) + _nftsUsd;
-        const _headlineUsd = this._headline_usd();
-        // Total holdings per token = liquid + savings + pending (in-flight). Used
-        // for the big number on each token tab and in the distribution legend.
-        // The liquid-only _pixaBalance / _pxsBalance are still what gate
-        // transfer/swap/power-up and the savings deposit limit.
-        const _pixaHoldings = (Number(_pixaBalance) || 0) + (Number(_savingsPixa) || 0) + (Number(_pendingPixa) || 0);
-        const _pxsHoldings = (Number(_pxsBalance) || 0) + (Number(_savingsPxs) || 0) + (Number(_pendingPxs) || 0);
+        // Weighed in USD or, while PXA has no price, in PXA: the shares are
+        // the same, PXS being worth what the witnesses' feed says in PXA.
+        // Without the feed there are none, unless nothing held is in PXS.
+        const _unitPxa = isKnown(_pixaUsdPrice) ? _pixaUsdPrice : 1;
+        const _unitPxs = isKnown(_pixaUsdPrice) ? _pxsUsdPrice : _pxaPerPxs;
+        const _sharesKnown = isKnown(_unitPxs) || !(_pxsHoldings > 0 || _nftsPxs > 0);
+        const _pxpWeight = (Number(_ownPxp) || 0) * _unitPxa;
+        const _pixaWeight = _pixaHoldings * _unitPxa;
+        const _pxsWeight = _pxsHoldings * _unitPxs;
+        const _nftsWeight = _nftsPxs * _unitPxs;
+        const _holdingsWeight = _pxpWeight + _pixaWeight + _pxsWeight + _nftsWeight;
         // "X available · Y in savings · Z pending" caption under each token's
         // price line. Returns null when nothing is locked, so the line hides.
         const _breakdownLine = (liquid, savings, pending) => {
@@ -4305,29 +4210,50 @@ class PixaWalletDialog extends React.PureComponent {
         const pixaDisplay = formatInteger(_pixaHoldings);
         const pxsDisplay = formatInteger(_pxsHoldings);
         // Display currency: token values are USD-anchored; convert at render time.
-        const fiatRate = Number.isFinite(Number(_fiatRate)) && Number(_fiatRate) > 0 ? Number(_fiatRate) : 1;
+        // A dash stands for an amount of money that cannot be told: the
+        // balances have not been read, or the token has no price, or the
+        // currency no rate. Never 0, and never a figure from a made-up price.
         const cur = _currency || 'USD';
-        const fmtFiat = (usd, d = 0) => formatFiatFromUsd(usd, fiatRate, cur, d);
+        const fmtFiat = (usd, d = 0) => (usd === null ? "" : formatFiatFromUsd(usd, _fiatRate, cur, d)) || "–";
         const totalFiatDisplay = fmtFiat(_headlineUsd, 0);
-        // Raw-valued (_pxpRawUsd) to match the raw pxpDisplay beside it —
+        const holdingsFiat = (amount, unitUsd) => {
+            const worth = _walletLoaded ? formatWorth(amount, unitUsd, _fiatRate, cur, 0) : "";
+            return worth ? "~ " + worth : "–";
+        };
+        // Raw-valued (_ownPxp) to match the raw pxpDisplay beside it —
         // the same basis the gauge arcs and % splits already run on.
-        const pxpFiatDisplay = fmtFiat(_pxpRawUsd, 0);
-        const pixaFiatDisplay = fmtFiat(_pixaUsd, 0);
-        const pxsFiatDisplay = fmtFiat(_pxsUsd, 0);
-        const pctOfHoldings = (usd) => formatPercent(_holdingsUsd > 0 ? (usd / _holdingsUsd) * 100 : 0, 1);
-        const pxpPctDisplay = pctOfHoldings(_pxpRawUsd);
-        const pixaPctDisplay = pctOfHoldings(_pixaUsd);
-        const pxsPctDisplay = pctOfHoldings(_pxsUsd);
-        const nftsPctDisplay = pctOfHoldings(_nftsUsd);
+        const pxpFiatDisplay = holdingsFiat(_ownPxp, _pixaUsdPrice);
+        const pixaFiatDisplay = holdingsFiat(_pixaHoldings, _pixaUsdPrice);
+        const pxsFiatDisplay = holdingsFiat(_pxsHoldings, _pxsUsdPrice);
+        const shareOfHoldings = (weight) => (_sharesKnown
+            ? wealthShare(formatPercent(_holdingsWeight > 0 ? (weight / _holdingsWeight) * 100 : 0, 1))
+            : NBSP);
+        const pxpShareDisplay = shareOfHoldings(_pxpWeight);
+        const pixaShareDisplay = shareOfHoldings(_pixaWeight);
+        const pxsShareDisplay = shareOfHoldings(_pxsWeight);
+        const nftsShareDisplay = shareOfHoldings(_nftsWeight);
         // Nothing is said of the NFTs' value, not even 0, before they are read.
         const _nftsReady = _nfts.phase === "ready";
-        const nftsFiatDisplay = _nftsReady ? fmtFiat(_nftsUsd, 0) : "–";
+        const nftsFiatDisplay = _nftsReady ? holdingsFiat(_nftsPxs, _pxsUsdPrice) : "–";
+        // The line under a token's balance: its price, or that there is none —
+        // once that is certain, not while the answer is on its way.
+        const noPrice = _priceMissing ? t("components.pixa_wallet_dialog.no_price_at_the_moment", { cur }) : NBSP;
+        const pricedAt = (key, unitUsd, decimals) => (isKnown(unitUsd) && isKnown(_fiatRate)
+            ? t(key, { Number: formatNumber(unitUsd * _fiatRate, decimals), cur })
+            : noPrice);
+        // The charts plot figures in USD, and stay in USD without a rate.
+        const chartRate = isKnown(_fiatRate) ? _fiatRate : 1;
+        const chartCur = isKnown(_fiatRate) ? cur : 'USD';
+        const fmtChart = (usd, d) => formatFiat(usd * chartRate, chartCur, d);
         const hasRewards = _rewardPixa > 0 || _rewardPxs > 0 || _rewardPxp > 0;
+        const _rewardsUsd = _walletLoaded && isKnown(_pixaUsdPrice) && isKnown(_pxsUsdPrice)
+            ? (_rewardPixa + _rewardPxpInPixa) * _pixaUsdPrice + _rewardPxs * _pxsUsdPrice
+            : null;
         // White outline on the overview's "Rewards pending" card: only when
         // the viewer can claim them, i.e. their own wallet (on someone else's
         // the claim button is greyed out, so the card stays plain too).
         const rewardsCardLive = hasRewards && !!_itsOwnProfile;
-        const _hasAnyFunds = _headlineUsd > 0 || _pxpBalance > 0 || _pixaHoldings > 0 || _pxsHoldings > 0;
+        const _hasAnyFunds = _ownPxp > 0 || _pxpBalance > 0 || _pixaHoldings > 0 || _pxsHoldings > 0 || _nftsPxs > 0;
 
         // Live power-down schedule from the account's own withdraw fields
         // (to_withdraw / withdrawn are micro-VESTS, 1e6 = 1 VESTS): next
@@ -4360,14 +4286,18 @@ class PixaWalletDialog extends React.PureComponent {
         // (0 / 0) * 360 for each arc, emitting NaN into SVG `d` attributes
         // (broken paths, NaN% labels). Substitute equal sentinel weights so
         // the empty gauge is evenly divided; `shown` keeps the legend at 0.
-        // The NFTs' legend shows a dash until they have been read.
+        // The legend shows a dash for what has no price, and for the NFTs until
+        // they have been read. Shares that cannot be told are not drawn.
         const _emptyWallet = !_hasAnyFunds;
-        const _slice = (usd) => ({ value: _emptyWallet ? 1 : Math.round(usd), shown: Math.round(usd) || 0 });
+        const _slice = (weight, amount, unitUsd) => ({
+            value: !_sharesKnown ? 0 : _emptyWallet ? 1 : Math.round(weight),
+            shown: isKnown(unitUsd) ? Math.round(amount * unitUsd) || 0 : null,
+        });
         const portfolioData = [
-            { color: COLORS[0], name: 'PXP', icon: <PixaPower style={{transform: "scale(1.35)"}}/>, ..._slice(_pxpRawUsd), amount: Math.round(_ownPxp), symbol: 'PXP', val: 1},
-            { color: COLORS[1], name: 'PXA', icon: <PixaLiquid style={{transform: "scale(1.1)"}}/>, ..._slice(_pixaUsd), amount: Math.round(_pixaHoldings), symbol: 'PXA', val: 2 },
-            { color: COLORS[2], name: 'PXS', icon: <PixaSupra style={{transform: "scale(0.85)"}}/>, ..._slice(_pxsUsd), amount: Math.round(_pxsHoldings), symbol: 'PXS', val: 3 },
-            { color: COLORS[3], labelColor: "rgba(255,255,255,0.95)", name: t("components.pixa_wallet_dialog.nfts"), icon: <LabelRounded/>, ..._slice(_nftsUsd), ...(_nftsReady ? null : { shown: null }), amount: _nfts.owned.length, symbol: 'NFT', val: 4 }
+            { color: COLORS[0], name: 'PXP', icon: <PixaPower style={{transform: "scale(1.35)"}}/>, ..._slice(_pxpWeight, _ownPxp, _pixaUsdPrice), amount: Math.round(_ownPxp), symbol: 'PXP', val: 1},
+            { color: COLORS[1], name: 'PXA', icon: <PixaLiquid style={{transform: "scale(1.1)"}}/>, ..._slice(_pixaWeight, _pixaHoldings, _pixaUsdPrice), amount: Math.round(_pixaHoldings), symbol: 'PXA', val: 2 },
+            { color: COLORS[2], name: 'PXS', icon: <PixaSupra style={{transform: "scale(0.85)"}}/>, ..._slice(_pxsWeight, _pxsHoldings, _pxsUsdPrice), amount: Math.round(_pxsHoldings), symbol: 'PXS', val: 3 },
+            { color: COLORS[3], labelColor: "rgba(255,255,255,0.95)", name: t("components.pixa_wallet_dialog.nfts"), icon: <LabelRounded/>, ..._slice(_nftsWeight, _nftsPxs, _pxsUsdPrice), ...(_nftsReady ? null : { shown: null }), amount: _nfts.owned.length, symbol: 'NFT', val: 4 }
         ];
         // Centre figure of the overview gauge: the SAME value as the header
         // "estimated wealth" button (_headline_usd), so the two can never
@@ -4376,17 +4306,18 @@ class PixaWalletDialog extends React.PureComponent {
         // plus the NFTs' estimate — while borrowed (delegated-in) PXP is
         // ignored (lent to the account, never yours) and savings stay off the
         // headline. Passed as a Number so the chart's count-up math stays in
-        // number-space. The ARCS run on the same raw-PXP account-value basis
-        // (portfolioData / _holdingsUsd, savings included); totalValue only
-        // drives the centre number.
+        // number-space (null: a dash). The ARCS run on the same raw-PXP
+        // account-value basis (portfolioData / _holdingsWeight, savings
+        // included); totalValue only drives the centre number.
         const _gaugeTotal = _headlineUsd;
         // Net delegation effect printed under the centre figure: borrowed
         // (delegated-in) PXP is usable by the account without being owned
         // ("+ X {cur} (usable due to delegations)"), lent (delegated-out) PXP
         // is owned but not currently usable ("- X {cur} (unusable due to
         // delegations)"). Signed USD value of (received − delegated-out); the
-        // chart hides it when it rounds to zero at display precision.
-        const _delegationDeltaUsd = ((Number(_receivedPxp) || 0) - (Number(_delegatedPxp) || 0)) * (Number(_pixaUsdPrice) || 0);
+        // chart hides it when it rounds to zero at display precision, as it
+        // does without a price.
+        const _delegationDeltaUsd = ((Number(_receivedPxp) || 0) - (Number(_delegatedPxp) || 0)) * _pixaUsdPrice;
 
         // Overview View (Tab 0)
         const _overview = (
@@ -4411,8 +4342,9 @@ class PixaWalletDialog extends React.PureComponent {
                                     data={portfolioData}
                                     totalValue={_gaugeTotal}
                                     delegationDeltaValue={_delegationDeltaUsd}
+                                    unknownNote={noPrice}
                                     currency={cur}
-                                    fiatRate={fiatRate}
+                                    fiatRate={_fiatRate}
                                     onSliceClick={(slice) => {
                                         // Navigate to the corresponding tab. portfolioData
                                         // tags each slice with val: 1 (PXP), 2 (PXA), 3 (PXS),
@@ -4436,7 +4368,7 @@ class PixaWalletDialog extends React.PureComponent {
                     <div style={{display: "flex", gap: "12px", flexWrap: "wrap"}}>
                         <div className={rewardsCardLive ? `${classes.portfolioCard} ${classes.rewardsCardLive}` : classes.portfolioCard} onClick={() => {this._handle_tab_value_change({}, 4)}} style={{flex: "1 1 calc(50% - 6px)", backgroundImage: "url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MDAgNTAwIj4KICA8cGF0aCBkPSJNIDM3NC4wOTQgMzQzLjQyOSBDIDM2OC4wOTEgMzM3LjI3MiAzNjAuNTQ3IDMzNC4xOTQgMzUxLjc3MiAzMzQuMTk0IEwgMjQ0LjAxMiAzMzQuMTk0IEwgMjExLjk5MiAzMjIuOTU2IEwgMjE3LjA3MSAzMDguNDg2IEwgMjQ0LjAxMiAzMTguNzk5IEwgMjg3LjExNyAzMTguNzk5IEMgMjkyLjUwMyAzMTguNzk5IDI5Ni44MTUgMzE2LjY0MiAzMDAuMzU1IDMxMy4xMDMgQyAzMDMuODk2IDMwOS41NjIgMzA1LjU5IDMwNS4yNTMgMzA1LjU5IDMwMC40OCBDIDMwNS41OSAyOTIuMTY2IDMwMS41ODggMjg2LjQ3IDI5My41ODIgMjgzLjIzNyBMIDE4MS42NjYgMjQxLjgyNyBMIDE1MS42NDcgMjQxLjgyNyBMIDE1MS42NDcgMzgwLjM3NiBMIDI1OS40MDYgNDExLjE2NCBMIDM4My4wMjIgMzY0Ljk4MSBDIDM4My4xNzcgMzU2LjgyMSAzODAuMDk4IDM0OS41ODggMzc0LjA5NCAzNDMuNDI5IE0gMTIwLjg1OSAyNDEuODI3IEwgNTkuMDM0IDI0MS44MjcgTCA1OS4wMzQgNDExLjE2NCBMIDEyMC44NTkgNDExLjE2NCBMIDEyMC44NTkgMjQxLjgyNyBaIiBzdHlsZT0ic3Ryb2tlLXdpZHRoOiAxOyB0cmFuc2Zvcm0tYm94OiBmaWxsLWJveDsgdHJhbnNmb3JtLW9yaWdpbjogNTAlIDUwJTsgZmlsbDogcmdiKDI1NSwgMjU1LCAyNTUpOyBmaWxsLW9wYWNpdHk6IDAuMDU7IiB0cmFuc2Zvcm09Im1hdHJpeCgwLjgzODY3MSwgLTAuNTQ0NjM5LCAwLjU0NDYzOSwgMC44Mzg2NzEsIC0wLjAwMDAwNiwgLTAuMDAwMDA3KSI+PC9wYXRoPgogIDxwYXRoIGQ9Ik0gMzA5LjQyIDIzLjcyNCBDIDI5Mi45MTIgMjMuNjM2IDI3Ni44NDQgMzkuNTMxIDI4NC4xOCA1OS4yNzEgTCAyNTYuNDkzIDU5LjI3MSBDIDI0Ni44NDMgNTkuMjcxIDIzOS4wMjcgNjcuMDg3IDIzOS4wMjcgNzYuNzM5IEwgMjM5LjAyNyA5NC4yMDYgQyAyMzkuMDI3IDk5LjAyNyAyNDIuOTM4IDEwMi45MzkgMjQ3Ljc2IDEwMi45MzkgTCAzMjYuMzY0IDEwMi45MzkgTCAzMjYuMzY0IDc2LjczOSBMIDM0My44MyA3Ni43MzkgTCAzNDMuODMgMTAyLjkzOSBMIDQyMi40MzUgMTAyLjkzOSBDIDQyNy4yNTggMTAyLjkzOSA0MzEuMTcgOTkuMDI3IDQzMS4xNyA5NC4yMDYgTCA0MzEuMTcgNzYuNzM5IEMgNDMxLjE3IDY3LjA4NyA0MjMuMzQ0IDU5LjI3MSA0MTMuNzAzIDU5LjI3MSBMIDM4Ni4wMTYgNTkuMjcxIEMgMzk2LjIzNCAzMC43MTEgMzU3LjgwNiAxMC41MzYgMzQwLjA3NSAzNS4xNjQgTCAzMzUuMDk3IDQxLjgwMiBMIDMzMC4xMTkgMzQuOTkxIEMgMzI0LjYxNSAyNy4yMTggMzE3LjAxOCAyMy44MTIgMzA5LjQyIDIzLjcyNCBNIDMwOC44OTcgNDEuODAyIEMgMzE2LjY2OSA0MS44MDIgMzIwLjYgNTEuMjM1IDMxNS4wOTcgNTYuNzM4IEMgMzA5LjU5NiA2Mi4yNCAzMDAuMTYzIDU4LjMwOSAzMDAuMTYzIDUwLjUzNiBDIDMwMC4xNjMgNDUuNzA3IDMwNC4wNzUgNDEuODAyIDMwOC44OTcgNDEuODAyIE0gMzYxLjMgNDEuODAyIEMgMzY5LjA3MyA0MS44MDIgMzczLjAwNCA1MS4yMzUgMzY3LjUwMiA1Ni43MzggQyAzNjEuOTk4IDYyLjI0IDM1Mi41NjUgNTguMzA5IDM1Mi41NjUgNTAuNTM2IEMgMzUyLjU2NSA0NS43MDcgMzU2LjQ3OCA0MS44MDIgMzYxLjMgNDEuODAyIE0gMjQ3Ljc2IDExMS42NzIgTCAyNDcuNzYgMTgxLjU0NSBDIDI0Ny43NiAxOTEuMTg2IDI1NS41NzUgMTk5LjAxMiAyNjUuMjI3IDE5OS4wMTIgTCA0MDQuOTY5IDE5OS4wMTIgQyA0MTQuNjExIDE5OS4wMTIgNDIyLjQzNSAxOTEuMTg2IDQyMi40MzUgMTgxLjU0NSBMIDQyMi40MzUgMTExLjY3MiBMIDM0My44MyAxMTEuNjcyIEwgMzQzLjgzIDE4MS41NDUgTCAzMjYuMzY0IDE4MS41NDUgTCAzMjYuMzY0IDExMS42NzIgTCAyNDcuNzYgMTExLjY3MiBaIiBzdHlsZT0ic3Ryb2tlLXdpZHRoOiAxOyB0cmFuc2Zvcm0tYm94OiBmaWxsLWJveDsgdHJhbnNmb3JtLW9yaWdpbjogNTAlIDUwJTsgZmlsbDogcmdiKDI1NSwgMjU1LCAyNTUpOyBmaWxsLW9wYWNpdHk6IDAuMDU7IiB0cmFuc2Zvcm09Im1hdHJpeCgwLjgzODY3MSwgLTAuNTQ0NjM5LCAwLjU0NDYzOSwgMC44Mzg2NzEsIC0wLjAwMDAwNCwgLTAuMDAwMDEzKSI+PC9wYXRoPgo8L3N2Zz4K)", backgroundRepeat: "no-repeat", backgroundPosition: "90% 50%", backgroundSize: "30%", minWidth: "140px", padding: "16px"}}>
                             <Typography variant="body2" style={{color: "#999", marginBottom: "4px"}}>{t("components.pixa_wallet_dialog.rewards_pending")}</Typography>
-                            <Typography variant="h6" className="monospace" style={{color: "#ffffff"}}>{fmtFiat(_rewardPixa * _pixaUsdPrice + _rewardPxs * _pxsUsdPrice + _rewardPxpInPixa * _pixaUsdPrice, 2)}</Typography>
+                            <Typography variant="h6" className="monospace" style={{color: "#ffffff"}}>{fmtFiat(_rewardsUsd, 2)}</Typography>
                             <Typography variant="caption" style={{color: "#666"}}>{t("components.pixa_wallet_dialog.pxa_pxs_pxp", {
                                 rewardPixa: formatNumber(_rewardPixa, 1),
                                 rewardPxs: formatNumber(_rewardPxs, 1),
@@ -4489,8 +4421,8 @@ class PixaWalletDialog extends React.PureComponent {
                                     <IconButton onClick={this._open_power_info_dialog} aria-label={t("components.pixa_wallet_dialog.about_pxp")}><InfoOutlined/></IconButton>
                                 </span>
                                 <span>
-                                    <span className={"monospace"}>~ {pxpFiatDisplay}</span>
-                                    <span>{wealthShare(pxpPctDisplay)}</span>
+                                    <span className={"monospace"}>{pxpFiatDisplay}</span>
+                                    <span>{pxpShareDisplay}</span>
                                 </span>
                             </Typography>
                             <Typography className={classes.pricedAt} variant="body2" color="textPrimary" component="p">{t("components.pixa_wallet_dialog.fungible_with_pxa")}</Typography>
@@ -4651,14 +4583,11 @@ class PixaWalletDialog extends React.PureComponent {
                                 <IconButton onClick={this._open_pixa_info_dialog} aria-label={t("components.pixa_wallet_dialog.about_pxa")}><InfoOutlined/></IconButton>
                             </span>
                                 <span>
-                                <span className={"monospace"}>~ {pixaFiatDisplay}</span>
-                                <span>{wealthShare(pixaPctDisplay)}</span>
+                                <span className={"monospace"}>{pixaFiatDisplay}</span>
+                                <span>{pixaShareDisplay}</span>
                             </span>
                             </Typography>
-                            <Typography className={classes.pricedAt} variant="body2" color="textPrimary" component="p">{t("components.pixa_wallet_dialog.priced_at_exchange", {
-                                Number: formatNumber((Number(_pixaUsdPrice) || 0) * fiatRate, 4),
-                                cur: cur
-                            })}</Typography>
+                            <Typography className={classes.pricedAt} variant="body2" color="textPrimary" component="p">{pricedAt("components.pixa_wallet_dialog.priced_at_exchange", _pixaUsdPrice, 4)}</Typography>
                             {_pixaBreakdown && <Typography className={classes.pricedAt} variant="body2" component="p" style={{color: "#4f4f4f"}}>{_pixaBreakdown}</Typography>}
                             <div style={{width: "100%", height: 36, display: "flow", margin: "0px 0px 16px 0px"}}>
                                 <ButtonGroup disabled={_chartLoading || !PRICE_HISTORY_AVAILABLE} style={{float: "right"}}>
@@ -4694,7 +4623,7 @@ class PixaWalletDialog extends React.PureComponent {
                                             <YAxis
                                                 dataKey="price"
                                                 tick={{ fill: '#aaa', fontSize: 12 }}
-                                                tickFormatter={(value) => fmtFiat(value, 3)}
+                                                tickFormatter={(value) => fmtChart(value, 3)}
                                                 axisLine={false}
                                                 tickLine={false}
                                                 domain={['auto', 'auto']}
@@ -4705,7 +4634,7 @@ class PixaWalletDialog extends React.PureComponent {
                                                     border: 'none',
                                                     color: '#fff',
                                                 }}
-                                                content={<CustomTooltip fiatRate={fiatRate} currency={cur} />}
+                                                content={<CustomTooltip fiatRate={chartRate} currency={chartCur} />}
                                                 labelStyle={{ color: '#999' }}
                                             />
                                             <Line
@@ -4766,14 +4695,11 @@ class PixaWalletDialog extends React.PureComponent {
                                     <IconButton onClick={this._open_supra_info_dialog} aria-label={t("components.pixa_wallet_dialog.about_pxs")}><InfoOutlined/></IconButton>
                                 </span>
                                 <span>
-                                    <span className={"monospace"}>~ {pxsFiatDisplay}</span>
-                                    <span>{wealthShare(pxsPctDisplay)}</span>
+                                    <span className={"monospace"}>{pxsFiatDisplay}</span>
+                                    <span>{pxsShareDisplay}</span>
                                 </span>
                             </Typography>
-                            <Typography className={classes.pricedAt} variant="body2" color="textPrimary" component="p">{t("components.pixa_wallet_dialog.priced_at_witness_feed", {
-                                Number: formatNumber((Number(_pxsUsdPrice) || 0) * fiatRate, 2),
-                                cur: cur
-                            })}</Typography>
+                            <Typography className={classes.pricedAt} variant="body2" color="textPrimary" component="p">{pricedAt("components.pixa_wallet_dialog.priced_at_witness_feed", _pxsUsdPrice, 2)}</Typography>
                             {_pxsBreakdown && <Typography className={classes.pricedAt} variant="body2" component="p" style={{color: "#4f4f4f"}}>{_pxsBreakdown}</Typography>}
                             <ResponsiveContainer width="100%" height={_view_right_mobile_enabled ? 128: 178} style={{margin: "16px 0px 8px 0px"}}>
                                 <LineChart data={_bigmac}>
@@ -4788,7 +4714,7 @@ class PixaWalletDialog extends React.PureComponent {
                                     <YAxis
                                         dataKey="price"
                                         tick={{ fill: '#aaa', fontSize: 12 }}
-                                        tickFormatter={(value) => fmtFiat(value, 2)}
+                                        tickFormatter={(value) => fmtChart(value, 2)}
                                         axisLine={false}
                                         tickLine={false}
                                         domain={['auto', 'auto']}
@@ -4799,7 +4725,7 @@ class PixaWalletDialog extends React.PureComponent {
                                             border: 'none',
                                             color: '#fff',
                                         }}
-                                        content={<CustomTooltip fiatRate={fiatRate} currency={cur} />}
+                                        content={<CustomTooltip fiatRate={chartRate} currency={chartCur} />}
                                         labelStyle={{ color: '#999' }}
                                     />
                                     <Line
@@ -4848,8 +4774,8 @@ class PixaWalletDialog extends React.PureComponent {
                                     </Tooltip>
                                 </span>
                                 <span>
-                                    <span className={"monospace"}>~ {nftsFiatDisplay}</span>
-                                    <span>{_nftsReady ? wealthShare(nftsPctDisplay) : "\u00a0"}</span>
+                                    <span className={"monospace"}>{nftsFiatDisplay}</span>
+                                    <span>{_nftsReady ? nftsShareDisplay : NBSP}</span>
                                 </span>
                             </Typography>
                             <Typography className={classes.pricedAt} variant="body2" color="textPrimary" component="p">{_nftsReady ? t("components.pixa_wallet_dialog.nfts_estimated_at", {
@@ -4858,8 +4784,8 @@ class PixaWalletDialog extends React.PureComponent {
                             <WalletNfts
                                 source={this._nft_source}
                                 holdings={_nfts}
-                                pxsUsd={Number(_pxsUsdPrice) || 0}
-                                fiatRate={fiatRate}
+                                pxsUsd={_pxsUsdPrice}
+                                fiatRate={_fiatRate}
                                 currency={cur}
                                 own={!!_itsOwnProfile}
                                 onOpenPost={this._open_nft_post}
@@ -5124,16 +5050,16 @@ class PixaWalletDialog extends React.PureComponent {
                 {_reward_claim ? (
                     <RewardClaimAnimation
                         claim={_reward_claim}
-                        fiatRate={fiatRate}
+                        fiatRate={_fiatRate}
                         currency={cur}
                         announcement={t("components.pixa_wallet_dialog.rewards_claimed_successfully")}
                         onDone={this._end_reward_claim}
                     />
                 ) : null}
-                <PixaWalletPowerDialog type={_power_dialog_opened} open={_power_dialog_opened.length} onClose={this._close_power_dialog} onConfirm={this._handle_power_confirm} api={this.state.api} account={account} maxPXP={_powerDownablePxp} maxPXA={_pixaBalance} pixaUsdPrice={_pixaUsdPrice} fiatRate={fiatRate} fiatCurrency={cur} locale={this.state._locale} powerDownIntervals={this.state._powerDownIntervals} powerDownIntervalSeconds={this.state._powerDownIntervalSeconds}/>
-                <PixaWalletSendDialog type={_send_dialog_opened} open={_send_dialog_opened.length} onToggleCurrency={this._open_send_dialog} onClose={this._close_send_dialog} api={this.state.api} account={_itsOwnProfile ? account : broadcastAccount} maxPXA={_itsOwnProfile ? _pixaBalance : 999999999} maxPXS={_itsOwnProfile ? _pxsBalance : 999999999} pixaUsdPrice={_pixaUsdPrice} pxsUsdPrice={_pxsUsdPrice} fiatRate={fiatRate} fiatCurrency={cur} locale={this.state._locale} onSend={this._handle_send_confirm} initialUsername={!_itsOwnProfile ? account.username : undefined} lockedUsername={!_itsOwnProfile} recentRecipients={_itsOwnProfile ? _recentRecipients : []}/>
+                <PixaWalletPowerDialog type={_power_dialog_opened} open={_power_dialog_opened.length} onClose={this._close_power_dialog} onConfirm={this._handle_power_confirm} api={this.state.api} account={account} maxPXP={_powerDownablePxp} maxPXA={_pixaBalance} pixaUsdPrice={_pixaUsdPrice} fiatRate={_fiatRate} fiatCurrency={cur} locale={this.state._locale} powerDownIntervals={this.state._powerDownIntervals} powerDownIntervalSeconds={this.state._powerDownIntervalSeconds}/>
+                <PixaWalletSendDialog type={_send_dialog_opened} open={_send_dialog_opened.length} onToggleCurrency={this._open_send_dialog} onClose={this._close_send_dialog} api={this.state.api} account={_itsOwnProfile ? account : broadcastAccount} maxPXA={_itsOwnProfile ? _pixaBalance : 999999999} maxPXS={_itsOwnProfile ? _pxsBalance : 999999999} pixaUsdPrice={_pixaUsdPrice} pxsUsdPrice={_pxsUsdPrice} fiatRate={_fiatRate} fiatCurrency={cur} locale={this.state._locale} onSend={this._handle_send_confirm} initialUsername={!_itsOwnProfile ? account.username : undefined} lockedUsername={!_itsOwnProfile} recentRecipients={_itsOwnProfile ? _recentRecipients : []}/>
                 <PixaWalletKeysDialog type={_keys_dialog_opened} open={_keys_dialog_opened.length} onClose={this._close_keys_dialog} api={this.state.api} account={account} isOwnProfile={_itsOwnProfile}/>
-                <PixaWalletSwapDialog type={_swap_dialog_opened} open={_swap_dialog_opened.length} onToggleCurrency={this._open_swap_dialog} onClose={this._close_swap_dialog} api={this.state.api} globalProps={this.state._globalProps} maxPXA={_pixaBalance} maxPXS={_pxsBalance} pixaUsdPrice={_pixaUsdPrice} pxsUsdPrice={_pxsUsdPrice} fiatRate={fiatRate} fiatCurrency={cur} locale={this.state._locale} onConfirm={this._handle_swap_confirm}/>
+                <PixaWalletSwapDialog type={_swap_dialog_opened} open={_swap_dialog_opened.length} onToggleCurrency={this._open_swap_dialog} onClose={this._close_swap_dialog} api={this.state.api} globalProps={this.state._globalProps} maxPXA={_pixaBalance} maxPXS={_pxsBalance} pixaUsdPrice={_pixaUsdPrice} pxsUsdPrice={_pxsUsdPrice} pxaPerPxs={_pxaPerPxs} fiatRate={_fiatRate} fiatCurrency={cur} locale={this.state._locale} onConfirm={this._handle_swap_confirm}/>
                 <PixaWalletDelegateDialog open={_delegate_dialog_opened} onClose={this._close_delegate_dialog} api={this.state.api} account={_itsOwnProfile ? account : broadcastAccount} maxPXP={_itsOwnProfile ? _powerDownablePxp : 999999999} locale={this.state._locale} onDelegate={this._handle_delegate_confirm} initialDelegatee={!_itsOwnProfile ? account.username : undefined} lockedDelegatee={!_itsOwnProfile}/>
                 <PixaWalletSendPowerDialog open={_send_power_dialog_opened} onClose={this._close_send_power_dialog} api={this.state.api} account={broadcastAccount} maxPXP={_powerDownablePxp} locale={this.state._locale} onSendPower={this._handle_send_power_confirm}/>
                 <CreateBulkAccountDialog open={_bulk_create_dialog_opened} onClose={this._close_bulk_create_dialog} api={this.state.api} creator={"initminer"} liquidSymbol={this.state._LIQUID_SYMBOL}/>
@@ -5142,9 +5068,9 @@ class PixaWalletDialog extends React.PureComponent {
                 <PixaWalletPowerInfoDialog open={_power_info_dialog_opened} onClose={this._close_power_info_dialog}/>
                 <PixaWalletPixaInfoDialog open={_pixa_info_dialog_opened} onClose={this._close_pixa_info_dialog}/>
                 <PixaWalletSavingsDialog type={_savings_dialog_opened} open={_savings_dialog_opened.length} mode={_savings_dialog_mode} onClose={this._close_savings_dialog} api={this.state.api} account={account} maxDeposit={_savings_dialog_opened === "PIXA" ? _pixaBalance : _pxsBalance} maxWithdraw={_savings_dialog_opened === "PIXA" ? _savingsPixa : _savingsPxs} locale={this.state._locale} onConfirm={this._handle_savings_confirm}/>
-                <PixaWalletTaxesDialog open={_taxes_dialog_opened} onClose={this._close_taxes_dialog} api={this.state.api} account={account} fiatRate={fiatRate} fiatCurrency={cur} vestToPixa={this.state._vestToPixa} pixaToVest={this.state._pixaToVest} globalProps={this.state._globalProps}/>
+                <PixaWalletTaxesDialog open={_taxes_dialog_opened} onClose={this._close_taxes_dialog} api={this.state.api} account={account} fiatCurrency={cur} vestToPixa={this.state._vestToPixa} pixaToVest={this.state._pixaToVest} globalProps={this.state._globalProps}/>
                 <PixaWalletExchangesDialog open={_exchanges_dialog_opened} onClose={this._close_exchanges_dialog}/>
-                <TransactionInspector open={this.state._inspect_open} record={this.state._inspect_record} originRect={this.state._inspect_origin} account={account.username} api={this.state.api} vestToPixa={this.state._vestToPixa} pxaUsd={_pixaUsdPrice} pxsUsd={_pxsUsdPrice} fiatRate={fiatRate} currency={cur} onClose={this._close_inspector} onOpenAccount={this._open_author}/>
+                <TransactionInspector open={this.state._inspect_open} record={this.state._inspect_record} originRect={this.state._inspect_origin} account={account.username} api={this.state.api} vestToPixa={this.state._vestToPixa} pxaUsd={_pixaUsdPrice} pxsUsd={_pxsUsdPrice} fiatRate={_fiatRate} currency={cur} onClose={this._close_inspector} onOpenAccount={this._open_author}/>
             </React.Fragment>
         );
     }

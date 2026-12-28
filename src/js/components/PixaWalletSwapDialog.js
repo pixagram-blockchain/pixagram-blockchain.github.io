@@ -20,7 +20,7 @@ import AmountInput from "./AmountInput";
 import WalletMarket from "./WalletMarket";
 
 import { t } from "../utils/text";
-import { formatAmount, formatFiatFromUsd, formatNumber, formatPercent, resolveLocale } from "../utils/numberFormat";
+import { formatAmount, formatNumber, formatPercent, formatWorth, resolveLocale } from "../utils/numberFormat";
 import { floorTo } from "../utils/amount";
 import { gatedInterval } from "../utils/visibility";
 import {
@@ -352,20 +352,18 @@ class PixaWalletSwapDialog extends React.PureComponent {
         return t === "SUPRA" ? "PXA" : "PXS";
     };
 
-    // PXA per PXS at the witness median feed. The wallet prices PXS as
-    // PXA × that feed ratio (api.prices), so dividing the two USD prices gives
-    // the rate conversions settle at. (The internal-market ticker used before
-    // is not what conversions use, and it fell back to a hard-coded 57.)
+    // PXA per PXS at the witness median feed, the rate conversions settle at;
+    // 0 while it is not known. The wallet hands it over apart from the prices
+    // in USD (api.prices): a conversion is worked out without a market price.
+    // (The internal-market ticker used before is not what conversions use, and
+    // it fell back to a hard-coded 57.)
     _feedRatio = () => {
-        const pxaUsd = Number(this.props.pixaUsdPrice);
-        const pxsUsd = Number(this.props.pxsUsdPrice);
-        return Number.isFinite(pxaUsd) && Number.isFinite(pxsUsd) && pxaUsd > 0 && pxsUsd > 0
-            ? pxsUsd / pxaUsd
-            : 0;
+        const ratio = Number(this.props.pxaPerPxs);
+        return Number.isFinite(ratio) && ratio > 0 ? ratio : 0;
     };
 
     // Estimate of what the chain's conversion pays: PXS credited at once for
-    // PXA → PXS, PXA paid at settlement for PXS → PXA. 0 while the feed is
+    // PXA → PXS, PXA paid at settlement for PXS → PXA. NaN while the feed is
     // unknown. PXA → PXS goes by the median until the lowest price is read.
     _computeOtherAmount = (amount) => {
         const ratio = this._feedRatio();
@@ -374,7 +372,7 @@ class PixaWalletSwapDialog extends React.PureComponent {
             const paid = quoteCollateralized(toMillis(amount), this.state._lowestPrice);
             if (paid != null) return paid / 1000;
         }
-        if (!(ratio > 0)) return 0;
+        if (!(ratio > 0)) return NaN;
         return kind === "SUPRA"
             ? amount * ratio
             : (amount * COLLATERAL_CONVERTED_SHARE) / (ratio * (1 + COLLATERALIZED_FEE));
@@ -547,20 +545,19 @@ class PixaWalletSwapDialog extends React.PureComponent {
         // All that the offer brings, once the part that waits is taken too.
         const brings = offer ? offer.received + offer.asks : quote ? quote.received : 0;
         const otherAmount = onMarket ? brings / 1000 : this._computeOtherAmount(displayAmount);
-        // Rounded down to the chain's 3 decimals, as the chain does.
-        const displayOtherAmount = Number.isFinite(otherAmount)
-            ? floorTo(otherAmount, DECIMALS)
-            : 0;
+        // Rounded down to the chain's 3 decimals, as the chain does. Without
+        // the feed there is no telling, which is not the same as 0.
+        const otherKnown = Number.isFinite(otherAmount);
+        const displayOtherAmount = otherKnown ? floorTo(otherAmount, DECIMALS) : 0;
         // Worth of the amount received, in the user's reference currency. It sits
         // under "Receive", and for PXA → PXS it is about half the worth of the PXA
         // locked (the other half comes back later). Prices come from the wallet
         // (api.prices) — nothing is hard-coded — and the line is simply not shown
         // while they are unknown.
         const { pixaUsdPrice, pxsUsdPrice, fiatRate, fiatCurrency } = this.props;
-        const receiveUnitUsd = Number(otherCurrency === "PXA" ? pixaUsdPrice : pxsUsdPrice);
-        const fiatValue = Number.isFinite(receiveUnitUsd) && receiveUnitUsd > 0
-            ? formatFiatFromUsd(displayOtherAmount * receiveUnitUsd, fiatRate, fiatCurrency || "USD", 2)
-            : null;
+        const fiatValue = otherKnown
+            ? formatWorth(displayOtherAmount, otherCurrency === "PXA" ? pixaUsdPrice : pxsUsdPrice, fiatRate, fiatCurrency)
+            : "";
         const locale = resolveLocale();
         const noBalance = this._balance() <= 0;
         const amountInvalid = displayAmount <= 0 || displayAmount > max || (onMarket && !quote && !offer);
@@ -692,7 +689,7 @@ class PixaWalletSwapDialog extends React.PureComponent {
                                 label={t("components.pixa_wallet_swap_dialog.receive")}
                                 variant="filled"
                                 disabled
-                                value={formatAmount(displayOtherAmount, otherCurrency, { min: 0, max: DECIMALS })}
+                                value={otherKnown ? formatAmount(displayOtherAmount, otherCurrency, { min: 0, max: DECIMALS }) : "–"}
                                 InputLabelProps={{ shrink: true }}
                                 InputProps={{
                                     startAdornment:

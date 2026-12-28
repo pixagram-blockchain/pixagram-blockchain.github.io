@@ -23,7 +23,7 @@ import Checkbox from "@material-ui/core/Checkbox";
 import FormControlLabel from "@material-ui/core/FormControlLabel";
 
 import { t } from "../utils/text";
-import { formatAmount, formatInteger, formatFiatFromUsd, resolveLocale } from "../utils/numberFormat";
+import { formatAmount, formatInteger, formatWorth, resolveLocale } from "../utils/numberFormat";
 
 import { withLanguage } from "../utils/withLanguage";
 const styles = theme => ({
@@ -557,10 +557,7 @@ class PixaWalletSendDialog extends React.PureComponent {
         // Worth of the amount in the user's reference currency, from the
         // wallet's live prices (api.prices) — hidden while they are unknown.
         const { pixaUsdPrice, pxsUsdPrice, fiatRate, fiatCurrency } = this.props;
-        const unitUsd = Number(currency === "PXA" ? pixaUsdPrice : pxsUsdPrice);
-        const fiatValue = Number.isFinite(unitUsd) && unitUsd > 0
-            ? formatFiatFromUsd((parseFloat(_amount) || 0) * unitUsd, fiatRate, fiatCurrency || "USD", 2)
-            : null;
+        const fiatValue = formatWorth(_amount, currency === "PXA" ? pixaUsdPrice : pxsUsdPrice, fiatRate, fiatCurrency);
 
         return (
             <React.Fragment>
