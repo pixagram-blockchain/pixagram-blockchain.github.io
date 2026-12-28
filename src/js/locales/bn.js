@@ -796,7 +796,7 @@ export default {
             "you_are": "আপনার অ্যাকাউন্ট",
             "it_is": "এই অ্যাকাউন্ট",
             "price_history_not_available_yet": "মূল্যের ইতিহাস এখনও উপলব্ধ নয়",
-            "price_history_too_early": "এখনও খুব তাড়াতাড়ি: PXA শীঘ্রই এক্সচেঞ্জে তালিকাভুক্ত হতে চলেছে, এবং ট্রেডিং শুরু হলেই চার্টটি পূর্ণ হয়ে যাবে।",
+            "price_history_only_current_price": "PXA ইতিমধ্যেই লেনদেন হচ্ছে, তবে ওয়ালেট আপাতত শুধু এর বর্তমান মূল্য পড়ে, আগের মূল্যগুলো নয়।",
             "worth_about": "≈ {{fiat}} আজকের দামে",
             "pd_next_instalment": "পরবর্তী কিস্তি: {{amount}} (≈ {{fiat}})",
             "pd_due_on": "{{date}} তারিখে প্রাপ্য ({{relative}})",

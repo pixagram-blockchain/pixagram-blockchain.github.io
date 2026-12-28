@@ -795,7 +795,7 @@ export default {
             "you_are": "あなたは",
             "it_is": "このユーザーは",
             "price_history_not_available_yet": "価格履歴はまだ利用できません",
-            "price_history_too_early": "まだ時期が早すぎます。PXAはまもなく取引所に上場され、取引が始まり次第グラフに反映されます。",
+            "price_history_only_current_price": "PXAはすでに取引されていますが、ウォレットは今のところ現在の価格のみを読み取り、過去の価格は読み取りません。",
             "worth_about": "≈ {{fiat}}（本日の価格）",
             "pd_next_instalment": "次回の払い出し: {{amount}}（≈ {{fiat}}）",
             "pd_due_on": "{{date}} 予定（{{relative}}）",

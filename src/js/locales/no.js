@@ -794,7 +794,7 @@ export default {
             "you_are": "Du",
             "it_is": "Denne kontoen",
             "price_history_not_available_yet": "Prishistorikk ikke tilgjengelig ennå",
-            "price_history_too_early": "Det er fortsatt for tidlig: PXA blir snart notert på børsen, og grafen fylles så snart handelen starter.",
+            "price_history_only_current_price": "PXA handles allerede, men lommeboken leser foreløpig bare den nåværende prisen, ikke de tidligere.",
             "worth_about": "≈ {{fiat}} til dagens pris",
             "pd_next_instalment": "Neste avdrag: {{amount}} (≈ {{fiat}})",
             "pd_due_on": "Forfaller {{date}} ({{relative}})",

@@ -797,7 +797,7 @@ export default {
             "you_are": "Ваш акаунт",
             "it_is": "Цей акаунт",
             "price_history_not_available_yet": "Історія цін поки недоступна",
-            "price_history_too_early": "Поки що зарано: PXA незабаром буде розміщено на біржі, і графік заповниться, щойно почнуться торги.",
+            "price_history_only_current_price": "PXA вже торгується, але гаманець поки читає лише його поточну ціну, а не минулі.",
             "worth_about": "≈ {{fiat}} за сьогоднішньою ціною",
             "pd_next_instalment": "Наступна виплата: {{amount}} (≈ {{fiat}})",
             "pd_due_on": "Очікується {{date}} ({{relative}})",

@@ -1101,12 +1101,12 @@ const SCROLL_EDGE_THRESHOLD = 10;
  * PXA price-history chart availability.
  *
  * The chart used to be fed with HIVE's CoinGecko series as a stand-in. That is
- * not our price: PXA gets its exchange listing shortly, and until real PXA
- * market data exists the chart is rendered blurred and inert behind a
- * "not available yet" notice, the range buttons are disabled and CoinGecko is
- * never called. Flip this to true once trading has started — AND point
- * _recompute_chart at the PXA market source at the same time: enabling it
- * alone would put the HIVE stand-in back on screen.
+ * not our price. PXA is traded, but the wallet only reads its current price
+ * (PricesAPI): until it has a source for the past ones the chart is rendered
+ * blurred and inert behind a "not available yet" notice, the range buttons are
+ * disabled and CoinGecko is never called. Flip this to true AND point
+ * _recompute_chart at that source at the same time: enabling it alone would
+ * put the HIVE stand-in back on screen.
  */
 const PRICE_HISTORY_AVAILABLE = false;
 
@@ -3138,15 +3138,15 @@ class PixaWalletDialog extends React.PureComponent {
     _recompute_chart = () => {
         const n = this.state._selectedRange;
         if (!PRICE_HISTORY_AVAILABLE) {
-            // No PXA market data to fetch yet (see PRICE_HISTORY_AVAILABLE): keep
+            // No past prices of PXA to fetch yet (see PRICE_HISTORY_AVAILABLE): keep
             // the blurred chart on its synthetic placeholder and never hit CoinGecko.
             this.setState({_data: buildPlaceholderPriceSeries(n), _chartLoading: false});
             return;
         }
         this.setState({_chartLoading: true}, () => {
             this.forceUpdate(() => {
-                // HIVE stand-in series — NOT our price. Replace with the PXA market
-                // source before PRICE_HISTORY_AVAILABLE is switched on.
+                // HIVE stand-in series — NOT our price. Replace with a source of
+                // past PXA prices before PRICE_HISTORY_AVAILABLE is switched on.
                 fetch(`https://api.coingecko.com/api/v3/coins/hive/market_chart?vs_currency=usd&days=${n}&precision=4`)
                     .then(res => res.json())
                     .then(data => {
@@ -4725,7 +4725,7 @@ class PixaWalletDialog extends React.PureComponent {
                                                 {t("components.pixa_wallet_dialog.price_history_not_available_yet")}
                                             </Typography>
                                             <Typography className={classes.priceChartNoticeDetail} variant="body2" component="p">
-                                                {t("components.pixa_wallet_dialog.price_history_too_early")}
+                                                {t("components.pixa_wallet_dialog.price_history_only_current_price")}
                                             </Typography>
                                         </div>
                                     </div>

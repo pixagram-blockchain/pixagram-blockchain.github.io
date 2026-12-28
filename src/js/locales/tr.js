@@ -798,7 +798,7 @@ export default {
             "you_are": "Hesabın",
             "it_is": "Bu hesap",
             "price_history_not_available_yet": "Fiyat geçmişi henüz mevcut değil",
-            "price_history_too_early": "Henüz çok erken: PXA yakında borsada listelenecek ve işlem başlar başlamaz grafik dolacaktır.",
+            "price_history_only_current_price": "PXA zaten işlem görüyor, ancak cüzdan şimdilik yalnızca güncel fiyatını okuyor, geçmiş fiyatlarını okumuyor.",
             "worth_about": "≈ {{fiat}} bugünkü fiyatla",
             "pd_next_instalment": "Sonraki taksit: {{amount}} (≈ {{fiat}})",
             "pd_due_on": "Vade {{date}} ({{relative}})",

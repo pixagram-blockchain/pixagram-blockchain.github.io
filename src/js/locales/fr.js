@@ -971,7 +971,7 @@ export default {
             "you_are": "Vous :",
             "it_is": "Ce compte :",
             "price_history_not_available_yet": "Historique des prix pas encore disponible",
-            "price_history_too_early": "Il est encore trop tôt : le PXA est sur le point d’être coté sur le marché, et le graphique se remplira dès le début des échanges.",
+            "price_history_only_current_price": "Le PXA s’échange déjà, mais le portefeuille ne lit pour l’instant que son prix actuel, pas les précédents.",
             "worth_about": "≈ {{fiat}} au prix du jour",
             "pd_next_instalment": "Prochaine échéance : {{amount}} (≈ {{fiat}})",
             "pd_due_on": "Prévu le {{date}} ({{relative}})",

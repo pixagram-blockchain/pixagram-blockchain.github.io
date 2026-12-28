@@ -797,7 +797,7 @@ export default {
             "you_are": "У вас",
             "it_is": "У этого аккаунта",
             "price_history_not_available_yet": "История цен пока недоступна",
-            "price_history_too_early": "Пока слишком рано: PXA скоро будет размещён на бирже, и график заполнится, как только начнутся торги.",
+            "price_history_only_current_price": "PXA уже торгуется, но кошелёк пока читает только его текущую цену, а не прошлые.",
             "worth_about": "≈ {{fiat}} по сегодняшней цене",
             "pd_next_instalment": "Следующая выплата: {{amount}} (≈ {{fiat}})",
             "pd_due_on": "Ожидается {{date}} ({{relative}})",

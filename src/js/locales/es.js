@@ -794,7 +794,7 @@ export default {
             "you_are": "Estás",
             "it_is": "Está",
             "price_history_not_available_yet": "Historial de precios aún no disponible",
-            "price_history_too_early": "Todavía es demasiado pronto: PXA está a punto de cotizar en el mercado, y el gráfico se completará en cuanto empiece la negociación.",
+            "price_history_only_current_price": "PXA ya se negocia, pero por ahora la cartera solo lee su precio actual, no los anteriores.",
             "worth_about": "≈ {{fiat}} al precio de hoy",
             "pd_next_instalment": "Próxima cuota: {{amount}} (≈ {{fiat}})",
             "pd_due_on": "Previsto para el {{date}} ({{relative}})",

@@ -3022,7 +3022,7 @@ export default {
             "you_are": "You are",
             "it_is": "It is",
             "price_history_not_available_yet": "Price history not available yet",
-            "price_history_too_early": "It's still too early: PXA is about to be listed on the exchange, and the chart will fill in once trading starts.",
+            "price_history_only_current_price": "PXA is already traded, but for now the wallet only reads its current price, not its past ones.",
             "worth_about": "≈ {{fiat}} at today's price",
             "pd_next_instalment": "Next installment: {{amount}} (≈ {{fiat}})",
             "pd_due_on": "Due {{date}} ({{relative}})",

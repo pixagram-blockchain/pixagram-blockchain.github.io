@@ -797,7 +797,7 @@ export default {
             "you_are": "Twoje konto",
             "it_is": "To konto",
             "price_history_not_available_yet": "Historia cen jeszcze niedostępna",
-            "price_history_too_early": "Jest jeszcze za wcześnie: PXA wkrótce zostanie notowane na giełdzie, a wykres wypełni się, gdy tylko rozpocznie się handel.",
+            "price_history_only_current_price": "PXA jest już w obrocie, ale portfel na razie odczytuje tylko jego bieżącą cenę, a nie wcześniejsze.",
             "worth_about": "≈ {{fiat}} po dzisiejszej cenie",
             "pd_next_instalment": "Następna rata: {{amount}} (≈ {{fiat}})",
             "pd_due_on": "Termin {{date}} ({{relative}})",

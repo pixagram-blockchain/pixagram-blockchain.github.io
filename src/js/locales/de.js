@@ -794,7 +794,7 @@ export default {
             "you_are": "Bei dir:",
             "it_is": "Bei diesem Konto:",
             "price_history_not_available_yet": "Preisverlauf noch nicht verfügbar",
-            "price_history_too_early": "Es ist noch zu früh: PXA wird in Kürze an der Börse gelistet, und das Diagramm füllt sich, sobald der Handel beginnt.",
+            "price_history_only_current_price": "PXA wird bereits gehandelt, aber das Wallet liest vorerst nur den aktuellen Preis, nicht die früheren.",
             "worth_about": "≈ {{fiat}} zum heutigen Preis",
             "pd_next_instalment": "Nächste Rate: {{amount}} (≈ {{fiat}})",
             "pd_due_on": "Fällig am {{date}} ({{relative}})",

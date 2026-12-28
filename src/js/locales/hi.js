@@ -795,7 +795,7 @@ export default {
             "you_are": "आपका",
             "it_is": "इसका",
             "price_history_not_available_yet": "मूल्य इतिहास अभी उपलब्ध नहीं है",
-            "price_history_too_early": "अभी बहुत जल्दी है: PXA जल्द ही एक्सचेंज पर सूचीबद्ध होने वाला है, और ट्रेडिंग शुरू होते ही चार्ट भर जाएगा।",
+            "price_history_only_current_price": "PXA की ट्रेडिंग पहले से हो रही है, लेकिन वॉलेट अभी केवल उसका मौजूदा मूल्य पढ़ता है, पिछले मूल्य नहीं।",
             "worth_about": "≈ {{fiat}} आज की कीमत पर",
             "pd_next_instalment": "अगली किश्त: {{amount}} (≈ {{fiat}})",
             "pd_due_on": "{{date}} को देय ({{relative}})",

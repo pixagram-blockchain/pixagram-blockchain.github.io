@@ -794,7 +794,7 @@ export default {
             "you_are": "Je",
             "it_is": "Dit account",
             "price_history_not_available_yet": "Prijsgeschiedenis nog niet beschikbaar",
-            "price_history_too_early": "Het is nog te vroeg: PXA wordt binnenkort op de beurs genoteerd, en de grafiek vult zich zodra de handel begint.",
+            "price_history_only_current_price": "PXA wordt al verhandeld, maar de wallet leest voorlopig alleen de huidige prijs, niet de eerdere.",
             "worth_about": "≈ {{fiat}} tegen de prijs van vandaag",
             "pd_next_instalment": "Volgende termijn: {{amount}} (≈ {{fiat}})",
             "pd_due_on": "Verwacht op {{date}} ({{relative}})",

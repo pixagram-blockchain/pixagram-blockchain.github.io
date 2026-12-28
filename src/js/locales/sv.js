@@ -794,7 +794,7 @@ export default {
             "you_are": "Du",
             "it_is": "Det här kontot",
             "price_history_not_available_yet": "Prishistorik inte tillgänglig ännu",
-            "price_history_too_early": "Det är fortfarande för tidigt: PXA noteras snart på börsen, och grafen fylls i så snart handeln börjar.",
+            "price_history_only_current_price": "PXA handlas redan, men plånboken läser tills vidare bara det aktuella priset, inte de tidigare.",
             "worth_about": "≈ {{fiat}} till dagens pris",
             "pd_next_instalment": "Nästa delbetalning: {{amount}} (≈ {{fiat}})",
             "pd_due_on": "Förfaller {{date}} ({{relative}})",

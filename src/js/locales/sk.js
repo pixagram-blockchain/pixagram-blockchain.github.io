@@ -798,7 +798,7 @@ export default {
             "you_are": "Tvoj účet",
             "it_is": "Tento účet",
             "price_history_not_available_yet": "História cien zatiaľ nie je k dispozícii",
-            "price_history_too_early": "Je ešte príliš skoro: PXA bude čoskoro uvedené na burzu a graf sa naplní, len čo sa začne obchodovanie.",
+            "price_history_only_current_price": "S PXA sa už obchoduje, ale peňaženka zatiaľ číta len jeho aktuálnu cenu, nie minulé.",
             "worth_about": "≈ {{fiat}} pri dnešnej cene",
             "pd_next_instalment": "Ďalšia splátka: {{amount}} (≈ {{fiat}})",
             "pd_due_on": "Splatná {{date}} ({{relative}})",

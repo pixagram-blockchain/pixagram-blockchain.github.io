@@ -795,7 +795,7 @@ export default {
             "you_are": "회원님은",
             "it_is": "이 사용자는",
             "price_history_not_available_yet": "가격 기록을 아직 이용할 수 없습니다",
-            "price_history_too_early": "아직은 너무 이릅니다. PXA는 곧 거래소에 상장될 예정이며, 거래가 시작되는 대로 차트가 채워집니다.",
+            "price_history_only_current_price": "PXA는 이미 거래되고 있지만, 지갑은 아직 현재 가격만 읽고 과거 가격은 읽지 않습니다.",
             "worth_about": "≈ {{fiat}} (오늘 가격 기준)",
             "pd_next_instalment": "다음 지급: {{amount}} (≈ {{fiat}})",
             "pd_due_on": "{{date}} 예정 ({{relative}})",

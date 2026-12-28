@@ -795,7 +795,7 @@ export default {
             "you_are": "你",
             "it_is": "该用户",
             "price_history_not_available_yet": "价格历史暂不可用",
-            "price_history_too_early": "现在还为时过早：PXA 即将在交易所上市，交易开始后图表将会填充。",
+            "price_history_only_current_price": "PXA 已在交易，但钱包目前只读取其当前价格，不读取历史价格。",
             "worth_about": "≈ {{fiat}}（按今日价格）",
             "pd_next_instalment": "下一期：{{amount}}（≈ {{fiat}}）",
             "pd_due_on": "预计 {{date}}（{{relative}}）",

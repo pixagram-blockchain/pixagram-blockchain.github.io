@@ -797,7 +797,7 @@ export default {
             "you_are": "Tu",
             "it_is": "Acest cont",
             "price_history_not_available_yet": "Istoricul prețurilor nu este încă disponibil",
-            "price_history_too_early": "Este încă prea devreme: PXA urmează să fie listat la bursă, iar graficul se va completa imediat ce începe tranzacționarea.",
+            "price_history_only_current_price": "PXA se tranzacționează deja, dar deocamdată portofelul citește doar prețul actual, nu și pe cele anterioare.",
             "worth_about": "≈ {{fiat}} la prețul de azi",
             "pd_next_instalment": "Următoarea tranșă: {{amount}} (≈ {{fiat}})",
             "pd_due_on": "Scadentă pe {{date}} ({{relative}})",

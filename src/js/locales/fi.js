@@ -794,7 +794,7 @@ export default {
             "you_are": "Sinulla",
             "it_is": "Tällä tilillä",
             "price_history_not_available_yet": "Hintahistoria ei ole vielä saatavilla",
-            "price_history_too_early": "On vielä liian aikaista: PXA listataan pian pörssiin, ja kaavio täyttyy heti, kun kaupankäynti alkaa.",
+            "price_history_only_current_price": "PXA:lla käydään jo kauppaa, mutta lompakko lukee toistaiseksi vain sen nykyisen hinnan, ei aiempia.",
             "worth_about": "≈ {{fiat}} tämän päivän hinnalla",
             "pd_next_instalment": "Seuraava erä: {{amount}} (≈ {{fiat}})",
             "pd_due_on": "Erääntyy {{date}} ({{relative}})",

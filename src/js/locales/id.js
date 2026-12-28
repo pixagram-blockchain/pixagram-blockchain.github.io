@@ -795,7 +795,7 @@ export default {
             "you_are": "Anda",
             "it_is": "Akun ini",
             "price_history_not_available_yet": "Riwayat harga belum tersedia",
-            "price_history_too_early": "Masih terlalu dini: PXA akan segera tercatat di bursa, dan grafik akan terisi begitu perdagangan dimulai.",
+            "price_history_only_current_price": "PXA sudah diperdagangkan, tetapi untuk saat ini dompet hanya membaca harganya yang sekarang, bukan harga sebelumnya.",
             "worth_about": "≈ {{fiat}} dengan harga hari ini",
             "pd_next_instalment": "Angsuran berikutnya: {{amount}} (≈ {{fiat}})",
             "pd_due_on": "Jatuh tempo {{date}} ({{relative}})",

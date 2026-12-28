@@ -794,7 +794,7 @@ export default {
             "you_are": "Nálad",
             "it_is": "Ennél a fióknál",
             "price_history_not_available_yet": "Az árfolyam-előzmények még nem érhetők el",
-            "price_history_too_early": "Még túl korai: a PXA hamarosan felkerül a tőzsdére, és a grafikon a kereskedés indulásakor feltöltődik.",
+            "price_history_only_current_price": "A PXA-val már kereskednek, de a tárca egyelőre csak az aktuális árfolyamát olvassa, a korábbiakat nem.",
             "worth_about": "≈ {{fiat}} a mai áron",
             "pd_next_instalment": "Következő részlet: {{amount}} (≈ {{fiat}})",
             "pd_due_on": "Esedékes: {{date}} ({{relative}})",
