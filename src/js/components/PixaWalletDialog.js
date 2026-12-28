@@ -3012,9 +3012,11 @@ class PixaWalletDialog extends React.PureComponent {
     };
 
     /**
-     * Handle a confirmed conversion from PixaWalletSwapDialog
+     * Handle a confirmed conversion from PixaWalletSwapDialog. `market` is set
+     * for a conversion on the market: { received, minimum, warning }, what it
+     * should bring, the least it is signed for, and a word about a bad price.
      */
-    _handle_swap_confirm = async (amount, currency) => {
+    _handle_swap_confirm = async (amount, currency, market = null) => {
         const { api, account, _LIQUID_SYMBOL, _DOLLAR_SYMBOL } = this.state;
         if (!api || !account) return;
 
@@ -3026,7 +3028,12 @@ class PixaWalletDialog extends React.PureComponent {
         // PXA → PXS credits PXS at once for half the PXA, less a 5% fee, and
         // returns the rest of the collateral after ~3.5 days (collateralized_convert);
         // PXS → PXA has no fee and settles after ~3.5 days (convert). Surface that.
-        const body = currency === 'PXA'
+        const sale = market ? t("components.pixa_wallet_dialog.are_you_sure_you_want_to_sell_on", {
+            amount: formatAmount(amount, currency, 3),
+            received: formatAmount(market.received, otherCurrency, 3),
+            minimum: formatAmount(market.minimum, otherCurrency, 3)
+        }) : "";
+        const body = market ? [market.warning, sale].filter(Boolean).join(" ") : currency === 'PXA'
             ? t("components.pixa_wallet_dialog.are_you_sure_you_want_to_swap", {
                 amount: formatNumber(amount, 3)
             })
@@ -3037,7 +3044,20 @@ class PixaWalletDialog extends React.PureComponent {
         this._close_swap_dialog();
         this._open_confirm_action(title, body, async () => {
             try {
-                if (currency === 'PXA') {
+                if (market) {
+                    // Filled at once by the orders waiting on the chain's own
+                    // market, whole and for at least `minimum`, or refused by
+                    // the chain: nothing is left in the book for the user to
+                    // find and cancel.
+                    const [sold, bought] = currency === 'PXA' ? [_LIQUID_SYMBOL, _DOLLAR_SYMBOL] : [_DOLLAR_SYMBOL, _LIQUID_SYMBOL];
+                    await api.broadcast.limitOrderCreate({
+                        owner: account.username,
+                        orderId: Math.floor(Date.now() / 1000),
+                        amountToSell: api.formatter.formatAsset(amount, sold, 3),
+                        minToReceive: api.formatter.formatAsset(market.minimum, bought, 3),
+                        fillOrKill: true
+                    });
+                } else if (currency === 'PXA') {
                     // Instant PXA → PXS. collateralized_convert locks the whole
                     // `amount` as collateral and immediately credits PXS for half
                     // of it, at the feed price plus a 5% fee. ~3.5 days later the
@@ -3056,7 +3076,10 @@ class PixaWalletDialog extends React.PureComponent {
                     const formatted = api.formatter.formatAsset(amount, _DOLLAR_SYMBOL, 3);
                     await api.broadcast.convertPixa(account.username, formatted, Math.floor(Date.now() / 1000));
                 }
-                const successMsg = currency === 'PXA'
+                const successMsg = market ? t("components.pixa_wallet_dialog.sold_on_the_market", {
+                    amount: formatAmount(amount, currency, 3),
+                    otherCurrency: otherCurrency
+                }) : currency === 'PXA'
                     ? t("components.pixa_wallet_dialog.swapped_pxa_pxs", {
                         amount: formatNumber(amount, 3)
                     })
@@ -3067,9 +3090,14 @@ class PixaWalletDialog extends React.PureComponent {
                 this._refresh_after_tx();
             } catch (err) {
                 console.warn('[PixaWalletDialog] swap error:', err);
-                if (actions?.trigger_snackbar) actions.trigger_snackbar(t("components.pixa_wallet_dialog.swap_failed", {
-                    message: (err.message || t("components.pixa_wallet_dialog.unknown_error"))
-                }), 'error');
+                // The one refusal that is part of the plan: the orders counted
+                // on were gone, or had moved, by the time of the block.
+                const moved = market && /not filled/i.test(err.message || "");
+                if (actions?.trigger_snackbar) actions.trigger_snackbar(moved
+                    ? t("components.pixa_wallet_dialog.the_market_has_moved")
+                    : t("components.pixa_wallet_dialog.swap_failed", {
+                        message: (err.message || t("components.pixa_wallet_dialog.unknown_error"))
+                    }), 'error');
             }
         });
     };
@@ -4996,7 +5024,7 @@ class PixaWalletDialog extends React.PureComponent {
                 <PixaWalletPowerDialog type={_power_dialog_opened} open={_power_dialog_opened.length} onClose={this._close_power_dialog} onConfirm={this._handle_power_confirm} api={this.state.api} account={account} maxPXP={_powerDownablePxp} maxPXA={_pixaBalance} pixaUsdPrice={_pixaUsdPrice} fiatRate={fiatRate} fiatCurrency={cur} locale={this.state._locale} powerDownIntervals={this.state._powerDownIntervals} powerDownIntervalSeconds={this.state._powerDownIntervalSeconds}/>
                 <PixaWalletSendDialog type={_send_dialog_opened} open={_send_dialog_opened.length} onToggleCurrency={this._open_send_dialog} onClose={this._close_send_dialog} api={this.state.api} account={_itsOwnProfile ? account : broadcastAccount} maxPXA={_itsOwnProfile ? _pixaBalance : 999999999} maxPXS={_itsOwnProfile ? _pxsBalance : 999999999} pixaUsdPrice={_pixaUsdPrice} pxsUsdPrice={_pxsUsdPrice} fiatRate={fiatRate} fiatCurrency={cur} locale={this.state._locale} onSend={this._handle_send_confirm} initialUsername={!_itsOwnProfile ? account.username : undefined} lockedUsername={!_itsOwnProfile} recentRecipients={_itsOwnProfile ? _recentRecipients : []}/>
                 <PixaWalletKeysDialog type={_keys_dialog_opened} open={_keys_dialog_opened.length} onClose={this._close_keys_dialog} api={this.state.api} account={account} isOwnProfile={_itsOwnProfile}/>
-                <PixaWalletSwapDialog type={_swap_dialog_opened} open={_swap_dialog_opened.length} onToggleCurrency={this._open_swap_dialog} onClose={this._close_swap_dialog} api={this.state.api} maxPXA={_pixaBalance} maxPXS={_pxsBalance} pixaUsdPrice={_pixaUsdPrice} pxsUsdPrice={_pxsUsdPrice} fiatRate={fiatRate} fiatCurrency={cur} locale={this.state._locale} onConfirm={this._handle_swap_confirm}/>
+                <PixaWalletSwapDialog type={_swap_dialog_opened} open={_swap_dialog_opened.length} onToggleCurrency={this._open_swap_dialog} onClose={this._close_swap_dialog} api={this.state.api} globalProps={this.state._globalProps} maxPXA={_pixaBalance} maxPXS={_pxsBalance} pixaUsdPrice={_pixaUsdPrice} pxsUsdPrice={_pxsUsdPrice} fiatRate={fiatRate} fiatCurrency={cur} locale={this.state._locale} onConfirm={this._handle_swap_confirm}/>
                 <PixaWalletDelegateDialog open={_delegate_dialog_opened} onClose={this._close_delegate_dialog} api={this.state.api} account={_itsOwnProfile ? account : broadcastAccount} maxPXP={_itsOwnProfile ? _powerDownablePxp : 999999999} locale={this.state._locale} onDelegate={this._handle_delegate_confirm} initialDelegatee={!_itsOwnProfile ? account.username : undefined} lockedDelegatee={!_itsOwnProfile}/>
                 <PixaWalletSendPowerDialog open={_send_power_dialog_opened} onClose={this._close_send_power_dialog} api={this.state.api} account={broadcastAccount} maxPXP={_powerDownablePxp} locale={this.state._locale} onSendPower={this._handle_send_power_confirm}/>
                 <CreateBulkAccountDialog open={_bulk_create_dialog_opened} onClose={this._close_bulk_create_dialog} api={this.state.api} creator={"initminer"} liquidSymbol={this.state._LIQUID_SYMBOL}/>

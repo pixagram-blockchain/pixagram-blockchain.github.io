@@ -314,7 +314,15 @@
  *     (utils/push.js). The message is text the service defines; it is never a
  *     transaction, which is signed over the chain id.
  *
- * @version 4.14.0
+ * v4.15.0: The chain's PXA/PXS market, for the wallet's convert dialog.
+ *   - MarketAPI#getRecentTrades(limit): the last trades, newest first.
+ *   - BroadcastAPI#limitOrderCreate checks both amounts before it asks for the
+ *     key, like the other operations that move money. Its default expiration,
+ *     and limitOrderCreate2's, is 27 days (LIMIT_ORDER_LIFETIME_MS): the 28 it
+ *     used are the chain's maximum counted from the head block, whose time is
+ *     behind the browser's, so an order without its own date was refused.
+ *
+ * @version 4.15.0
  *
  * API Groups and Methods:
  *
@@ -445,6 +453,7 @@
  *   - getOpenOrders(account)
  *   - getTicker()
  *   - getTradeHistory(start, end, limit)
+ *   - getRecentTrades(limit)
  *   - getMarketHistory(bucketSeconds, start, end)
  *   - getMarketHistoryBuckets()
  *   - getVolume()
@@ -5596,6 +5605,17 @@ class MarketAPI {
         return this.proxy.client.call('condenser_api', 'get_trade_history', [start, end, limit]);
     }
 
+    /**
+     * The last trades of the internal market, newest first (condenser_api.get_recent_trades).
+     * @param {number} [limit] - 1 to 1000
+     * @returns {Promise<Array<{date:string, current_pays:string, open_pays:string, taker:string, maker:string}>|null>}
+     *          `current_pays` is what the taker paid, `open_pays` what it got
+     */
+    async getRecentTrades(limit = 20) {
+        return this._fetch(`recent_trades_${limit}`,
+            () => this.proxy.client.call('condenser_api', 'get_recent_trades', [limit]));
+    }
+
     async getMarketHistory(bucketSeconds, start, end) {
         return this.proxy.client.call('condenser_api', 'get_market_history', [bucketSeconds, start, end]);
     }
@@ -6475,6 +6495,13 @@ function makeContentEditPatch(oldText, newText) {
  * schedule looked like. (Limits read from the live node's get_config, Oct 2026.)
  */
 const RECURRENT_TRANSFER_CANCEL = Object.freeze({ recurrence: 24, executions: 2 });
+
+/**
+ * How long a limit order without a date of its own stays in the book. The
+ * chain takes 28 days at most (HIVE_MAX_LIMIT_ORDER_EXPIRATION), counted from
+ * its head block, which is a few seconds old: 28 days from now is too long.
+ */
+const LIMIT_ORDER_LIFETIME_MS = 27 * 24 * 60 * 60 * 1000;
 
 // ============================================
 // Reward beneficiary (v4.9.0)
@@ -8198,6 +8225,14 @@ class BroadcastAPI {
 
     /**
      * Create limit order on internal market
+     * @param {object} params
+     * @param {string} params.owner
+     * @param {number} params.orderId
+     * @param {string} params.amountToSell - e.g. "100.000 PIXA"
+     * @param {string} params.minToReceive - the other asset, e.g. "0.079 PXS"
+     * @param {boolean} [params.fillOrKill=false] - filled whole at once, or refused
+     * @param {string} [params.expiration] - 27 days from now by default
+     * @returns {Promise<object>}
      */
     async limitOrderCreate(params) {
         const { owner, orderId, amountToSell, minToReceive, fillOrKill = false, expiration } = params;
@@ -8205,6 +8240,9 @@ class BroadcastAPI {
 
         if (!normalizedOwner) {
             throw new PixaAPIError('Invalid owner account', 'INVALID_ACCOUNT');
+        }
+        if (!VALIDATORS.safe_asset(amountToSell) || !VALIDATORS.safe_asset(minToReceive)) {
+            throw new PixaAPIError('Invalid amount format', 'INVALID_AMOUNT');
         }
 
         const key = await this.proxy.keyManager.requestKeyBuffer(normalizedOwner, 'active');
@@ -8215,7 +8253,7 @@ class BroadcastAPI {
                 amount_to_sell: translateAssetToChain(amountToSell),
                 min_to_receive: translateAssetToChain(minToReceive),
                 fill_or_kill: fillOrKill,
-                expiration: expiration || new Date(Date.now() + 28 * 24 * 60 * 60 * 1000).toISOString().slice(0, -5)
+                expiration: expiration || new Date(Date.now() + LIMIT_ORDER_LIFETIME_MS).toISOString().slice(0, -5)
             }]],
             key,
             { account: normalizedOwner, keyType: 'active' }
@@ -8402,7 +8440,7 @@ class BroadcastAPI {
                     quote: translateAssetToChain(exchangeRate.quote)
                 },
                 fill_or_kill: fillOrKill,
-                expiration: expiration || new Date(Date.now() + 28 * 24 * 60 * 60 * 1000).toISOString().slice(0, -5)
+                expiration: expiration || new Date(Date.now() + LIMIT_ORDER_LIFETIME_MS).toISOString().slice(0, -5)
             }]],
             key,
             { account: normalizedOwner, keyType: 'active' }
