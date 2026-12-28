@@ -1,5 +1,5 @@
 import * as React from "preact/compat";
-import { NumericFormat } from 'react-number-format';
+import AmountInput from './AmountInput';
 import withStyles from "@material-ui/core/styles/withStyles";
 import DialogActions from "@material-ui/core/DialogActions";
 import DialogContent from "@material-ui/core/DialogContent";
@@ -236,39 +236,6 @@ const styles = theme => ({
         marginBottom: 16,
     },
 });
-
-// =============================================================================
-// PXP numeric input mask  (mirrors NumberFormatCustom in PixaWalletSendDialog)
-// =============================================================================
-
-function PxpNumberFormat(props) {
-    const { inputRef, onChange, ...other } = props;
-
-    return (
-        <NumericFormat
-            {...other}
-            ref={inputRef}
-            onValueChange={(values) => {
-                onChange({
-                    target: {
-                        name: props.name,
-                        value: values.value,
-                    },
-                });
-            }}
-            thousandSeparator={" "}
-            decimalSeparator={"."}
-            allowedDecimalSeparators={[",", "."]}
-            thousandsGroupStyle={'thousand'}
-            decimalScale={3}
-            fixedDecimalScale={false}
-            allowNegative={false}
-            allowLeadingZeros={true}
-            suffix={" PXP"}
-            prefix={""}
-        />
-    );
-}
 
 // =============================================================================
 // Component
@@ -1268,7 +1235,8 @@ class CreateCommunityDialog extends React.PureComponent {
                     style={{ marginBottom: insufficientPxp ? 8 : 16 }}
                     InputLabelProps={{ shrink: true }}
                     InputProps={{
-                        inputComponent: PxpNumberFormat,
+                        inputComponent: AmountInput,
+                        inputProps: { currency: "PXP" },
                         endAdornment: (
                             <InputAdornment position="end">
                                 <Typography style={ST_C_666__FS_13__WS_NOWRAP}>

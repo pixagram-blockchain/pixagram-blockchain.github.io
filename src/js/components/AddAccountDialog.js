@@ -80,7 +80,7 @@
 
 import * as React from "preact/compat";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "preact/compat";
-import { NumericFormat } from "react-number-format";
+import AmountInput from "./AmountInput";
 import withStyles from "@material-ui/core/styles/withStyles";
 import Dialog from "@material-ui/core/Dialog";
 import DialogContent from "@material-ui/core/DialogContent";
@@ -112,6 +112,7 @@ import { validateUsername, generateMnemonic, generateMasterKey, generatePDF, bac
 import * as actions from "../actions/utils";
 
 import { t, useLanguage, getLanguage, getLocaleCode } from "../utils/text";
+import { floorTo } from "../utils/amount";
 
 // =============================================================================
 // CONSTANTS
@@ -225,10 +226,7 @@ function assetAmount(s) {
 
 // Pure — were re-created inside the component on every render.
 const clampToMax  = (n, max) => Math.max(0, Math.min(Number(n) || 0, max));
-const roundToPrec = (n, sym) => {
-    const f = Math.pow(10, PREC[sym]);
-    return Math.floor((Number(n) || 0) * f) / f;
-};
+const roundToPrec = (n, sym) => floorTo(n, PREC[sym]);
 
 /** 1234567 → "1 234 567" (space separator, like the NumericFormat inputs). */
 function formatInt(n) {
@@ -568,32 +566,6 @@ const backupFileName = (name) => `KeysOf-${name}-Pixagram.pdf`;
 // Chain-side rejections specific to the RC path (not_enough_rc_exception
 // "Account: X has N RC, needs M RC", the empty subsidy pool, a spent token).
 const RC_ERROR_RE = /\bRC\b|resource credit|subsidized account|claimed account/i;
-
-// =============================================================================
-// NumberFormatCustom — same shape used by wallet dialogs
-// =============================================================================
-
-function NumberFormatCustom(props) {
-    const { inputRef, onChange, currency, decimals, ...other } = props;
-    return (
-        <NumericFormat
-            {...other}
-            getInputRef={inputRef}
-            onValueChange={(values) => {
-                onChange({ target: { name: props.name, value: values.value } });
-            }}
-            thousandSeparator={" "}
-            decimalSeparator={"."}
-            allowedDecimalSeparators={[",", "."]}
-            thousandsGroupStyle="thousand"
-            decimalScale={decimals ?? 2}
-            fixedDecimalScale={false}
-            allowNegative={false}
-            allowLeadingZeros={true}
-            suffix={` ${currency || ""}`}
-        />
-    );
-}
 
 // =============================================================================
 // MethodOption — one cell of the creation-method selector
@@ -1540,8 +1512,8 @@ const AddAccountDialog = ({ classes, open, api, onClose }) => {
             value={Number(value || 0)}
             InputLabelProps={SHRINK_LABEL_PROPS}
             InputProps={{
-                inputComponent: NumberFormatCustom,
-                inputProps: { currency, decimals },
+                inputComponent: AmountInput,
+                inputProps: { currency, decimals, max },
                 startAdornment: icon,
             }}
             helperText={helperText}

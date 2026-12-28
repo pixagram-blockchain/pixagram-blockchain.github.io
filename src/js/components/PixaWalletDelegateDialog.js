@@ -1,5 +1,5 @@
 import * as React from "preact/compat";
-import {NumericFormat} from 'react-number-format';
+import AmountInput from "./AmountInput";
 import withStyles from "@material-ui/core/styles/withStyles";
 import Typography from "@material-ui/core/Typography";
 import TextField from "@material-ui/core/TextField";
@@ -19,7 +19,7 @@ import Tooltip from "@material-ui/core/Tooltip";
 import CircularProgress from "@material-ui/core/CircularProgress";
 
 import { t } from "../utils/text";
-import { formatAmount, formatNumber, formatInteger, numericInputProps, resolveLocale } from "../utils/numberFormat";
+import { formatAmount, formatNumber, formatInteger, resolveLocale } from "../utils/numberFormat";
 
 import { withLanguage } from "../utils/withLanguage";
 const styles = theme => ({
@@ -57,28 +57,6 @@ const SLIDER_MARKS = [
     { value: 75, label: "75%" },
     { value: 100, label: "100%" },
 ];
-
-// Grouping and decimal characters follow the Settings locale
-// (numericInputProps); the value handed back stays a "." decimal string.
-function NumberFormatCustom(props) {
-    const { inputRef, onChange, locale, ...other } = props;
-    return (
-        <NumericFormat
-            {...other}
-            getInputRef={inputRef}
-            onValueChange={(values) => {
-                onChange({ target: { name: props.name, value: values.value } });
-            }}
-            {...numericInputProps(locale)}
-            thousandsGroupStyle={'thousand'}
-            decimalScale={6}
-            fixedDecimalScale={false}
-            allowNegative={false}
-            allowLeadingZeros={true}
-            suffix={" PXP"}
-        />
-    );
-}
 
 class PixaWalletDelegateDialog extends React.PureComponent {
 
@@ -411,8 +389,8 @@ class PixaWalletDelegateDialog extends React.PureComponent {
                                 value={displayAmount}
                                 InputLabelProps={{ shrink: true }}
                                 InputProps={{
-                                    inputComponent: NumberFormatCustom,
-                                    inputProps: { locale: resolveLocale() },
+                                    inputComponent: AmountInput,
+                                    inputProps: { currency: "PXP", decimals: 6, max, locale: resolveLocale() },
                                     startAdornment: <PixaPower style={{margin: "0px 8px -24px 0px", fontSize: "1.5em"}}/>
                                 }}
                                 helperText={t("words.max_max_pxp", {

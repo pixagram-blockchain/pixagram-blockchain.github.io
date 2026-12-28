@@ -1,6 +1,6 @@
 import * as React from "preact/compat";
 import timeAgo from '../utils/TimeAgo';
-import { NumericFormat } from 'react-number-format';
+import AmountInput from './AmountInput';
 
 import withStyles from "@material-ui/core/styles/withStyles";
 import DialogContent from "@material-ui/core/DialogContent";
@@ -415,38 +415,6 @@ const PASSIVE = { passive: true };
 let scheduleDetailsOpen = false;
 
 // ──────────────────────────────────────────────────────────────
-// Currency input (mirrors PixaWalletSendDialog's NumberFormatCustom):
-// renders a numeric field with a chain-asset suffix, e.g. "1.000 PXS".
-// ──────────────────────────────────────────────────────────────
-function NumberFormatCustom(props) {
-    const { inputRef, onChange, currency, ...other } = props;
-    return (
-        <NumericFormat
-            {...other}
-            ref={inputRef}
-            onValueChange={(values) => {
-                onChange({
-                    target: {
-                        name: props.name,
-                        value: values.value,
-                    },
-                });
-            }}
-            thousandSeparator={" "}
-            decimalSeparator={"."}
-            allowedDecimalSeparators={[",", "."]}
-            thousandsGroupStyle={'thousand'}
-            decimalScale={3}
-            fixedDecimalScale={false}
-            allowNegative={false}
-            allowLeadingZeros={true}
-            suffix={" " + currency}
-            prefix={""}
-        />
-    );
-}
-
-// ──────────────────────────────────────────────────────────────
 // account_creation_fee bounds, in 0.001-PIXA units — the stock Hive
 // HIVE_MIN_ACCOUNT_CREATION_FEE / HIVE_MAX_ACCOUNT_CREATION_FEE. The node
 // rejects anything outside this range ("account_creation_fee smaller than
@@ -457,7 +425,7 @@ const FEE_PRECISION = 3;
 const FEE_MIN_UNITS = 1;             // 0.001 PIXA
 const FEE_MAX_UNITS = 1000000000;    // 1,000,000.000 PIXA
 
-const FEE_INPUT_PROPS = { inputComponent: NumberFormatCustom, inputProps: { currency: FEE_SYMBOL } };
+const FEE_INPUT_PROPS = { inputComponent: AmountInput, inputProps: { currency: FEE_SYMBOL } };
 
 // "0.001" → 1; "" / "abc" / negative → NaN
 const feeInputToUnits = (s) => {
@@ -1727,12 +1695,8 @@ class GDVMWitnesses extends React.PureComponent {
     // ──────────────────────────────────────────────────────────────
 
     _handlePropsBaseFeeChange = (e) => {
-        const value = e.target.value;
-        // NumericFormat also reports prop-driven changes (the seed from
-        // chain); ignore those so they don't clear a fresh success/error.
-        if (value === this.state._propsBaseFee) return;
         this.setState({
-            _propsBaseFee: value,
+            _propsBaseFee: e.target.value,
             _propsError: "",
             _propsSuccess: false
         });

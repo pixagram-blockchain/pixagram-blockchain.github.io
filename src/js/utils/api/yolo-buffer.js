@@ -38,16 +38,16 @@
  *   // must not span a network round-trip.
  *   const yolo = await keyManager.requestKeyBuffer(account, 'posting');
  *   const signed = await yolo.use((bytes) => {                    // ① bytes auto-zeroed
- *       const pk = PrivateKey.fromString(new TextDecoder().decode(bytes)); // ② a COPY (+ a WIF string until raw-32 storage lands)
+ *       const pk = PrivateKey.from(secretOfWif(bytes, doubleSha256)); // ② a COPY (private-key.js: no string, no other copies)
  *       try { return client.broadcast.sign(tx, pk); }             //    sync — no await in here
- *       finally { zeroPrivateKey(pk); }                           // ③ zero dpixa's copy (`.secret`)
+ *       finally { zeroPrivateKey(pk); }                           // ③ zero dpixa's copy
  *   });
  *   await client.broadcast.send(signed);                          // key material is already gone
  *
  *   // Pattern B: manual lifecycle — only if you cannot use a callback
  *   const raw = yolo.take();                         // ① you now own this
  *   try {
- *       const pk = PrivateKey.fromString(new TextDecoder().decode(raw));
+ *       const pk = PrivateKey.from(secretOfWif(raw, doubleSha256));
  *       try { return sign(pk); }
  *       finally { zeroPrivateKey(pk); }              // ② PrivateKey's copy
  *   } finally {
@@ -60,9 +60,9 @@
  * NOTE: anything that copies the secret out of `bytes` — `TextDecoder.decode`,
  * `PrivateKey.fromString`, `Uint8Array.from`, `.slice()` — is not covered by
  * this cleanup. Every derived copy needs its own cleanup, and JS strings can
- * never be zeroed at all. dpixa's PrivateKey keeps the 32 raw bytes in
- * `.secret`; zero that field, and do it without optional chaining so a
- * renamed field fails loudly instead of silently skipping the cleanup.
+ * never be zeroed at all. private-key.js reads a WIF from its bytes and zeroes
+ * what dpixa's PrivateKey holds; worker/test/private-key.test.js checks both
+ * against the installed dpixa.
  *
  * Known limits (not fixable from JS): the signing library converts the
  * scalar to a BigInt (immutable) and hmac-drbg copies the key for RFC 6979;

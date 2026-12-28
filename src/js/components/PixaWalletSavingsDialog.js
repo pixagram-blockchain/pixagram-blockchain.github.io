@@ -1,5 +1,5 @@
 import * as React from "preact/compat";
-import { NumericFormat } from "react-number-format";
+import AmountInput from "./AmountInput";
 import withStyles from "@material-ui/core/styles/withStyles";
 import Typography from "@material-ui/core/Typography";
 import TextField from "@material-ui/core/TextField";
@@ -16,7 +16,7 @@ import PixaSupra from "../icons/PixaSupra";
 import PixaLiquid from "../icons/PixaLiquid";
 
 import { t } from "../utils/text";
-import { formatAmount, numericInputProps, resolveLocale } from "../utils/numberFormat";
+import { formatAmount, resolveLocale } from "../utils/numberFormat";
 import { withLanguage } from "../utils/withLanguage";
 
 const styles = (theme) => ({
@@ -54,30 +54,6 @@ const SLIDER_MARKS = [
     { value: 75, label: "75%" },
     { value: 100, label: "100%" },
 ];
-
-const NumberFormatCustom = React.memo(
-    React.forwardRef(function NumberFormatCustom(props, ref) {
-        const { onChange, currency, locale, name, ...other } = props;
-        return (
-            <NumericFormat
-                {...other}
-                getInputRef={ref}
-                onValueChange={(values) => {
-                    onChange?.({
-                        target: { name, value: values.value },
-                    });
-                }}
-                {...numericInputProps(locale)}
-                thousandsGroupStyle="thousand"
-                decimalScale={3}
-                fixedDecimalScale={false}
-                allowNegative={false}
-                allowLeadingZeros={true}
-                suffix={` ${currency}`}
-            />
-        );
-    })
-);
 
 /**
  * Deposit / withdraw a single currency (PXA or PXS) to/from savings.
@@ -293,8 +269,8 @@ class PixaWalletSavingsDialog extends React.PureComponent {
                         value={displayAmount}
                         InputLabelProps={{ shrink: true }}
                         InputProps={{
-                            inputComponent: NumberFormatCustom,
-                            inputProps: { currency, locale: resolveLocale() },
+                            inputComponent: AmountInput,
+                            inputProps: { currency, max, locale: resolveLocale() },
                             startAdornment: (
                                 <CurrencyIcon
                                     style={{ margin: "0px 8px -12px 0px", fontSize: "1em" }}

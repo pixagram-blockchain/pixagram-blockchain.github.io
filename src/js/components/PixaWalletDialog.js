@@ -127,6 +127,7 @@ import { tr } from "./GDTowerKit";
 import RewardClaimAnimation from "./RewardClaimAnimation";
 import { cssBackgroundImage } from "../utils/safeUrl";
 import { normalizeHistoryOp, toHistoryRecord } from "../utils/chainOps";
+import { OFFER_DAYS, priceDecimals, readOffers } from "../utils/market";
 import { NFT_DECIMALS, NFT_SYMBOL, millisToNumber } from "../utils/nft";
 import { NO_HOLDINGS, createNftHoldings, holderOf } from "../utils/walletNfts";
 
@@ -1460,10 +1461,13 @@ class PixaWalletDialog extends React.PureComponent {
             // instantly; the PXA collateral is locked and any excess is returned
             // when the request settles (~3.5 days).
             _pendingCollateralizedConversions: [], // [{ requestid, collateral, collateral_num, collateral_currency, converted, converted_num, converted_currency, conversion_date, daysLeft }]
+            // Offers waiting on the market (utils/market, readOffers), with what
+            // they still sell as amount_num and the days they have left.
+            _marketOffers: [],
             // Funds in flight per token = pending savings withdrawals + pending
-            // PXS→PXA conversions + locked PXA collateral. Already debited
-            // on-chain, not yet settled, so counted toward holdings/valuation but
-            // never toward spendable balance.
+            // PXS→PXA conversions + locked PXA collateral + offers waiting on
+            // the market. Already debited on-chain, not yet settled, so counted
+            // toward holdings/valuation but never toward spendable balance.
             _pendingPixa: 0,
             _pendingPxs: 0,
             // Savings deposit/withdraw dialog
@@ -2114,9 +2118,11 @@ class PixaWalletDialog extends React.PureComponent {
                 op.collateralized_convert,
                 op.return_vesting_delegation,
                 // ── internal market ──
+                // (limit_order_cancelled: what came back, after a cancel or at
+                // the end of an offer's time)
                 op.limit_order_create,
                 op.limit_order_create2,
-                op.limit_order_cancel,
+                op.limit_order_cancelled,
                 // ── power-down routing ──
                 op.set_withdraw_vesting_route,
                 // ── escrow ──
@@ -2171,6 +2177,10 @@ class PixaWalletDialog extends React.PureComponent {
                 } catch (e) { /* ignore */ }
                 return [];
             })();
+            const _pOffers = (async () => {
+                try { return (await api.market.getOpenOrders(account.username)) || []; }
+                catch (e) { return []; }
+            })();
             const _pHistory = this._fetch_wallet_history_raw(account.username, walletFilter);
             let historySource = 'appbase';
 
@@ -2180,9 +2190,10 @@ class PixaWalletDialog extends React.PureComponent {
                 _recurrentRows,
                 _conversionRows,
                 _collateralizedRows,
+                _offerRows,
                 _historyResult,
             ] = await Promise.all([
-                _pOutgoing, _pSavings, _pRecurrent, _pConversions, _pCollateralized, _pHistory,
+                _pOutgoing, _pSavings, _pRecurrent, _pConversions, _pCollateralized, _pOffers, _pHistory,
             ]);
             if (superseded()) return;
 
@@ -2266,6 +2277,13 @@ class PixaWalletDialog extends React.PureComponent {
                 };
             });
 
+            // ── Offers waiting on the market ─────────────────────────────────
+            const marketOffers = readOffers(_offerRows).map(o => ({
+                ...o,
+                amount_num: o.amount / 1000,
+                daysLeft: _daysUntil(o.expiration),
+            }));
+
             // ── Funds in flight, per token ───────────────────────────────────
             // transfer_from_savings, the PXS→PXA `convert`, and the PXA collateral
             // locked by `collateralized_convert` all debit the source balance the
@@ -2276,14 +2294,16 @@ class PixaWalletDialog extends React.PureComponent {
             // into each token's valuation. (The PXS leg of a collateralized
             // convert is credited instantly and already lives in `pxs_balance`,
             // so only the locked PXA collateral is counted as pending here.)
+            // What an offer on the market sells has left the balance as well,
+            // until someone takes it or it comes back.
             const _sumPending = (arr, sym) => (arr || []).reduce(
                 (s, r) => s + (r.currency === sym ? (Number(r.amount_num) || 0) : 0), 0);
             const _sumCollateral = (arr, sym) => (arr || []).reduce(
                 (s, r) => s + (r.collateral_currency === sym ? (Number(r.collateral_num) || 0) : 0), 0);
             const pendingPixa = _sumPending(savingsWithdrawals, 'PXA') + _sumPending(pendingConversions, 'PXA')
-                + _sumCollateral(pendingCollateralizedConversions, 'PXA');
+                + _sumCollateral(pendingCollateralizedConversions, 'PXA') + _sumPending(marketOffers, 'PXA');
             const pendingPxs  = _sumPending(savingsWithdrawals, 'PXS') + _sumPending(pendingConversions, 'PXS')
-                + _sumCollateral(pendingCollateralizedConversions, 'PXS');
+                + _sumCollateral(pendingCollateralizedConversions, 'PXS') + _sumPending(marketOffers, 'PXS');
             // Final per-token USD = liquid + savings (computed above) + pending.
             const pixaUsdWithPending = pixaUsd + pendingPixa * pixaUsdPrice;
             const pxsUsdWithPending  = pxsUsd  + pendingPxs  * pxsUsdPrice;
@@ -2590,6 +2610,7 @@ class PixaWalletDialog extends React.PureComponent {
                 _recurrentTransfers: recurrentTransfers,
                 _pendingConversions: pendingConversions,
                 _pendingCollateralizedConversions: pendingCollateralizedConversions,
+                _marketOffers: marketOffers,
                 _pendingPixa: pendingPixa,
                 _pendingPxs: pendingPxs,
                 _walletHistory: walletHistory,
@@ -3013,8 +3034,9 @@ class PixaWalletDialog extends React.PureComponent {
 
     /**
      * Handle a confirmed conversion from PixaWalletSwapDialog. `market` is set
-     * for a conversion on the market: { received, minimum, warning }, what it
-     * should bring, the least it is signed for, and a word about a bad price.
+     * for a conversion on the market: { received, minimum, offer, warning },
+     * what it should bring, the least it is signed for, whether it is an offer
+     * at a price of the user's own, and a word about a bad price.
      */
     _handle_swap_confirm = async (amount, currency, market = null) => {
         const { api, account, _LIQUID_SYMBOL, _DOLLAR_SYMBOL } = this.state;
@@ -3025,10 +3047,16 @@ class PixaWalletDialog extends React.PureComponent {
             currency: currency,
             otherCurrency: otherCurrency
         });
+        const offer = !!market && market.offer;
         // PXA → PXS credits PXS at once for half the PXA, less a 5% fee, and
         // returns the rest of the collateral after ~3.5 days (collateralized_convert);
         // PXS → PXA has no fee and settles after ~3.5 days (convert). Surface that.
-        const sale = market ? t("components.pixa_wallet_dialog.are_you_sure_you_want_to_sell_on", {
+        const sale = offer ? t("components.pixa_wallet_dialog.offer_on_the_market_for_at_least", {
+            amount: formatAmount(amount, currency, 3),
+            wanted: formatAmount(market.minimum, otherCurrency, 3),
+            currency: currency,
+            days: OFFER_DAYS
+        }) : market ? t("components.pixa_wallet_dialog.are_you_sure_you_want_to_sell_on", {
             amount: formatAmount(amount, currency, 3),
             received: formatAmount(market.received, otherCurrency, 3),
             minimum: formatAmount(market.minimum, otherCurrency, 3)
@@ -3047,15 +3075,17 @@ class PixaWalletDialog extends React.PureComponent {
                 if (market) {
                     // Filled at once by the orders waiting on the chain's own
                     // market, whole and for at least `minimum`, or refused by
-                    // the chain: nothing is left in the book for the user to
-                    // find and cancel.
+                    // the chain. Except an offer: what nobody takes right away
+                    // waits there, under "Market Offers", for at least
+                    // `minimum` in proportion.
                     const [sold, bought] = currency === 'PXA' ? [_LIQUID_SYMBOL, _DOLLAR_SYMBOL] : [_DOLLAR_SYMBOL, _LIQUID_SYMBOL];
                     await api.broadcast.limitOrderCreate({
                         owner: account.username,
                         orderId: Math.floor(Date.now() / 1000),
                         amountToSell: api.formatter.formatAsset(amount, sold, 3),
                         minToReceive: api.formatter.formatAsset(market.minimum, bought, 3),
-                        fillOrKill: true
+                        fillOrKill: !offer,
+                        expiration: new Date(Date.now() + OFFER_DAYS * 24 * 60 * 60 * 1000).toISOString().slice(0, -5)
                     });
                 } else if (currency === 'PXA') {
                     // Instant PXA → PXS. collateralized_convert locks the whole
@@ -3076,7 +3106,10 @@ class PixaWalletDialog extends React.PureComponent {
                     const formatted = api.formatter.formatAsset(amount, _DOLLAR_SYMBOL, 3);
                     await api.broadcast.convertPixa(account.username, formatted, Math.floor(Date.now() / 1000));
                 }
-                const successMsg = market ? t("components.pixa_wallet_dialog.sold_on_the_market", {
+                const successMsg = offer ? t("components.pixa_wallet_dialog.offer_sent", {
+                    amount: formatAmount(amount, currency, 3),
+                    wanted: formatAmount(market.minimum, otherCurrency, 3)
+                }) : market ? t("components.pixa_wallet_dialog.sold_on_the_market", {
                     amount: formatAmount(amount, currency, 3),
                     otherCurrency: otherCurrency
                 }) : currency === 'PXA'
@@ -3490,6 +3523,39 @@ class PixaWalletDialog extends React.PureComponent {
                         message: (err.message || t("components.pixa_wallet_dialog.unknown_error"))
                     }), 'error');
                 }
+            }
+        );
+    };
+
+    /**
+     * Cancel an offer that waits on the market (limit_order_cancel): what
+     * nobody has taken yet comes back at once.
+     */
+    _request_cancel_offer = (offer) => {
+        this._open_confirm_action(
+            t("components.pixa_wallet_dialog.cancel_offer"),
+            t("components.pixa_wallet_dialog.take_back_from_the_market", { amount: formatAmount(offer.amount_num, offer.currency, 3) }),
+            async () => {
+                const { api, account } = this.state;
+                if (!api || !account) return;
+                try {
+                    await api.broadcast.limitOrderCancel(account.username, offer.orderId);
+                    if (actions?.trigger_snackbar) actions.trigger_snackbar(t("components.pixa_wallet_dialog.offer_cancelled"), 'success');
+                    // Optimistic removal.
+                    this.setState((prev) => ({
+                        _marketOffers: (prev._marketOffers || []).filter(o => o.orderId !== offer.orderId),
+                    }), () => this.forceUpdate());
+                } catch (err) {
+                    console.warn('[PixaWalletDialog] cancel offer error:', err);
+                    // Someone took it since the wallet was read, or it expired.
+                    const gone = /doesn't exist/i.test(err.message || "");
+                    if (actions?.trigger_snackbar) actions.trigger_snackbar(gone
+                        ? t("components.pixa_wallet_dialog.offer_is_gone")
+                        : t("components.pixa_wallet_dialog.failed_to_cancel_the_offer", {
+                            message: (err.message || t("components.pixa_wallet_dialog.unknown_error"))
+                        }), 'error');
+                }
+                this._refresh_after_tx();
             }
         );
     };
@@ -4067,6 +4133,47 @@ class PixaWalletDialog extends React.PureComponent {
         );
     };
 
+    /**
+     * The offers that wait on the market and sell the given currency
+     * ('PXA' | 'PXS'), each cancellable.
+     */
+    _render_offers_section = (currency) => {
+        const classes = this.state.classes;
+        const { _itsOwnProfile, _marketOffers } = this.state;
+        const rows = (_marketOffers || []).filter(o => o.currency === currency);
+        const otherCurrency = currency === 'PXA' ? 'PXS' : 'PXA';
+        const sectionId = 'offers:' + currency;
+        return (
+            <React.Fragment>
+                {this._render_section_header(sectionId, t("components.pixa_wallet_dialog.market_offers"), rows.length > 0 ? formatAmount(rows.reduce((sum, o) => sum + o.amount, 0) / 1000, currency, 3) : "")}
+                <Collapse in={this._is_section_expanded(sectionId)}>
+                    <List className={classes.delegationList} style={{minWidth: "auto", width: "100%"}}>
+                        {rows.map((o) => (
+                            <ListItem key={o.orderId} className={classes.delegationListItem}>
+                                <ListItemIcon><HistoryRounded style={{opacity: 0.7}}/></ListItemIcon>
+                                <ListItemText
+                                    primary={`${formatAmount(o.amount_num, currency, 3)} → ${formatAmount(o.asks / 1000, otherCurrency, 3)}`}
+                                    secondary={[
+                                        t("components.pixa_wallet_dialog.price_per_pxa", { price: formatAmount(o.price, 'PXS', priceDecimals(o.price)) }),
+                                        o.daysLeft > 0
+                                            ? t("components.pixa_wallet_dialog.expires_in", { d: t("components.pixa_wallet_dialog.days_approx", { day: { day: o.daysLeft } }) })
+                                            : t("components.pixa_wallet_dialog.expires_soon"),
+                                    ].join(" · ")}
+                                />
+                                {_itsOwnProfile && <ListItemSecondaryAction>
+                                    <Tooltip title={t("components.pixa_wallet_dialog.cancel_this_offer")}>
+                                        <IconButton onClick={() => this._request_cancel_offer(o)}><CloseIcon/></IconButton>
+                                    </Tooltip>
+                                </ListItemSecondaryAction>}
+                            </ListItem>
+                        ))}
+                        {rows.length === 0 && <Typography style={{color: "#666", padding: "8px 16px"}} variant="body2">{t("components.pixa_wallet_dialog.no_market_offers")}</Typography>}
+                    </List>
+                </Collapse>
+            </React.Fragment>
+        );
+    };
+
     render() {
         let {
             classes,
@@ -4625,6 +4732,7 @@ class PixaWalletDialog extends React.PureComponent {
                                 )}
                             </div>
                             {this._render_pending_swap_section('PXA')}
+                            {this._render_offers_section('PXA')}
                             {this._render_savings_section('PXA')}
                             {this._render_recurrent_section('PXA')}
                         </div>
@@ -4707,6 +4815,7 @@ class PixaWalletDialog extends React.PureComponent {
                                 {t("components.pixa_wallet_dialog.the_big_mac_index_is_a_renown")}
                             </Typography>
                             {this._render_pending_swap_section('PXS')}
+                            {this._render_offers_section('PXS')}
                             {this._render_savings_section('PXS')}
                             {this._render_recurrent_section('PXS')}
                         </div>

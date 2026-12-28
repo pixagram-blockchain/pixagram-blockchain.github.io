@@ -25,7 +25,7 @@ import { t, tnode, getLocaleCode, useLanguage } from "../utils/text";
 import { T } from "../utils/T";
 import { profilePath } from "../utils/constants";
 import { link, deferredLink } from "../utils/link";
-import { fmtUnit, DIR_STYLE } from "../utils/chainOps";
+import { fmtUnit, toDisplayUnit, DIR_STYLE } from "../utils/chainOps";
 import { nftTitleOf, nftEditionsOf, nftPartiesOf, nftShownMillisOf } from "../utils/nftHistory";
 import { COMMITTED } from "../utils/timelineColumns";
 import useLiveTimeAgo from "../hooks/useLiveTimeAgo";
@@ -339,8 +339,8 @@ const renderTimelineEventContent = (event, classes, style, relLabel, compact, ha
             );
             break;
         case "market_order":
-            title = t("components.timeline_event.market_swap");
-            description = `${event.fromAmount} ${event.fromCurrency} → ${event.toAmount} ${event.toCurrency}`;
+            title = t(event.placed ? "components.wallet_history.order_placed" : "components.timeline_event.market_swap");
+            description = [event.paid, event.got].map((asset) => fmtUnit(toDisplayUnit(asset))).join(" → ");
             break;
         case "reply_received":
         case "comment_created":

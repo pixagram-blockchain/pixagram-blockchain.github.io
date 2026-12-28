@@ -1155,14 +1155,15 @@ export class SessionManager {
     /**
      * Get a single key as a YOLOBuffer (auto-zeroing, one-shot).
      *
-     * The bytes are the WIF's UTF-8 encoding (see the header), so the
-     * consumer still has to decode to a string for dpixa's PrivateKey. Keep
-     * the lifetime to the signature — sign inside use(), broadcast outside:
+     * The bytes are the WIF's UTF-8 encoding (see the header): secretOfWif()
+     * makes a dpixa PrivateKey of them without a string in between
+     * (private-key.js). Keep the lifetime to the signature — sign inside
+     * use(), broadcast outside:
      *
      *   const signed = await sm.getKeyAsYOLO('posting').use((wifBytes) => {
-     *       const pk = PrivateKey.fromString(new TextDecoder().decode(wifBytes));
+     *       const pk = PrivateKey.from(secretOfWif(wifBytes, doubleSha256));
      *       try { return client.broadcast.sign(tx, pk); }   // sync
-     *       finally { zeroPrivateKey(pk); }                 // dpixa keeps the raw bytes in `.secret`
+     *       finally { zeroPrivateKey(pk); }                 // dpixa's own copy
      *   });
      *   await client.broadcast.send(signed);
      *

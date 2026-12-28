@@ -322,7 +322,16 @@
  *     used are the chain's maximum counted from the head block, whose time is
  *     behind the browser's, so an order without its own date was refused.
  *
- * @version 4.15.0
+ * v4.16.0: A private key is overwritten as soon as it has served.
+ *   - privateKeyFromWif() makes every PrivateKey that comes from a WIF, out of
+ *     its bytes and without the copies PrivateKey.fromString leaves behind,
+ *     and zeroPrivateKey() overwrites the bytes dpixa itself holds
+ *     (private-key.js). From the session to the signature, a broadcast's key
+ *     is a string nowhere.
+ *   - AuthAPI#generateKeys and #suggestMasterPassword overwrite what they
+ *     derive, too.
+ *
+ * @version 4.16.0
  *
  * API Groups and Methods:
  *
@@ -715,6 +724,7 @@ import { SessionManager, SessionMode, SessionExpiredError, SessionNotFoundError,
 import { ConnectivityMonitor } from './connectivity-monitor.js';
 import { BroadcastQueue, OfflineNotQueueableError, OfflineError } from './broadcast-queue.js';
 import { YOLOBuffer } from './yolo-buffer.js';
+import { secretOfWif, zeroPrivateKey } from './private-key.js';
 import { createSlicer } from '../time-slice';
 
 // ── Lazy-loaded: ../utils/sanitizer ──
@@ -757,26 +767,22 @@ let DEFAULT_CHAIN_ID = null;
 let NETWORK_ID = 128;
 
 /**
- * Zero the raw 32-byte secret inside a dpixa PrivateKey (kept in `.secret`).
+ * A dpixa PrivateKey from a WIF, without the copies of the secret that
+ * PrivateKey.fromString leaves behind (see private-key.js). For the caller to
+ * overwrite with zeroPrivateKey() once it has served.
  *
- * No optional chaining on purpose: with `pk.secret?.fill?.(0)` a renamed
- * field turns every cleanup in this file into a silent no-op. A missing
- * field is reported loudly (once) rather than thrown, because this runs in
- * `finally` blocks where a throw would mask the real result.
- *
- * @param {object|null|undefined} pk — dpixa PrivateKey
- * @returns {boolean} true if a secret buffer was zeroed
+ * @param {Uint8Array|string} wif — its ASCII bytes, or a string where there is
+ *        nothing better: that one stays in memory, like any string
+ * @returns {object} dpixa PrivateKey
+ * @throws {Error} when it is not a private key
  */
-let _zeroPrivateKeyWarned = false;
-function zeroPrivateKey(pk) {
-    if (!pk) return false;
-    const secret = pk.secret;
-    if (secret instanceof Uint8Array) { secret.fill(0); return true; }
-    if (!_zeroPrivateKeyWarned) {
-        _zeroPrivateKeyWarned = true;
-        console.error('[PixaProxyAPI] zeroPrivateKey: PrivateKey exposes no `.secret` Uint8Array — key material is NOT being zeroed; check the installed dpixa version');
+function privateKeyFromWif(wif) {
+    const bytes = typeof wif === 'string' ? new TextEncoder().encode(wif) : wif;
+    try {
+        return PrivateKey.from(secretOfWif(bytes, cryptoUtils.doubleSha256));
+    } finally {
+        if (bytes !== wif) bytes.fill(0);
     }
-    return false;
 }
 
 // SecureVault loaded lazily — see _ensureVault()
@@ -2321,15 +2327,14 @@ export class PixaProxyAPI {
      */
     async _withPrivateKey(key, fn) {
         if (key instanceof YOLOBuffer) {
+            // Bytes all the way: the key is a string at no point of this path.
             return key.use(async (wifBytes) => {
-                // WIF bytes → WIF string → PrivateKey. The string is the one copy
-                // this path cannot zero; raw-32 key storage removes it.
-                const pk = PrivateKey.fromString(new TextDecoder().decode(wifBytes));
+                const pk = privateKeyFromWif(wifBytes);
                 try { return await fn(pk); } finally { zeroPrivateKey(pk); }
             });
         }
         if (typeof key === 'string') {
-            const pk = PrivateKey.fromString(key);
+            const pk = privateKeyFromWif(key);
             try { return await fn(pk); } finally { zeroPrivateKey(pk); }
         }
         if (key && typeof key === 'object') {
@@ -2566,7 +2571,7 @@ export class PixaProxyAPI {
                         // Derive public key as fallback if chain data was missing
                         if (!publicKeys[type]) {
                             let pk = null;
-                            try { pk = PrivateKey.fromString(key); publicKeys[type] = pk.createPublic().toString(); }
+                            try { pk = privateKeyFromWif(key); publicKeys[type] = pk.createPublic().toString(); }
                             catch (_) {}
                             finally { zeroPrivateKey(pk); }
                         }
@@ -3184,7 +3189,7 @@ export class PixaProxyAPI {
                 };
             } else {
                 let privateKey;
-                try { privateKey = PrivateKey.fromString(key); } catch (e) {
+                try { privateKey = privateKeyFromWif(key); } catch (e) {
                     return { valid: false, error: 'Invalid key format (not WIF)',
                         errorKey: 'components.pixaproxyapi.invalid_key_format_not_wif' };
                 }
@@ -8311,7 +8316,7 @@ class BroadcastAPI {
      * @param {Array} operations - Array of [opType, opData] tuples
      * @param {YOLOBuffer|PrivateKey|string} key - Private key for signing.
      *        A WIF string used to be turned into a PrivateKey HERE and then
-     *        passed on as "caller-owned", so its `.secret` was never zeroed;
+     *        passed on as "caller-owned", so it was never zeroed;
      *        _send now derives (and zeros) it itself.
      */
     async sendOperations(operations, key) {
@@ -9090,7 +9095,7 @@ class BroadcastAPI {
         if (!PrivateKey || !cryptoUtils) {
             throw new PixaAPIError('dpixa crypto is not initialised yet', 'NOT_READY');
         }
-        const key = PrivateKey.fromString(wif);
+        const key = privateKeyFromWif(wif);
         try {
             return this._signPrepared(tx, key);
         } finally {
@@ -9198,7 +9203,7 @@ class AuthAPI {
     isWif(key) {
         let pk = null;
         try {
-            pk = PrivateKey.fromString(key);
+            pk = privateKeyFromWif(key);
             return true;
         } catch (e) {
             return false;
@@ -9213,12 +9218,12 @@ class AuthAPI {
     }
 
     wifToPublic(wif) {
-        const pk = PrivateKey.fromString(wif);
+        const pk = privateKeyFromWif(wif);
         try { return pk.createPublic().toString(); } finally { zeroPrivateKey(pk); }
     }
 
     signMessage(message, wif) {
-        const privateKey = PrivateKey.fromString(wif);
+        const privateKey = privateKeyFromWif(wif);
         try {
             return privateKey.sign(cryptoUtils.sha256(message)).toString();
         } finally {
@@ -9276,7 +9281,7 @@ class AuthAPI {
      * @returns {string} Encrypted memo (starts with #)
      */
     encodeMemo(senderPrivateKey, recipientPublicKey, message) {
-        const privateKey = PrivateKey.fromString(senderPrivateKey);
+        const privateKey = privateKeyFromWif(senderPrivateKey);
         try { return Memo.encode(privateKey, recipientPublicKey, message); }
         finally { zeroPrivateKey(privateKey); }
     }
@@ -9288,7 +9293,7 @@ class AuthAPI {
      * @returns {string} Decrypted message
      */
     decodeMemo(recipientPrivateKey, encryptedMemo) {
-        const privateKey = PrivateKey.fromString(recipientPrivateKey);
+        const privateKey = privateKeyFromWif(recipientPrivateKey);
         try { return Memo.decode(privateKey, encryptedMemo); }
         finally { zeroPrivateKey(privateKey); }
     }
@@ -9301,16 +9306,17 @@ class AuthAPI {
      */
     generateKeys(username, password) {
         const normalizedUsername = normalizeAccount(username);
-        return {
-            owner: PrivateKey.fromLogin(normalizedUsername, password, 'owner').toString(),
-            ownerPublic: PrivateKey.fromLogin(normalizedUsername, password, 'owner').createPublic().toString(),
-            active: PrivateKey.fromLogin(normalizedUsername, password, 'active').toString(),
-            activePublic: PrivateKey.fromLogin(normalizedUsername, password, 'active').createPublic().toString(),
-            posting: PrivateKey.fromLogin(normalizedUsername, password, 'posting').toString(),
-            postingPublic: PrivateKey.fromLogin(normalizedUsername, password, 'posting').createPublic().toString(),
-            memo: PrivateKey.fromLogin(normalizedUsername, password, 'memo').toString(),
-            memoPublic: PrivateKey.fromLogin(normalizedUsername, password, 'memo').createPublic().toString()
-        };
+        const keys = {};
+        for (const role of ['owner', 'active', 'posting', 'memo']) {
+            const pk = PrivateKey.fromLogin(normalizedUsername, password, role);
+            try {
+                keys[role] = pk.toString();
+                keys[`${role}Public`] = pk.createPublic().toString();
+            } finally {
+                zeroPrivateKey(pk);
+            }
+        }
+        return keys;
     }
 
     /**
@@ -9324,8 +9330,12 @@ class AuthAPI {
         ((typeof globalThis !== 'undefined' && globalThis.crypto) || crypto).getRandomValues(bytes);
         let hex = '';
         for (let i = 0; i < bytes.length; i++) hex += bytes[i].toString(16).padStart(2, '0');
+        bytes.fill(0);
         if (PrivateKey && typeof PrivateKey.fromSeed === 'function') {
-            try { return PrivateKey.fromSeed(hex).toString(); } catch (_) { /* fall through */ }
+            let pk = null;
+            try { pk = PrivateKey.fromSeed(hex); return pk.toString(); }
+            catch (_) { /* fall through */ }
+            finally { zeroPrivateKey(pk); }
         }
         return 'P' + hex;
     }
