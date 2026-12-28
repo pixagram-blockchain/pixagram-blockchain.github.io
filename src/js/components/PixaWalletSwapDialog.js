@@ -20,13 +20,14 @@ import AmountInput from "./AmountInput";
 import WalletMarket from "./WalletMarket";
 
 import { t } from "../utils/text";
-import { formatAmount, formatFiatFromUsd, formatPercent, resolveLocale } from "../utils/numberFormat";
+import { formatAmount, formatFiatFromUsd, formatNumber, formatPercent, resolveLocale } from "../utils/numberFormat";
 import { floorTo } from "../utils/amount";
 import { gatedInterval } from "../utils/visibility";
 import {
-    BOOK_DEPTH, TRADES_SHOWN,
-    capacityOf, ordersFor, printingStopped, quoteCollateralized, quoteMarket,
-    readBook, readTicker, readTrades, supplyLimitOf,
+    BOOK_DEPTH, OFFER_DAYS, TRADES_SHOWN,
+    bestOf, capacityOf, ordersFor, priceDecimals, printingStopped,
+    quoteCollateralized, quoteMarket, quoteOffer,
+    readBook, readPrice, readTicker, readTrades, supplyLimitOf, wantedAt,
 } from "../utils/market";
 
 import { withLanguage } from "../utils/withLanguage";
@@ -100,6 +101,29 @@ const styles = (theme) => ({
         lineHeight: "18px",
         color: "#a0a0a0",
     },
+    // Under the price: the two prices one may want, each a tap away.
+    prices: {
+        margin: "0px 21px 16px 4px",
+        textAlign: "right",
+        "& > span": { display: "block" },
+        "& button": {
+            padding: 0,
+            border: 0,
+            background: "none",
+            color: "inherit",
+            font: "inherit",
+            textDecoration: "underline",
+            cursor: "pointer",
+            "&:focus-visible": { outline: "2px solid #666", outlineOffset: 2 },
+        },
+    },
+    priceText: {
+        margin: "20px 4px 16px 4px",
+        lineHeight: "18px",
+        fontSize: 13,
+        color: "#a0a0a0",
+        [theme.breakpoints.down("xs")]: { marginTop: 0 },
+    },
 });
 
 const SLIDER_MARKS = [
@@ -124,8 +148,9 @@ const DECIMALS = 3;
 //   PXS → PXA  `convert`. No fee. The PXS leaves the balance now and the PXA is paid
 //              about 3.5 days later, at the median feed in force at that moment.
 //              Never refused.
-// Or the market: an order sold at once to the open orders of the chain's own
-// PXA/PXS book, whole or not at all (utils/market).
+// Or the market, the chain's own PXA/PXS book (utils/market): sold at once to
+// the orders that are open there, whole or not at all; or, once a price is
+// typed, an offer at that price, which waits in the book for a taker.
 //
 // The chain's conversion is the default, and the market takes its place while
 // it is refused.
@@ -165,6 +190,8 @@ class PixaWalletSwapDialog extends React.PureComponent {
             // The market was chosen. It also applies while the chain refuses
             // the conversion, see _onMarket.
             _market_chosen: false,
+            // The price typed, PXS for one PXA; null for the best offers.
+            _price: null,
             // Read when the dialog opens (the wallet's copy may be hours old),
             // and the market every few seconds while it shows.
             _globalProps: null,
@@ -189,6 +216,7 @@ class PixaWalletSwapDialog extends React.PureComponent {
             updates.type = nextProps.type;
             updates._amount = 0;
             updates._tempPercent = 0;
+            updates._price = null;
         }
 
         if (isOpening) {
@@ -196,6 +224,7 @@ class PixaWalletSwapDialog extends React.PureComponent {
             updates._tempPercent = 0;
             updates._isDragging = false;
             updates._market_chosen = false;
+            updates._price = null;
             updates._market = null;
         }
 
@@ -293,14 +322,20 @@ class PixaWalletSwapDialog extends React.PureComponent {
         return t === "SUPRA" ? _maxPXS : _maxPXA;
     };
 
-    // The orders the market has for this direction; null while it is not used,
-    // or not read yet.
-    _orders = () => {
+    // The market's book, once read; null while another method is used.
+    _book = () => {
         const { _market } = this.state;
-        return this._onMarket() && _market && _market.book ? ordersFor(_market.book, this._currency()) : null;
+        return this._onMarket() && _market ? _market.book : null;
     };
 
-    // The balance, or what the market can take of it.
+    // The orders a conversion at the best offers trades with; null when that
+    // is not what is being done.
+    _orders = () => {
+        const book = this._book();
+        return book && this.state._price == null ? ordersFor(book, this._currency()) : null;
+    };
+
+    // The balance, or what the best offers can take of it.
     _currentMax = () => {
         const balance = this._balance();
         const orders = this._orders();
@@ -356,14 +391,42 @@ class PixaWalletSwapDialog extends React.PureComponent {
             : t("components.pixa_wallet_swap_dialog.there_are_no_offers_for_your", { currency });
     };
 
-    // What the market pays, when that is far below the witnesses' price.
-    _priceWarning = (amount, received) => {
+    // What a conversion on the market brings, or asks for, when that is far
+    // below the witnesses' price.
+    _priceWarning = (amount, received, key) => {
         const ratio = this._feedRatio();
         if (!(ratio > 0)) return "";
         const loss = 1 - received / (this._currency() === "PXA" ? amount / ratio : amount * ratio);
         return loss >= NOTABLE_LOSS
-            ? t("components.pixa_wallet_swap_dialog.less_than_at_the_witnesses_price", { percent: formatPercent(loss * 100, 0) })
+            ? t(key, { percent: formatPercent(loss * 100, 0) })
             : "";
+    };
+
+    // ── A price of one's own ───────────────────────────────────────────────
+
+    _set_price = (_price) => this.setState({ _price });
+
+    _onPriceChange = (e) => this._set_price(e?.target?.value ?? "");
+
+    // The offer that this amount makes at the price typed: what it asks for
+    // (`wanted`), what of it is sold right away and what waits (quoteOffer).
+    // null without a price, and until the market is read.
+    _offer = (millis) => {
+        const book = this._book();
+        const currency = this._currency();
+        const wanted = book && wantedAt(readPrice(this.state._price), currency, millis);
+        return wanted ? { wanted, ...quoteOffer(currency === "PXS" ? book.all.asks : book.all.bids, millis, wanted) } : null;
+    };
+
+    // What becomes of the offer, next to its price.
+    _offerText = (offer) => {
+        const days = OFFER_DAYS;
+        if (!offer || !offer.sold) return t("components.pixa_wallet_swap_dialog.your_offer_waits_on_the_market", { days });
+        if (!offer.waits) return t("components.pixa_wallet_swap_dialog.the_market_already_pays_this_price");
+        return t("components.pixa_wallet_swap_dialog.a_part_is_sold_right_away", {
+            amount: formatAmount(offer.sold / 1000, this._currency(), { min: 0, max: DECIMALS }),
+            days,
+        });
     };
 
     _handleAmountFromPercent = (percent) => {
@@ -412,6 +475,53 @@ class PixaWalletSwapDialog extends React.PureComponent {
         return true;
     }
 
+    // The price of a market conversion: what the best offers come to, until
+    // another one is typed.
+    _render_price = ({ quote, offer, displayAmount, warning, locale }) => {
+        const { classes } = this.props;
+        const { _price, _market } = this.state;
+        const best = bestOf(ordersFor(_market && _market.book, this._currency()));
+        const ratio = this._feedRatio();
+        const text = (price) => (price > 0 ? price.toFixed(priceDecimals(price)) : "");
+        const shown = (price) => formatNumber(price, priceDecimals(price));
+        const paid = quote ? quote.received / toMillis(displayAmount) : 0;
+        const atBest = quote ? (this._currency() === "PXS" ? 1 / paid : paid) : best && best.price;
+        return (
+            <div className={classes.amounts}>
+                <div>
+                    <TextField
+                        style={{ margin: "16px 0px 8px 0px" }}
+                        fullWidth
+                        onChange={this._onPriceChange}
+                        label={t("components.pixa_wallet_swap_dialog.price_for_one_pxa")}
+                        variant="filled"
+                        value={_price != null ? _price : text(atBest)}
+                        InputLabelProps={{ shrink: true }}
+                        InputProps={{
+                            inputComponent: AmountInput,
+                            inputProps: { currency: "PXS", locale, decimals: 12 },
+                        }}
+                    />
+                    <Typography variant="body2" color="textSecondary" component="p" className={classes.prices}>
+                        {best ? (
+                            <span>{t("components.pixa_wallet_swap_dialog.best_offer")} <button type="button" onClick={() => this._set_price(null)}>{shown(best.price)}</button></span>
+                        ) : null}
+                        {ratio > 0 ? (
+                            <span>{t("components.pixa_wallet_swap_dialog.witnesses_price")} <button type="button" onClick={() => this._set_price(text(1 / ratio))}>{shown(1 / ratio)}</button></span>
+                        ) : null}
+                    </Typography>
+                </div>
+                <div>
+                    <Typography variant="body2" component="p" className={classes.priceText} aria-live="polite">
+                        {_price == null
+                            ? t("components.pixa_wallet_swap_dialog.sold_right_away_whole_or_nothing")
+                            : [warning, this._offerText(offer)].filter(Boolean).join(" ")}
+                    </Typography>
+                </div>
+            </div>
+        );
+    };
+
     render() {
         const { classes, open, onClose, onConfirm } = this.props;
         const {
@@ -419,6 +529,7 @@ class PixaWalletSwapDialog extends React.PureComponent {
             _isDragging,
             _tempPercent,
             _market,
+            _price,
         } = this.state;
 
         const currency = this._currency();
@@ -431,7 +542,11 @@ class PixaWalletSwapDialog extends React.PureComponent {
         const displayAmount = floorTo(orders ? Math.min(_amount, max) : _amount, DECIMALS);
         const displayPercent = Math.round(_isDragging ? _tempPercent : max > 0 ? (displayAmount / max) * 100 : 0);
         const quote = orders ? quoteMarket(orders, toMillis(displayAmount)) : null;
-        const otherAmount = onMarket ? (quote ? quote.received / 1000 : 0) : this._computeOtherAmount(displayAmount);
+        const ownPrice = onMarket && _price != null;
+        const offer = ownPrice ? this._offer(toMillis(displayAmount)) : null;
+        // All that the offer brings, once the part that waits is taken too.
+        const brings = offer ? offer.received + offer.asks : quote ? quote.received : 0;
+        const otherAmount = onMarket ? brings / 1000 : this._computeOtherAmount(displayAmount);
         // Rounded down to the chain's 3 decimals, as the chain does.
         const displayOtherAmount = Number.isFinite(otherAmount)
             ? floorTo(otherAmount, DECIMALS)
@@ -448,9 +563,14 @@ class PixaWalletSwapDialog extends React.PureComponent {
             : null;
         const locale = resolveLocale();
         const noBalance = this._balance() <= 0;
-        const amountInvalid = displayAmount <= 0 || displayAmount > max || (onMarket && !quote);
-        const warning = quote ? this._priceWarning(displayAmount, displayOtherAmount) : "";
-        const notice = [warning, this._shortage()].filter(Boolean).join(" ");
+        const amountInvalid = displayAmount <= 0 || displayAmount > max || (onMarket && !quote && !offer);
+        const warning = quote ? this._priceWarning(displayAmount, displayOtherAmount, "components.pixa_wallet_swap_dialog.less_than_at_the_witnesses_price")
+            : offer ? this._priceWarning(displayAmount, offer.wanted / 1000, "components.pixa_wallet_swap_dialog.you_ask_less_than_the_witnesses_price")
+                : "";
+        const shortage = this._shortage();
+        const notice = ownPrice ? "" : [
+            warning, shortage, shortage && t("components.pixa_wallet_swap_dialog.you_can_also_make_an_offer"),
+        ].filter(Boolean).join(" ");
         // Kept while the line folds away.
         if (notice) this._last_notice = notice;
 
@@ -636,13 +756,17 @@ class PixaWalletSwapDialog extends React.PureComponent {
                             checked={onMarket}
                             onClick={() => this._choose_market(true)}
                             title={t("components.pixa_wallet_swap_dialog.market_conversion")}
-                            text={t("components.pixa_wallet_swap_dialog.sold_at_once_to_the_best_offers", {
-                                otherCurrency: otherCurrency
-                            })}
+                            text={t("components.pixa_wallet_swap_dialog.sold_on_the_chains_own_market")}
                         />
                     </div>
                     <Collapse in={onMarket} mountOnEnter unmountOnExit>
-                        <WalletMarket market={_market} currency={currency} amount={toMillis(displayAmount)} />
+                        {this._render_price({ quote, offer, displayAmount, warning, locale })}
+                        <WalletMarket
+                            market={_market}
+                            currency={currency}
+                            amount={ownPrice && !offer ? 0 : toMillis(displayAmount)}
+                            offer={offer}
+                        />
                     </Collapse>
                 </DialogContent>
                 <DialogActions
@@ -667,9 +791,10 @@ class PixaWalletSwapDialog extends React.PureComponent {
                                     variant="contained"
                                     color="primary"
                                     autoFocus
-                                    onClick={() => onConfirm?.(displayAmount, currency, quote && {
-                                        received: quote.received / 1000,
-                                        minimum: quote.minimum / 1000,
+                                    onClick={() => onConfirm?.(displayAmount, currency, (quote || offer) && {
+                                        received: displayOtherAmount,
+                                        minimum: (offer ? offer.wanted : quote.minimum) / 1000,
+                                        offer: !!offer,
                                         warning,
                                     })}
                                     disabled={noBalance || amountInvalid}

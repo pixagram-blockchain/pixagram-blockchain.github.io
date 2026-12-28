@@ -22,7 +22,7 @@ import {
 import useLiveTimeAgo from "../hooks/useLiveTimeAgo";
 import { t, useLanguage } from "../utils/text";
 import { NBSP, formatAmount, formatCompact, formatDateTime, formatNumber, formatPercent, parseChainDate } from "../utils/numberFormat";
-import { depthOf, ordersFor, priceDecimals, quoteMarket } from "../utils/market";
+import { depthOf, ordersFor, priceDecimals, quoteMarket, withOffer } from "../utils/market";
 
 /* ════════════════════════════════════════════════════════════════════════
  * WalletMarket — the chain's PXA/PXS market, in the convert dialog once
@@ -30,8 +30,8 @@ import { depthOf, ordersFor, priceDecimals, quoteMarket } from "../utils/market"
  *
  *   · the figures: last price, 24 h volume, bid, ask and spread;
  *   · the open orders as a "V": the buy orders come down on the left, the
- *     sell orders go up on the right, and a dot shows how far into them the
- *     conversion being prepared would go;
+ *     sell orders go up on the right. A dot shows how far into them the
+ *     conversion being prepared would go, and where an offer would wait;
  *   · the latest trades, a few in sight, the others by scrolling.
  *
  * Prices are PXS for one PXA. It only draws: the dialog reads the market and
@@ -183,21 +183,34 @@ const OrderTip = (props) => {
     );
 };
 
-const Orders = React.memo(function Orders({ classes, book, currency, amount }) {
+const Orders = React.memo(function Orders({ classes, book, currency, amount, offer }) {
     useLanguage();
     const [ref, width] = useWidth();
-    const depth = React.useMemo(() => depthOf(book), [book]);
+    const current = React.useMemo(() => depthOf(book), [book]);
+    const [depth, waiting] = React.useMemo(() => {
+        if (!offer || !offer.waits) return [current, null];
+        const { book: drawn, order } = withOffer(book, currency, amount, offer.wanted, offer);
+        const shown = depthOf(drawn);
+        return [shown, shown.place(order)];
+    }, [current, book, currency, amount, offer]);
     const rows = React.useMemo(() => depth.points.map((point) => {
         const pxa = point.bid != null ? point.bid : point.ask;
         return { ...point, pxa, [point.bid != null ? "bid" : "ask"]: pxa / 1000 };
     }), [depth]);
-    const { total } = depth;
 
+    const { total } = current;
     const names = { bid: t(K + "buy_orders"), ask: t(K + "sell_orders") };
     if (!rows.length) return <Empty>{t(K + "no_open_orders")}</Empty>;
 
-    const quote = quoteMarket(ordersFor(book, currency), amount);
-    const scale = niceScale(0, Math.max(total.bid, total.ask) / 1000, 4);
+    // The dots: the last order that is used now, at what is converted by then,
+    // and the offer that waits.
+    const now = offer || quoteMarket(ordersFor(book, currency), amount);
+    const used = now && now.worst && depth.place(now.worst);
+    const dots = [
+        used && { x: used.x, y: currency === "PXS" ? now.received : offer ? offer.sold : amount },
+        waiting && { x: waiting.x, y: waiting.height },
+    ].filter(Boolean);
+    const scale = niceScale(0, Math.max(depth.total.bid, depth.total.ask) / 1000, 4);
     const narrow = width > 0 && width < NARROW;
     const ticks = depth.ticks.filter((tick) => !narrow || Math.abs(tick.x) < 1);
     const priceTick = ({ x, y, payload }) => {
@@ -213,7 +226,7 @@ const Orders = React.memo(function Orders({ classes, book, currency, amount }) {
         <React.Fragment>
             <div className={classes.legend}>
                 <span><i style={{ backgroundColor: SERIES[0].fill }} />{names.bid} <b>{sum(total.bid)}</b></span>
-                {quote ? (
+                {dots.length ? (
                     <span style={narrow ? { order: 1 } : undefined}>
                         <i style={{ backgroundColor: ACTIVE_DOT.fill, borderRadius: "50%" }} />{t(K + "your_conversion")}
                     </span>
@@ -230,13 +243,11 @@ const Orders = React.memo(function Orders({ classes, book, currency, amount }) {
                     <AreaChart data={rows} margin={{ top: 8, right: 4, bottom: 0, left: 0 }}>
                         <CartesianGrid {...GRID} />
                         <XAxis type="number" dataKey="x" domain={[-1, 1]} ticks={ticks.map((tick) => tick.x)} interval={0} {...AXIS} tick={priceTick} />
-                        <YAxis {...AXIS} width={40} domain={scale.domain} ticks={scale.ticks} tickFormatter={tickFormat(scale.step)} />
+                        <YAxis {...AXIS} width={48} domain={scale.domain} ticks={scale.ticks} tickFormatter={tickFormat(scale.step)} />
                         <Tooltip cursor={CURSOR} content={<OrderTip />} />
                         <Area type="stepBefore" dataKey="bid" name={names.bid} stroke={SERIES[0].stroke} strokeWidth={2} fill={SERIES[0].fill} fillOpacity={0.14} dot={false} activeDot={ACTIVE_DOT} isAnimationActive={false} />
                         <Area type="stepAfter" dataKey="ask" name={names.ask} stroke={SERIES[1].stroke} strokeWidth={2} fill={SERIES[1].fill} fillOpacity={0.14} dot={false} activeDot={ACTIVE_DOT} isAnimationActive={false} />
-                        {quote ? (
-                            <ReferenceDot x={depth.place(quote.worst)} y={(currency === "PXS" ? quote.received : amount) / 1000} {...ACTIVE_DOT} r={6} isFront />
-                        ) : null}
+                        {dots.map((dot) => <ReferenceDot key={dot.x} x={dot.x} y={dot.y / 1000} {...ACTIVE_DOT} r={6} isFront />)}
                     </AreaChart>
                 </ResponsiveContainer>
             </div>
@@ -284,15 +295,16 @@ const Trades = React.memo(function Trades({ classes, trades }) {
  * @param {{book: ?object, ticker: ?object, trades: ?Array}|null} props.market - as read by the dialog
  * @param {"PXA"|"PXS"} props.currency - what is being converted
  * @param {number} props.amount - how much of it, in thousandths
+ * @param {object} [props.offer] - at a price of one's own: { wanted } and what quoteOffer answers
  */
-function WalletMarket({ classes, market, currency, amount }) {
+function WalletMarket({ classes, market, currency, amount, offer }) {
     useLanguage();
     if (!market) return <Skeleton height={400} />;
     if (!market.book) return <Empty>{t(K + "the_market_cannot_be_read")}</Empty>;
     return (
         <div>
             <Figures classes={classes} ticker={market.ticker} />
-            <Orders classes={classes} book={market.book} currency={currency} amount={amount} />
+            <Orders classes={classes} book={market.book} currency={currency} amount={amount} offer={offer} />
             {market.trades ? <Trades classes={classes} trades={market.trades} /> : null}
         </div>
     );

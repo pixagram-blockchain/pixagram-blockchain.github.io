@@ -118,6 +118,14 @@ export function collectAssetParts(payload, vestToPixa) {
         .map((t) => ({ token: t, value: byToken[t] }));
 }
 
+/**
+ * What `me` paid and got in a fill_order: [paid, got], as the chain gives them.
+ * `current` took the order that `open` had left on the market.
+ */
+export const tradeSidesOf = (d, me) => (d.open_owner === me && d.current_owner !== me
+    ? [d.open_pays, d.current_pays]
+    : [d.current_pays, d.open_pays]);
+
 /* ────────────────────────────────────────────────────────────────────────────
  * Operation → display descriptor.
  * direction: 'in' (credit, +) | 'out' (debit, −) | 'self' (neutral)
@@ -325,11 +333,12 @@ export function describeOperation(tx, me, vestToPixa) {
             out.kind = "market";
             out.direction = "self";
             out.title = tk("components.wallet_history.order_placed");
-            const sell = toDisplayUnit(d.amount_to_sell, vestToPixa);
-            out.subtitle = sell ? tk("components.wallet_history.selling", {
-                fmtUnit: fmtUnit(sell)
-            }) : "";
+            const sell = A(d.amount_to_sell);
+            const asks = A(d.min_to_receive);
+            out.subtitle = sell && asks ? `${fmtUnit(sell)} → ${fmtUnit(asks)}` : "";
             out.amounts = sell ? [sell] : [];
+            // Filled at once, or refused: its fill_order tells it.
+            out.hidden = !!d.fill_or_kill;
             break;
         }
         case "limit_order_cancel": {
@@ -337,14 +346,26 @@ export function describeOperation(tx, me, vestToPixa) {
             out.direction = "self";
             out.title = tk("components.wallet_history.order_cancelled");
             out.subtitle = d.orderid != null ? `#${d.orderid}` : "";
+            // Its limit_order_cancelled tells what came back.
+            out.hidden = true;
+            break;
+        }
+        // What an order had left, back in the balance: it was cancelled, or its
+        // time was up, which the chain sees to by itself, without a transaction.
+        case "limit_order_cancelled": {
+            out.kind = "market";
+            out.direction = "self";
+            out.title = /[1-9a-f]/.test(tx.trx_id || "")
+                ? tk("components.wallet_history.order_cancelled")
+                : tk("components.wallet_history.order_expired");
+            out.amounts = [A(d.amount_back)];
             break;
         }
         case "fill_order": {
             out.kind = "market";
             out.direction = "self";
             out.title = tk("components.wallet_history.order_filled");
-            const got = toDisplayUnit(d.open_pays, vestToPixa);
-            const paid = toDisplayUnit(d.current_pays, vestToPixa);
+            const [paid, got] = tradeSidesOf(d, me).map(A);
             out.subtitle = paid ? tk("components.wallet_history.paid", {
                 fmtUnit: fmtUnit(paid)
             }) : "";

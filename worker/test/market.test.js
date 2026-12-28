@@ -18,6 +18,7 @@ copyFileSync(new URL("../../src/js/utils/market.js", import.meta.url), copy);
 const {
     printingStopped, supplyLimitOf, quoteCollateralized,
     readBook, ordersFor, capacityOf, quoteMarket,
+    bestOf, readPrice, wantedAt, quoteOffer, withOffer, readOffers, OFFER_DAYS,
     readTicker, readTrades, spreadOf, priceDecimals, depthOf,
 } = await import(pathToFileURL(copy).href);
 test.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -103,6 +104,99 @@ test("orders far from the market are no offers, and dust sets no price", () => {
     assert.equal(readBook({ bids: [{}, null, { order_price: { base: "x", quote: "y" } }], asks: [] }).bids.length, 0);
 });
 
+test("a price is read as it was typed, to the last digit", () => {
+    const ratio = (text) => { const p = readPrice(text); return p && [p.pxs, p.pxa]; };
+    assert.deepEqual(ratio("0.0007965"), [7965n, 10000000n]);
+    assert.deepEqual(ratio("12."), [12n, 1n]);
+    assert.deepEqual(ratio(".5"), [5n, 10n]);
+    assert.deepEqual(ratio("0.000000000001"), [1n, 1000000000000n]);
+    for (const none of ["", "0", "0.000", ".", "-1", "1e3", "1,5", "0.0000000000001", null, undefined, 1]) assert.equal(ratio(none), null, String(none));
+});
+
+test("an offer asks for its price, rounded up", () => {
+    const at = (text, currency, amount) => wantedAt(readPrice(text), currency, amount);
+    // 1,000 PXA at 0.0007903 are 0.7903 PXS, and 10 PXS at 0.0008295 are 12,055.4550... PXA.
+    assert.equal(at("0.0007903", "PXA", 1000000), 791);
+    assert.equal(at("0.0008295", "PXS", 10000), 12055456);
+    assert.equal(at("0.00075", "PXA", 50000000), 37500);
+    // The smallest amount asks for something, and nothing asks for nothing.
+    assert.equal(at("0.0007903", "PXA", 1), 1);
+    for (const amount of [0, -1, 1.5, NaN, undefined]) assert.equal(at("0.0007903", "PXA", amount), null);
+    assert.equal(at("", "PXA", 1000), null);
+    assert.equal(at("0.000000000001", "PXS", 1000000000), null, "more than an amount can be");
+});
+
+test("an offer takes the orders at its price or better, and the rest waits", () => {
+    const { all } = readBook(LIVE);
+    // Nobody pays that much: all of it waits.
+    assert.deepEqual(quoteOffer(all.bids, 50000000, 41500), { received: 0, sold: 0, waits: 50000000, asks: 41500, worst: null });
+    // 0.00075: the five best bids, 15 PXS for 19,517.831 PXA. The rest asks
+    // for its share of 37.5 PXS.
+    const part = quoteOffer(all.bids, 50000000, 37500);
+    assert.equal(part.worst, all.bids[4]);
+    assert.deepEqual([part.received, part.sold, part.waits, part.asks], [15000, 19517831, 30482169, 22861]);
+    // 0.0004: all of it is sold, at the prices of the bids and not at 0.0004.
+    const whole = quoteOffer(all.bids, 50000000, 20000);
+    assert.deepEqual([whole.received, whole.sold, whole.waits, whole.asks], [quoteMarket(all.bids, 50000000).received, 50000000, 0, 0]);
+    // No market yet.
+    assert.equal(quoteOffer([], 1000, 1).waits, 1000);
+});
+
+test("an offer at exactly the price of an order takes it", () => {
+    const { all } = readBook({ bids: [bid(2, 2000)], asks: [] });
+    assert.equal(quoteOffer(all.bids, 1000000, 1000).sold, 1000000);
+    assert.equal(quoteOffer(all.bids, 1000000, 1001).sold, 0);
+});
+
+test("a rest that is worth nothing does not wait: it goes back", () => {
+    const { all } = readBook({ bids: [bid(1, 1000)], asks: [] });
+    const { received, sold, waits, asks } = quoteOffer(all.bids, 1000400, 991);
+    assert.deepEqual({ received, sold, waits, asks }, { received: 1000, sold: 1000000, waits: 0, asks: 0 });
+});
+
+test("an offer counts the orders that a conversion leaves aside", () => {
+    // The ask at a hundred times the price is what "at any price" would take.
+    const book = readBook({ bids: [], asks: [ask(1000, 0.8), ask(0.234, 0.024)] });
+    assert.equal(book.asks.length, 1);
+    assert.equal(book.all.asks.length, 2);
+    assert.equal(bestOf(book.asks), book.all.asks[0]);
+    assert.equal(bestOf([]), undefined);
+    assert.equal(quoteOffer(book.all.asks, 1000, wantedAt(readPrice("0.2"), "PXS", 1000)).received, 1000234);
+});
+
+test("the chart shows an offer where it waits", () => {
+    const book = readBook(LIVE);
+    // PXA waits among the asks. The only one there was is far from it now.
+    const sell = quoteOffer(book.all.bids, 50000000, 41500);
+    const sold = withOffer(book, "PXA", 50000000, 41500, sell);
+    assert.deepEqual(sold.book.asks, [sold.order]);
+    assert.equal(sold.order.price, 0.00083);
+    assert.deepEqual(depthOf(sold.book).place(sold.order), { x: 0.025, height: 50000000 });
+    // PXS among the bids: the best one, then in the middle of them.
+    const best = withOffer(book, "PXS", 10000, 12055456, quoteOffer(book.all.asks, 10000, 12055456));
+    assert.equal(best.book.bids[0], best.order);
+    assert.equal(best.book.bids.length, 11);
+    const middle = withOffer(book, "PXS", 10000, 13000000, quoteOffer(book.all.asks, 10000, 13000000));
+    assert.equal(middle.book.bids.indexOf(middle.order), 3);
+    assert.ok(depthOf(middle.book).place(middle.order).x < -0.025);
+    // What is not drawn has no place.
+    assert.equal(depthOf(sold.book).place(book.asks[0]), undefined);
+});
+
+test("an account's offers, the newest first", () => {
+    const offers = readOffers([
+        { id: 61, created: "2026-12-09T11:43:12", expiration: "2027-01-06T11:40:36", seller: "yecier", orderid: 1796816437, for_sale: 215, sell_price: { base: "0.234 PIXA", quote: "0.024 PXS" }, real_price: "0.10256410256410256", rewarded: false },
+        { id: 1738, created: "2026-12-28T12:29:42", expiration: "2026-12-28T13:29:42", seller: "pixtopia", orderid: 4066362078, for_sale: 2000, sell_price: { base: "2.000 PXS", quote: "2663.788 PIXA" }, rewarded: false },
+        { sell_price: null }, null,
+    ]);
+    assert.deepEqual(offers.map((offer) => [offer.orderId, offer.currency, offer.amount, offer.asks]), [[4066362078, "PXS", 2000, 2663788], [1796816437, "PXA", 215, 22]]);
+    assert.equal(offers[1].price, 24 / 234);
+    assert.equal(offers[0].price, 2000 / 2663788);
+    assert.deepEqual(readOffers(null), []);
+    // The chain takes 28 days at most.
+    assert.ok(OFFER_DAYS < 28);
+});
+
 test("ticker, spread and trades", () => {
     const ticker = readTicker({ latest: "0.00084344696531999", lowest_ask: "0.10256410256410256", highest_bid: "0.00078805187272647", pixa_volume: "1543.549 PIXA", pxs_volume: "1.301 PXS" });
     assert.equal(ticker.volume, 1543549);
@@ -139,9 +233,10 @@ test("the chart's two arms start at the middle and rise outwards", () => {
     assert.equal(points[points.length - 1].ask, total.ask);
     assert.deepEqual(ticks.map((tick) => tick.x), [-1, -0.025, 0.025, 1]);
     for (let i = 1; i < ticks.length; i++) assert.ok(ticks[i].price > ticks[i - 1].price);
-    assert.equal(place(book.bids[0]), -0.025);
-    assert.equal(place(book.asks[0]), 0.025);
-    assert.ok(place(book.asks[1]) > 0.025 && place(book.bids[9]) > -1);
+    assert.deepEqual(place(book.bids[0]), { x: -0.025, height: 2537904 });
+    assert.deepEqual(place(book.asks[0]), { x: 0.025, height: 1000000 });
+    assert.ok(place(book.asks[1]).x > 0.025 && place(book.bids[9]).x > -1);
+    assert.equal(place(book.bids[9]).height, total.bid);
 
     // One side, or none.
     assert.deepEqual(depthOf(readBook({ bids: [], asks: [ask(1000, 0.8)] })).ticks.map((tick) => tick.x), [0.025, 1]);

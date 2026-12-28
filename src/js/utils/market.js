@@ -8,10 +8,12 @@
 //               PXS → PXA. The first one is refused while the chain prints no
 //               PXS, that is while the PXS supply is above its limit
 //               (printingStopped);
-//   market      the orders other accounts left on the chain's own order book,
-//               at their prices, at once and without a fee: a
-//               `limit_order_create` that is filled whole or not at all
-//               (fill_or_kill), so nothing is ever left waiting in the book.
+//   market      the chain's own order book, without a fee, by a
+//               `limit_order_create`. Either at once, for the orders other
+//               accounts left there and at their prices: filled whole or not
+//               at all (fill_or_kill). Or as an offer, at a price of one's
+//               own: what nobody takes yet waits in the book until somebody
+//               does, for OFFER_DAYS at most, or until it is cancelled.
 //
 // A price is PXS for one PXA. A bid buys PXA (its owner pays PXS), an ask
 // sells some: PXA → PXS sells to the bids, PXS → PXA buys from the asks, the
@@ -27,6 +29,10 @@
 /** Orders read on each side of the book, and trades read for the list. */
 export const BOOK_DEPTH = 200;
 export const TRADES_SHOWN = 20;
+
+// How long an offer waits. The chain takes 28 days at most, counted from its
+// head block, whose time is a little behind the browser's.
+export const OFFER_DAYS = 27;
 
 // An order less than half as good as the leading one is no offer to somebody
 // who converts (books collect "one day, maybe" orders): neither counted nor
@@ -89,7 +95,8 @@ export const quoteCollateralized = (amount, lowestPrice) => {
 /** How much an order gives for one unit of what it takes: the higher, the better for the taker. */
 const worth = (order) => order.base / order.quote;
 
-const leading = (side) => {
+/** The leading order of one side, the one that sets its price; undefined without any. */
+export const bestOf = (side) => {
     const largest = side.reduce((max, order) => Math.max(max, order.forSale), 0);
     return side.find((order) => order.forSale * DUST >= largest);
 };
@@ -108,14 +115,22 @@ const readSide = (orders, givesPxs) => {
         const wants = mulDiv(forSale, quote, base);
         if (wants > 0) side.push({ base, quote, forSale, wants, price: givesPxs ? base / quote : quote / base });
     }
-    side.sort((a, b) => worth(b) - worth(a));
-    const lead = leading(side);
+    return side.sort((a, b) => worth(b) - worth(a));
+};
+
+const inReach = (side) => {
+    const lead = bestOf(side);
     return side.filter((order) => worth(order) >= worth(lead) * REACH);
 };
 
-/** The book of condenser_api.get_order_book, best prices first; null when it is not one. */
+const bookOf = (all) => ({ bids: inReach(all.bids), asks: inReach(all.asks), all });
+
+/**
+ * The book of condenser_api.get_order_book, best prices first: the orders in
+ * reach, and `all` of them; null when it is not one.
+ */
 export const readBook = (raw) => (raw && Array.isArray(raw.bids) && Array.isArray(raw.asks)
-    ? { bids: readSide(raw.bids, true), asks: readSide(raw.asks, false) }
+    ? bookOf({ bids: readSide(raw.bids, true), asks: readSide(raw.asks, false) })
     : null);
 
 /** The orders that a conversion of `currency` ("PXA" or "PXS") trades with. */
@@ -148,6 +163,80 @@ export const quoteMarket = (orders, amount) => {
     }
     return null;
 };
+
+// ── Offers: a price of one's own ───────────────────────────────────────────
+
+/** A price typed as "0.0007965", exactly: { pxs, pxa } for "so many PXS for so many PXA"; null for none, and for 0. */
+export const readPrice = (text) => {
+    const m = /^(\d{0,9})(?:\.(\d{0,12}))?$/.exec(typeof text === "string" ? text : "");
+    const digits = m ? m[1] + (m[2] || "") : "";
+    return /[1-9]/.test(digits) ? { pxs: BigInt(digits), pxa: BigInt("1" + "0".repeat((m[2] || "").length)) } : null;
+};
+
+/** What `amount` thousandths of `currency` ask for at that price: rounded up, so never less than the price; null when it is no amount. */
+export const wantedAt = (price, currency, amount) => {
+    if (!price || !Number.isSafeInteger(amount) || amount <= 0) return null;
+    const [times, over] = currency === "PXS" ? [price.pxa, price.pxs] : [price.pxs, price.pxa];
+    const wanted = Number((BigInt(amount) * times + over - BigInt(1)) / over);
+    return Number.isSafeInteger(wanted) ? wanted : null;
+};
+
+/**
+ * An order that sells `amount` for at least `wanted`, against `all` the orders
+ * of the other side: { received, sold, waits, asks, worst }, in thousandths.
+ * `sold` finds a taker right now and brings `received`, the best order first
+ * and at that order's price, down to the price asked (`worst` is the last one,
+ * null without any). `waits` stays in the book, and brings `asks` once it is
+ * taken. A rest that is not worth 0.001 goes back to the balance (fill_order in
+ * database_market.cpp).
+ */
+export const quoteOffer = (all, amount, wanted) => {
+    let left = amount;
+    let asks = wanted;
+    let received = 0;
+    let worst = null;
+    for (const order of all) {
+        if (BigInt(order.base) * BigInt(amount) < BigInt(order.quote) * BigInt(wanted)) break;
+        worst = order;
+        const usesItUp = left > order.wants;
+        received += usesItUp ? order.forSale : mulDiv(left, order.base, order.quote);
+        left -= usesItUp ? order.wants : left;
+        asks = mulDiv(left, wanted, amount);
+        if (!asks) break;
+    }
+    return { received, sold: amount - left, waits: asks ? left : 0, asks, worst };
+};
+
+/**
+ * The book with that order's rest in it, on the side where it waits, for the
+ * chart: { book, order }.
+ */
+export const withOffer = (book, currency, amount, wanted, { waits, asks }) => {
+    const sellsPxs = currency === "PXS";
+    const order = { base: amount, quote: wanted, forSale: waits, wants: asks, price: sellsPxs ? amount / wanted : wanted / amount };
+    const side = sellsPxs ? "bids" : "asks";
+    const orders = [...book.all[side], order].sort((a, b) => worth(b) - worth(a));
+    return { book: bookOf({ ...book.all, [side]: orders }), order };
+};
+
+/** condenser_api.get_open_orders: an account's offers still waiting, the newest first. */
+export const readOffers = (rows) => (Array.isArray(rows) ? rows : []).map((row) => {
+    const p = (row && row.sell_price) || {};
+    const base = millisOf(p.base);
+    const quote = millisOf(p.quote);
+    const amount = Number(row && row.for_sale);
+    if (!base || !quote || !Number.isSafeInteger(amount) || amount <= 0) return null;
+    const currency = isPxs(p.base) ? "PXS" : "PXA";
+    return {
+        orderId: row.orderid,
+        currency,
+        amount,
+        asks: mulDiv(amount, quote, base),
+        price: currency === "PXS" ? base / quote : quote / base,
+        created: row.created,
+        expiration: row.expiration,
+    };
+}).filter(Boolean).sort((a, b) => (a.created < b.created ? 1 : a.created > b.created ? -1 : 0));
 
 // ── Ticker and trades ──────────────────────────────────────────────────────
 
@@ -198,12 +287,13 @@ const GAP = 0.025;
  *         away from it on the right one (stepAfter). `edge`: an arm's foot.
  * ticks   { x, price }: where each arm starts and ends.
  * total   { bid, ask }, thousandths of a PXA.
- * place   (order) → its x.
+ * place   (order) → { x, height }, the end of its step; undefined when it is
+ *         not drawn.
  */
 export const depthOf = (book) => {
     const sides = [
-        { orders: book.bids, key: "bid", sign: -1, lead: leading(book.bids) },
-        { orders: book.asks, key: "ask", sign: 1, lead: leading(book.asks) },
+        { orders: book.bids, key: "bid", sign: -1, lead: bestOf(book.bids) },
+        { orders: book.asks, key: "ask", sign: 1, lead: bestOf(book.asks) },
     ];
     const away = (order, lead) => Math.max(0, Math.log(worth(lead) / worth(order)));
     // A little more than the farthest order, so that the last step shows.
@@ -211,6 +301,7 @@ export const depthOf = (book) => {
     const xOf = (order, { sign, lead }) => sign * (GAP + (1 - GAP) * (away(order, lead) / span));
 
     const total = { bid: 0, ask: 0 };
+    const places = new Map();
     const arms = sides.map((side) => {
         const { orders, key, sign, lead } = side;
         if (!lead) return { points: [], ticks: [] };
@@ -218,7 +309,9 @@ export const depthOf = (book) => {
         const points = orders.map((order) => {
             total[key] += key === "bid" ? order.wants : order.forSale;
             pxs += key === "bid" ? order.forSale : order.wants;
-            return { x: xOf(order, side), price: order.price, [key]: total[key], pxs };
+            const x = xOf(order, side);
+            places.set(order, { x, height: total[key] });
+            return { x, price: order.price, [key]: total[key], pxs };
         });
         return {
             points: [
@@ -234,6 +327,6 @@ export const depthOf = (book) => {
         points: across("points"),
         ticks: across("ticks"),
         total,
-        place: (order) => xOf(order, sides[book.bids.includes(order) ? 0 : 1]),
+        place: (order) => places.get(order),
     };
 };

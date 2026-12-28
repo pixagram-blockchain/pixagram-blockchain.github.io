@@ -53,7 +53,7 @@ import Fab from "@material-ui/core/Fab";
 import PhotoCameraRounded from "@material-ui/icons/PhotoCameraRounded";
 
 import { t, useLanguage, getLocaleCode } from "../utils/text";
-import { toHistoryRecord, ownString } from "../utils/chainOps";
+import { toHistoryRecord, ownString, tradeSidesOf } from "../utils/chainOps";
 import { nftEventOf, nftTitleOf } from "../utils/nftHistory";
 import { timelineSideOf, createTimelinePositioner, COMMITTED } from "../utils/timelineColumns";
 
@@ -973,7 +973,12 @@ const parseAccountHistoryToTimeline = (historyOps, username) => {
             case 'transfer': if (d.from === username) { ev.type = "outgoing_transfer"; ev.to = d.to||''; } else { ev.type = "incoming_transfer"; ev.from = d.from||''; } ev.amount = d.amount||'0'; ev.currency = (d.amount||'').includes('PXS')?'PXS':'PIXA'; ev.memo = d.memo||''; break;
             case 'curation_reward': ev.type = "curation_reward"; ev.pxp = d.reward||'0'; ev.pxs = '0'; ev.usdValue = '0'; ev.postAuthor = d.comment_author||''; ev.postPermlink = d.comment_permlink||''; ev.postTitle = d.comment_permlink||''; break;
             case 'author_reward': ev.type = "author_reward"; ev.pxp = d.vesting_payout||'0'; ev.pxs = d.pxs_payout||d.sbd_payout||'0'; ev.usdValue = '0'; ev.postAuthor = d.author||username; ev.postPermlink = d.permlink||''; ev.postTitle = d.permlink||''; break;
-            case 'limit_order_create': case 'fill_order': ev.type = "market_order"; ev.fromCurrency = (d.amount_to_sell||'').includes('PXS')?'PXS':'PIXA'; ev.toCurrency = ev.fromCurrency==='PIXA'?'PXS':'PIXA'; ev.fromAmount = d.amount_to_sell||d.current_pays||'0'; ev.toAmount = d.min_to_receive||d.open_pays||'0'; break;
+            case 'limit_order_create':
+                // Filled at once, or refused: its fill_order tells it.
+                if (d.fill_or_kill) continue;
+                ev.type = "market_order"; ev.placed = true; ev.paid = d.amount_to_sell; ev.got = d.min_to_receive;
+                break;
+            case 'fill_order': ev.type = "market_order"; [ev.paid, ev.got] = tradeSidesOf(d, username); break;
             case 'claim_reward_balance': ev.type = "curation_reward"; ev.pxp = d.reward_vests||d.reward_pixa||'0'; ev.pxs = d.reward_pxs||'0'; ev.usdValue = '0'; ev.postTitle = 'Reward claim'; break;
             case 'transfer_to_vesting': if (d.from && d.from !== username) { ev.type = "incoming_transfer"; ev.from = d.from; } else { ev.type = "outgoing_transfer"; ev.to = d.to||username; } ev.amount = d.amount||'0'; ev.currency = 'PIXA'; ev.memo = 'Power Up'; break;
             case 'account_create': ev.type = "account_create"; ev.creator = d.creator||''; ev.newAccount = d.new_account_name||''; ev.fee = d.fee||'0'; ev.memo = d.json_metadata||''; break;
