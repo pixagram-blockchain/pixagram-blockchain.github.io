@@ -8,6 +8,7 @@ import { PrivateKey } from "@pixagram/dpixa";
 import { generate_mnemonic, mnemonic_to_base58_master_key, search_mnemonic_words } from 'pixa_bip39';
 import { default as initB, PdfConverter} from "svg2pdf-wasm"
 import {font1, font2, font3} from "./fonts";
+import { zeroPrivateKey } from "./api/private-key";
 // The "PDF: …" errors below reach the user (AddAccountDialog, CreateBulkAccountDialog):
 // their messages are translated when thrown. Nothing printed on the sheet uses t().
 import { t, getLocaleCode } from "./text";
@@ -380,6 +381,7 @@ function generateKeysFromMasterKey(username, masterKey) {
         // Generate public key with PIX prefix
         const publicKey = privateKey.createPublic("PIX");
         publicKeys[role] = publicKey.toString();
+        zeroPrivateKey(privateKey);
     });
 
     return { privateKeys, publicKeys };
