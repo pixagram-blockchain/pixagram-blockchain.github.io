@@ -1,5 +1,5 @@
 import * as React from "preact/compat";
-import { NumericFormat } from "react-number-format";
+import AmountInput from "./AmountInput";
 import withStyles from "@material-ui/core/styles/withStyles";
 import Dialog from "@material-ui/core/Dialog";
 import DialogTitle from "@material-ui/core/DialogTitle";
@@ -15,7 +15,7 @@ import PixaSupra from "../icons/PixaSupra";
 import * as actions from "../actions/utils";
 import { usePrices } from "../hooks/usePrices";
 import { t, useLanguage } from "../utils/text";
-import { formatAmount, formatDateTime, formatFiatFromUsd, numericInputProps, resolveLocale } from "../utils/numberFormat";
+import { formatAmount, formatDateTime, formatFiatFromUsd, resolveLocale } from "../utils/numberFormat";
 import { accountNameOf } from "../utils/reblog";
 import {
     PROMOTION_SYMBOL, PROMOTION_DECIMALS, PROMOTION_MIN_MILLIS,
@@ -155,31 +155,6 @@ const styles = theme => ({
         "&.Mui-disabled": { backgroundColor: "#333", color: "#777" },
     },
 });
-
-// The amount field: grouping and decimal characters follow the Settings
-// locale (numericInputProps); the value handed back stays a "." decimal
-// string with at most three decimals. Same input as the wallet's dialogs.
-const AmountInput = React.memo(
-    React.forwardRef(function AmountInput(props, ref) {
-        const { onChange, currency, locale, name, ...other } = props;
-        return (
-            <NumericFormat
-                {...other}
-                getInputRef={ref}
-                onValueChange={(values) => {
-                    if (onChange) onChange({ target: { name, value: values.value } });
-                }}
-                {...numericInputProps(locale)}
-                thousandsGroupStyle="thousand"
-                decimalScale={PROMOTION_DECIMALS}
-                fixedDecimalScale={false}
-                allowNegative={false}
-                allowLeadingZeros={true}
-                suffix={` ${currency}`}
-            />
-        );
-    })
-);
 
 const amountText = (millis) => formatAmount(millisToNumber(millis), PROMOTION_SYMBOL, PROMOTION_DECIMALS);
 
@@ -325,7 +300,7 @@ function PromotePostDialogInner({ classes, open, onClose, api, account, data, on
     const locale = resolveLocale();
     const inputProps = useMemo(() => ({
         inputComponent: AmountInput,
-        inputProps: { currency: PROMOTION_SYMBOL, locale, inputMode: "decimal" },
+        inputProps: { currency: PROMOTION_SYMBOL, locale, decimals: PROMOTION_DECIMALS, inputMode: "decimal" },
         startAdornment: <PixaSupra style={{ margin: "0px 8px -24px 0px", fontSize: "1.5em" }} />,
     }), [locale]);
 

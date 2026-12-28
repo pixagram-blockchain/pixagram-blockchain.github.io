@@ -1,5 +1,4 @@
 import * as React from "preact/compat";
-import { NumericFormat } from "react-number-format";
 import withStyles from "@material-ui/core/styles/withStyles";
 import Typography from "@material-ui/core/Typography";
 import TextField from "@material-ui/core/TextField";
@@ -17,10 +16,12 @@ import RadioButtonCheckedRounded from "@material-ui/icons/RadioButtonCheckedRoun
 import RadioButtonUncheckedRounded from "@material-ui/icons/RadioButtonUncheckedRounded";
 import PixaSupra from "../icons/PixaSupra";
 import PixaLiquid from "../icons/PixaLiquid";
+import AmountInput from "./AmountInput";
 import WalletMarket from "./WalletMarket";
 
 import { t } from "../utils/text";
-import { formatAmount, formatFiatFromUsd, formatPercent, numericInputProps, resolveLocale } from "../utils/numberFormat";
+import { formatAmount, formatFiatFromUsd, formatPercent, resolveLocale } from "../utils/numberFormat";
+import { floorTo } from "../utils/amount";
 import { gatedInterval } from "../utils/visibility";
 import {
     BOOK_DEPTH, TRADES_SHOWN,
@@ -109,15 +110,6 @@ const SLIDER_MARKS = [
     { value: 100, label: "100%" },
 ];
 
-// Round DOWN to `d` decimals so the amount can never exceed the balance
-// (9.278 must not become 9.28). The epsilon absorbs float noise.
-const floorTo = (v, d) => {
-    const n = Number(v);
-    if (!Number.isFinite(n) || n <= 0) return 0;
-    const f = Math.pow(10, d);
-    return Math.floor(n * f + 1e-9) / f;
-};
-
 // Chain assets (PXA / PXS) carry 3 decimals.
 const DECIMALS = 3;
 
@@ -146,44 +138,6 @@ const MARKET_EVERY_MS = 10000;
 const NOTABLE_LOSS = 0.1;
 
 const toMillis = (amount) => Math.round(amount * 1000);
-
-const NumberFormatCustom = React.memo(
-    React.forwardRef(function NumberFormatCustom(props, ref) {
-        const { onChange, currency, locale, name, ...other } = props;
-        // NumericFormat settles on a value in an effect, and Preact runs effects
-        // after the next paint. A key pressed before that finds it one step
-        // behind, and it then flips between the two values forever. Rendering it
-        // once more after each key runs the effect right away.
-        const typed = React.useRef(false);
-        const [, settle] = React.useState(0);
-        React.useLayoutEffect(() => {
-            if (!typed.current) return;
-            typed.current = false;
-            settle((n) => n + 1);
-        });
-        return (
-            <NumericFormat
-                {...other}
-                getInputRef={ref}
-                onValueChange={(values, { source }) => {
-                    // Only what is typed: the market also changes the amount shown.
-                    if (source !== "event") return;
-                    typed.current = true;
-                    onChange?.({
-                        target: { name, value: values.value },
-                    });
-                }}
-                {...numericInputProps(locale)}
-                thousandsGroupStyle="thousand"
-                decimalScale={DECIMALS}
-                fixedDecimalScale={false}
-                allowNegative={false}
-                allowLeadingZeros={true}
-                suffix={` ${currency}`}
-            />
-        );
-    })
-);
 
 /** One of the two methods: a radio button the size of a card. */
 const MethodCard = ({ classes, checked, title, text, ...other }) => (
@@ -499,9 +453,6 @@ class PixaWalletSwapDialog extends React.PureComponent {
         const notice = [warning, this._shortage()].filter(Boolean).join(" ");
         // Kept while the line folds away.
         if (notice) this._last_notice = notice;
-        // Typing more than the maximum gives the maximum. From there the field
-        // takes no more: it would show digits that the amount does not have.
-        const isAllowed = ({ floatValue }) => !(floatValue > max && displayAmount >= max);
 
         return (
             <Dialog
@@ -560,8 +511,8 @@ class PixaWalletSwapDialog extends React.PureComponent {
                                 value={displayAmount}
                                 InputLabelProps={{ shrink: true }}
                                 InputProps={{
-                                    inputComponent: NumberFormatCustom,
-                                    inputProps: { currency, locale, isAllowed },
+                                    inputComponent: AmountInput,
+                                    inputProps: { currency, locale, max },
                                     endAdornment: (
                                         <Tooltip
                                             title={t("components.pixa_wallet_swap_dialog.swap_instead_of", {

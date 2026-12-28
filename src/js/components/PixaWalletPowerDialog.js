@@ -1,5 +1,5 @@
 import * as React from "preact/compat";
-import { NumericFormat } from "react-number-format";
+import AmountInput from "./AmountInput";
 import withStyles from "@material-ui/core/styles/withStyles";
 import Typography from "@material-ui/core/Typography";
 import TextField from "@material-ui/core/TextField";
@@ -14,8 +14,9 @@ import PixaLiquid from "../icons/PixaLiquid";
 import PixaPower from "../icons/PixaPower";
 
 import { t } from "../utils/text";
-import { formatAmount, formatNumber, formatFiatFromUsd, formatDate, numericInputProps, resolveLocale } from "../utils/numberFormat";
+import { formatAmount, formatNumber, formatFiatFromUsd, formatDate, resolveLocale } from "../utils/numberFormat";
 import { previewPowerDown } from "../utils/powerDown";
+import { floorTo } from "../utils/amount";
 
 import { withLanguage } from "../utils/withLanguage";
 const styles = (theme) => ({
@@ -58,43 +59,6 @@ const SLIDER_MARKS = [
     { value: 75, label: "75%" },
     { value: 100, label: "100%" },
 ];
-
-// Round DOWN to `d` decimals. Rounding to nearest could push the amount above
-// the balance (9.278 -> 9.28 > 9.278), so 100% would be rejected. The epsilon
-// absorbs float noise (9.278 * 1000 = 9277.999999...).
-const floorTo = (v, d) => {
-    const n = Number(v);
-    if (!Number.isFinite(n) || n <= 0) return 0;
-    const f = Math.pow(10, d);
-    return Math.floor(n * f + 1e-9) / f;
-};
-
-// MUI TextField inputComponent must forward ref. The grouping and decimal
-// characters follow the Settings locale (numericInputProps); the value the
-// wallet receives stays a "." decimal string whatever is displayed.
-const NumberFormatCustom = React.memo(
-    React.forwardRef(function NumberFormatCustom(props, ref) {
-        const { onChange, currency, locale, decimals, name, ...other } = props;
-        return (
-            <NumericFormat
-                {...other}
-                getInputRef={ref}
-                onValueChange={(values) => {
-                    onChange?.({
-                        target: { name, value: values.value },
-                    });
-                }}
-                {...numericInputProps(locale)}
-                thousandsGroupStyle="thousand"
-                decimalScale={decimals ?? 3}
-                fixedDecimalScale={false}
-                allowNegative={false}
-                allowLeadingZeros={true}
-                suffix={` ${currency}`}
-            />
-        );
-    })
-);
 
 class PixaWalletPowerDialog extends React.PureComponent {
     constructor(props) {
@@ -330,10 +294,10 @@ class PixaWalletPowerDialog extends React.PureComponent {
                             value={displayAmount}
                             InputLabelProps={{ shrink: true }}
                             InputProps={{
-                                inputComponent: NumberFormatCustom,
+                                inputComponent: AmountInput,
                                 // `locale` doubles as the memo-buster: a language switch
                                 // re-formats the field even though its value did not move.
-                                inputProps: { currency, decimals, locale: resolveLocale() },
+                                inputProps: { currency, decimals, max, locale: resolveLocale() },
                                 startAdornment: startAdornment
                             }}
                             helperText={t("components.pixa_wallet_power_dialog.max", { max: formatNumber(floorTo(max, decimals), { min: 0, max: decimals }), currency })}

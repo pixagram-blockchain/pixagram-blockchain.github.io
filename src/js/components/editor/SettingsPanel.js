@@ -14,7 +14,7 @@ import InfoOutlined from "@material-ui/icons/InfoOutlined";
 
 import { MuiPickersUtilsProvider, KeyboardDatePicker } from "@material-ui/pickers";
 import DateFnsUtils from "@date-io/date-fns";
-import { NumericFormat } from "react-number-format";
+import AmountInput from "../AmountInput";
 
 import PixaSupra from "../../icons/PixaSupra";
 import { ToxicityWatcher } from "../ToxicityHint";
@@ -65,31 +65,8 @@ const PROPOSAL_START_CAPTION_STYLE = { color: "#666" };
 const portalLabel = (name, title, portalTitles) =>
     (title && title !== name) ? title : (portalTitles[name] || name);
 
-// Mirror of the wallet's NumberFormatCustom, pinned to PXS so the daily-pay
-// input feels identical to Pixagram's wallet UX. (Ported from the retired
-// TextEditorDialog.)
-function NumberFormatPXS(props) {
-    const { inputRef, onChange, ...other } = props;
-    return (
-        <NumericFormat
-            {...other}
-            getInputRef={inputRef}
-            onValueChange={(values) => {
-                onChange({ target: { name: props.name, value: values.value } });
-            }}
-            thousandSeparator={" "}
-            decimalSeparator={"."}
-            allowedDecimalSeparators={[",", "."]}
-            thousandsGroupStyle={'thousand'}
-            decimalScale={3}
-            fixedDecimalScale={false}
-            allowNegative={false}
-            allowLeadingZeros={false}
-            suffix={" PXS"}
-            prefix={""}
-        />
-    );
-}
+// The proposal's daily pay: an amount field like the wallet's.
+const DAILY_PAY_INPUT = { currency: "PXS", allowLeadingZeros: false };
 
 // The edit-mode end-date KeyboardDatePicker asks its utils for every name it
 // prints. Stock @date-io/date-fns answers from date-fns' built-in English
@@ -527,7 +504,8 @@ const SettingsPanel = React.memo(({
                                     value={proposalDailyPay}
                                     onChange={(e) => onProposalDailyPayChange(e.target.value)}
                                     InputProps={{
-                                        inputComponent: NumberFormatPXS,
+                                        inputComponent: AmountInput,
+                                        inputProps: DAILY_PAY_INPUT,
                                         startAdornment: (
                                             <PixaSupra style={PIXA_ADORNMENT_STYLE}/>
                                         )
@@ -609,7 +587,8 @@ const SettingsPanel = React.memo(({
                                     value={proposalDailyPay}
                                     onChange={(e) => onProposalDailyPayChange(e.target.value)}
                                     InputProps={{
-                                        inputComponent: NumberFormatPXS,
+                                        inputComponent: AmountInput,
+                                        inputProps: DAILY_PAY_INPUT,
                                         startAdornment: (
                                             <PixaSupra style={PIXA_ADORNMENT_STYLE}/>
                                         )

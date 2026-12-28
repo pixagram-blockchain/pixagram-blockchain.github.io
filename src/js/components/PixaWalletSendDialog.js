@@ -1,5 +1,5 @@
 import * as React from "preact/compat";
-import {NumericFormat} from 'react-number-format';
+import AmountInput from "./AmountInput";
 import withStyles from "@material-ui/core/styles/withStyles";
 import Typography from "@material-ui/core/Typography";
 import TextField from "@material-ui/core/TextField";
@@ -23,7 +23,7 @@ import Checkbox from "@material-ui/core/Checkbox";
 import FormControlLabel from "@material-ui/core/FormControlLabel";
 
 import { t } from "../utils/text";
-import { formatAmount, formatInteger, formatFiatFromUsd, numericInputProps, resolveLocale } from "../utils/numberFormat";
+import { formatAmount, formatInteger, formatFiatFromUsd, resolveLocale } from "../utils/numberFormat";
 
 import { withLanguage } from "../utils/withLanguage";
 const styles = theme => ({
@@ -133,35 +133,6 @@ const styles = theme => ({
         fontFamily: '"Industry Book", "Normative Pro"',
     }
 });
-
-// Grouping and decimal characters follow the Settings locale
-// (numericInputProps); the value handed back stays a "." decimal string.
-function NumberFormatCustom(props) {
-    const { inputRef, onChange, currency, locale, ...other } = props;
-
-    return (
-        <NumericFormat
-            {...other}
-            getInputRef={inputRef}
-            onValueChange={(values) => {
-                onChange({
-                    target: {
-                        name: props.name,
-                        value: values.value,
-                    },
-                });
-            }}
-            {...numericInputProps(locale)}
-            thousandsGroupStyle={'thousand'}
-            decimalScale={3}
-            fixedDecimalScale={false}
-            allowNegative={false}
-            allowLeadingZeros={true}
-            suffix={" "+currency}
-            prefix={""}
-        />
-    );
-}
 
 class PixaWalletSendDialog extends React.PureComponent {
 
@@ -720,7 +691,7 @@ class PixaWalletSendDialog extends React.PureComponent {
                                 variant="filled"
                                 value={_amount}
                                 InputProps={{
-                                    inputComponent: NumberFormatCustom,
+                                    inputComponent: AmountInput,
                                     inputProps: {currency: currency, locale: resolveLocale()},
                                     endAdornment: (
                                         <Button style={{color: "#999"}} onClick={this.toggleCurrency}>
