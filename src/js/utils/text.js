@@ -1279,3 +1279,12 @@ export const tx = (x) => {
     if (Array.isArray(x)) return x.map(tx);
     return x;
 };
+
+/**
+ * What to show of an error: the translation it carries (`errorKey`, with
+ * `errorVars`), else its message, else `fallback`. The API keeps its messages
+ * and the chain's in English and names the translation next to them
+ * (utils/chainRefusals.js).
+ */
+export const errorText = (error, fallback = "") =>
+    (error && error.errorKey ? t(error.errorKey, error.errorVars) : error && error.message) || fallback;

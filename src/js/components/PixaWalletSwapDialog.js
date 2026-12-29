@@ -20,15 +20,16 @@ import AmountInput from "./AmountInput";
 import WalletMarket from "./WalletMarket";
 
 import { t } from "../utils/text";
-import { formatAmount, formatNumber, formatPercent, formatWorth, resolveLocale } from "../utils/numberFormat";
+import { formatAmount, formatDateTime, formatNumber, formatPercent, formatWorth, resolveLocale } from "../utils/numberFormat";
 import { floorTo } from "../utils/amount";
 import { gatedInterval } from "../utils/visibility";
 import {
-    BOOK_DEPTH, OFFER_DAYS, TRADES_SHOWN,
+    BOOK_DEPTH, OFFER_DAYS, TRADES_SHOWN, WEEKLY_PERCENT,
     bestOf, capacityOf, ordersFor, priceDecimals, printingStopped,
-    quoteCollateralized, quoteMarket, quoteOffer,
+    quoteCollateralized, quoteConversion, quoteMarket, quoteOffer,
     readBook, readPrice, readTicker, readTrades, supplyLimitOf, wantedAt,
 } from "../utils/market";
+import { waitingAtHardforkText } from "../utils/conversionTexts";
 
 import { withLanguage } from "../utils/withLanguage";
 const styles = (theme) => ({
@@ -147,13 +148,19 @@ const DECIMALS = 3;
 //              its limit: the chain then creates no PXS.
 //   PXS → PXA  `convert`. No fee. The PXS leaves the balance now and the PXA is paid
 //              about 3.5 days later, at the median feed in force at that moment.
-//              Never refused.
+// From hardfork 32 on the account's PXP limit how much it converts in seven days,
+// both ways, and new PXS also need PXP worth more than all the PXS it holds.
+// PXS → PXA never pays more PXA than the PXS were worth at the start: if PXA
+// falls, the PXS that were not needed come back. (utils/market, conversionLimitsOf)
+// A `convert` from before that still waits when the hardfork starts is not paid:
+// its PXS come back at the end of its 3.5 days. The dialog says so until then.
 // Or the market, the chain's own PXA/PXS book (utils/market): sold at once to
 // the orders that are open there, whole or not at all; or, once a price is
 // typed, an offer at that price, which waits in the book for a taker.
 //
 // The chain's conversion is the default, and the market takes its place while
-// it is refused.
+// it is refused. An account on the transfer blacklist of the witnesses has
+// neither.
 const COLLATERAL_CONVERTED_SHARE = 0.5; // 200% collateral: half is converted at once
 const COLLATERALIZED_FEE = 0.05;        // PXA → PXS only
 
@@ -196,6 +203,9 @@ class PixaWalletSwapDialog extends React.PureComponent {
             // and the market every few seconds while it shows.
             _globalProps: null,
             _lowestPrice: null,
+            _medianPrice: null,
+            _limited: null,         // whether hardfork 32 is live; null until it is read
+            _limits: null,          // what the account can convert (from hardfork 32 on)
             _market: null,          // { book, ticker, trades }
         };
     }
@@ -258,12 +268,18 @@ class PixaWalletSwapDialog extends React.PureComponent {
         if (!market && this._stop_market) { this._stop_market(); this._stop_market = null; }
     };
 
-    // Whether PXA → PXS is open, and the price it is paid at. (These reads
-    // answer null instead of failing.)
+    // Whether PXA → PXS is open, the prices, and what the account can convert.
+    // (These reads answer null instead of failing.)
     _read_rules = async () => {
-        const { globals } = this.props.api;
-        const [_globalProps, feed] = await Promise.all([globals.getDynamicGlobalProperties(), globals.getFeedHistory()]);
-        if (this._reading) this.setState({ _globalProps, _lowestPrice: feed && feed.current_min_history });
+        const { api, account } = this.props;
+        const { globalProps, feed, limited, limits } = await api.globals.getConversionRules(account);
+        if (this._reading) this.setState({
+            _globalProps: globalProps,
+            _lowestPrice: feed && feed.current_min_history,
+            _medianPrice: feed && feed.current_median_history,
+            _limited: limited,
+            _limits: limits,
+        });
     };
 
     _watch_market = () => {
@@ -298,13 +314,70 @@ class PixaWalletSwapDialog extends React.PureComponent {
     _suspended = () => this._currency() === "PXA"
         && printingStopped(this.state._globalProps || this.props.globalProps);
 
-    _onMarket = () => this.state._market_chosen || this._suspended();
+    // No value leaves an account that the witnesses have put on their transfer
+    // blacklist: the market is closed to it as well.
+    _restricted = () => !!(this.state._limits && this.state._limits.restricted);
+
+    // How much of this currency the chain converts for the account right now,
+    // { max, reason }; null before hardfork 32, and until it is read.
+    _limit = () => this.state._limits && this.state._limits[this._currency()];
+
+    // Whether the chain refuses its own conversion, whatever the amount.
+    _refused = () => {
+        const limit = this._limit();
+        return this._restricted() || this._suspended() || (!!limit && limit.max <= 0);
+    };
+
+    // Why it does.
+    _refusalText = () => (this._restricted()
+        ? t("components.chain_refusals.restricted_no_value_can_leave", { account: this.props.account })
+        : this._suspended() || this._limit().reason === "supply"
+            ? t("components.pixa_wallet_swap_dialog.suspended_the_pxs_supply_is_above", {
+                limit: formatPercent(supplyLimitOf(this.state._globalProps || this.props.globalProps), 0),
+            })
+            : this._limitText());
+
+    // What holds the conversion back, what it leaves, and when there is more.
+    _limitText = () => {
+        const { max, reason } = this._limit();
+        const { limit, used, stake, returns } = this.state._limits;
+        const currency = this._currency();
+        const next = returns.find((r) => r[currency] > 0);
+        const amountLeft = max > 0 && t("components.pixa_wallet_swap_dialog.right_now_you_can_convert_at_most", {
+            amount: formatAmount(max / 1000, currency, { min: 0, max: DECIMALS }),
+        });
+        const parts = reason === "stake" ? [t("components.chain_refusals.your_pxp_has_to_be_worth_more"), amountLeft]
+            : reason === "supply" ? [t("components.chain_refusals.the_pxs_supply_would_reach_its_limit"), amountLeft]
+                : [
+                    t(currency === "PXA"
+                        ? "components.pixa_wallet_swap_dialog.in_seven_days_you_can_create_pxs"
+                        : "components.pixa_wallet_swap_dialog.in_seven_days_you_can_convert_pxs",
+                    { percent: formatPercent(WEEKLY_PERCENT[currency], 0) }),
+                    amountLeft || t(limit > 0 && used > 0 ? "components.pixa_wallet_swap_dialog.nothing_of_that_is_left"
+                        : limit > 0 || stake > 0 ? "components.pixa_wallet_swap_dialog.the_pxp_that_counts_is_worth_too_little"
+                            : "components.pixa_wallet_swap_dialog.you_have_no_pxp"),
+                    next && t("components.pixa_wallet_swap_dialog.of_your_limit_comes_back", {
+                        amount: formatAmount(next[currency] / 1000, currency, { min: 0, max: DECIMALS }),
+                        date: formatDateTime(next.time),
+                    }),
+                ];
+        return parts.filter(Boolean).join(" ");
+    };
+
+    // The same, next to the amount: the weekly limit always, the other two when
+    // they leave less than the balance.
+    _limitNotice = () => {
+        const limit = !this._onMarket() && !this._refused() && this._limit();
+        return limit && (limit.reason === "power" || limit.max / 1000 < this._balance()) ? this._limitText() : "";
+    };
+
+    _onMarket = () => !this._restricted() && (this.state._market_chosen || this._refused());
 
     _choose_market = (_market_chosen) => this.setState({ _market_chosen });
 
     // The arrow keys move between the two cards, as between radio buttons.
     _on_method_key = (e) => {
-        if (!/^Arrow(Up|Down|Left|Right)$/.test(e.key) || this._suspended()) return;
+        if (!/^Arrow(Up|Down|Left|Right)$/.test(e.key) || this._refused()) return;
         e.preventDefault();
         const market = !this._onMarket();
         this._choose_market(market);
@@ -335,11 +408,13 @@ class PixaWalletSwapDialog extends React.PureComponent {
         return book && this.state._price == null ? ordersFor(book, this._currency()) : null;
     };
 
-    // The balance, or what the best offers can take of it.
+    // The balance, or what the best offers can take of it, or the chain.
     _currentMax = () => {
+        if (this._restricted()) return 0;
         const balance = this._balance();
         const orders = this._orders();
-        return orders ? Math.min(balance, capacityOf(orders) / 1000) : balance;
+        const limit = !this._onMarket() && this._limit();
+        return Math.min(balance, orders ? capacityOf(orders) / 1000 : limit ? limit.max / 1000 : balance);
     };
 
     _currency = () => {
@@ -363,15 +438,15 @@ class PixaWalletSwapDialog extends React.PureComponent {
     };
 
     // Estimate of what the chain's conversion pays: PXS credited at once for
-    // PXA → PXS, PXA paid at settlement for PXS → PXA. NaN while the feed is
-    // unknown. PXA → PXS goes by the median until the lowest price is read.
+    // PXA → PXS, PXA paid at settlement for PXS → PXA. NaN while the feed
+    // is unknown. Goes by the wallet's median until the chain's prices are read.
     _computeOtherAmount = (amount) => {
         const ratio = this._feedRatio();
         const kind = (this.state.type || "").toUpperCase();
-        if (kind !== "SUPRA") {
-            const paid = quoteCollateralized(toMillis(amount), this.state._lowestPrice);
-            if (paid != null) return paid / 1000;
-        }
+        const paid = kind === "SUPRA"
+            ? quoteConversion(toMillis(amount), this.state._medianPrice)
+            : quoteCollateralized(toMillis(amount), this.state._lowestPrice);
+        if (paid != null) return paid / 1000;
         if (!(ratio > 0)) return NaN;
         return kind === "SUPRA"
             ? amount * ratio
@@ -528,23 +603,28 @@ class PixaWalletSwapDialog extends React.PureComponent {
             _tempPercent,
             _market,
             _price,
+            _limited,
+            _limits,
         } = this.state;
 
         const currency = this._currency();
         const otherCurrency = this._otherCurrency();
         const max = this._currentMax();
-        const suspended = this._suspended();
+        const refused = this._refused();
         const onMarket = this._onMarket();
         const orders = this._orders();
-        // On the market, as much of the amount asked for as the open orders take.
-        const displayAmount = floorTo(orders ? Math.min(_amount, max) : _amount, DECIMALS);
+        // On the market, as much of the amount asked for as the open orders take;
+        // by the chain, as much as it lets the account convert.
+        const displayAmount = floorTo(orders || (_limits && !onMarket) ? Math.min(_amount, max) : _amount, DECIMALS);
         const displayPercent = Math.round(_isDragging ? _tempPercent : max > 0 ? (displayAmount / max) * 100 : 0);
         const quote = orders ? quoteMarket(orders, toMillis(displayAmount)) : null;
         const ownPrice = onMarket && _price != null;
         const offer = ownPrice ? this._offer(toMillis(displayAmount)) : null;
         // All that the offer brings, once the part that waits is taken too.
         const brings = offer ? offer.received + offer.asks : quote ? quote.received : 0;
-        const otherAmount = onMarket ? brings / 1000 : this._computeOtherAmount(displayAmount);
+        // No PXA is announced for a conversion that hardfork 32 will leave unpaid.
+        const otherAmount = onMarket ? brings / 1000
+            : currency === "PXS" && _limited === false ? NaN : this._computeOtherAmount(displayAmount);
         // Rounded down to the chain's 3 decimals, as the chain does. Without
         // the feed there is no telling, which is not the same as 0.
         const otherKnown = Number.isFinite(otherAmount);
@@ -566,7 +646,7 @@ class PixaWalletSwapDialog extends React.PureComponent {
                 : "";
         const shortage = this._shortage();
         const notice = ownPrice ? "" : [
-            warning, shortage, shortage && t("components.pixa_wallet_swap_dialog.you_can_also_make_an_offer"),
+            warning, shortage, shortage && t("components.pixa_wallet_swap_dialog.you_can_also_make_an_offer"), this._limitNotice(),
         ].filter(Boolean).join(" ");
         // Kept while the line folds away.
         if (notice) this._last_notice = notice;
@@ -737,20 +817,23 @@ class PixaWalletSwapDialog extends React.PureComponent {
                         <MethodCard
                             classes={classes}
                             checked={!onMarket}
-                            disabled={suspended}
+                            disabled={refused}
                             onClick={() => this._choose_market(false)}
                             title={t("components.pixa_wallet_swap_dialog.collateralized_conversion")}
-                            text={suspended
-                                ? t("components.pixa_wallet_swap_dialog.suspended_the_pxs_supply_is_above", {
-                                    limit: formatPercent(supplyLimitOf(this.state._globalProps || this.props.globalProps), 0),
-                                })
+                            text={refused
+                                ? this._refusalText()
                                 : currency === "PXA"
                                     ? t("components.pixa_wallet_swap_dialog.half_of_the_pxa_is_converted_at")
-                                    : t("components.pixa_wallet_swap_dialog.no_fee_the_pxs_leaves_your_balance")}
+                                    : _limits
+                                        ? t("components.pixa_wallet_swap_dialog.no_fee_never_more_than_today")
+                                        : _limited === false
+                                            ? waitingAtHardforkText()
+                                            : t("components.pixa_wallet_swap_dialog.no_fee_the_pxs_leaves_your_balance")}
                         />
                         <MethodCard
                             classes={classes}
                             checked={onMarket}
+                            disabled={this._restricted()}
                             onClick={() => this._choose_market(true)}
                             title={t("components.pixa_wallet_swap_dialog.market_conversion")}
                             text={t("components.pixa_wallet_swap_dialog.sold_on_the_chains_own_market")}
@@ -793,7 +876,7 @@ class PixaWalletSwapDialog extends React.PureComponent {
                                         minimum: (offer ? offer.wanted : quote.minimum) / 1000,
                                         offer: !!offer,
                                         warning,
-                                    })}
+                                    }, _limits && !onMarket && currency === "PXS" ? displayOtherAmount : null)}
                                     disabled={noBalance || amountInvalid}
                                 >{t("words.confirm", {TUC: true})} </Button>
                             </span>

@@ -18,7 +18,7 @@ import LabelRounded from "@material-ui/icons/LabelRounded";
 import PixaSupra from "../icons/PixaSupra";
 import * as actions from "../actions/utils";
 import { usePrices } from "../hooks/usePrices";
-import { t, useLanguage } from "../utils/text";
+import { t, errorText, useLanguage } from "../utils/text";
 import { NBSP, formatAmount, formatDateTime, formatInteger, formatNumber, formatWorth } from "../utils/numberFormat";
 import { get_cached_settings as getCachedSettings } from "../utils/settings";
 import { accountNameOf } from "../utils/reblog";
@@ -512,7 +512,7 @@ function MintNftDialogInner({ classes, open, onClose, api, account, data, onMint
             });
         } catch (e) {
             console.warn("[MintNftDialog] mint failed:", e && e.message);
-            actions.trigger_snackbar((e && e.message) || t("components.mint_nft_dialog.failed_to_mint"), 7000);
+            actions.trigger_snackbar(errorText(e, t("components.mint_nft_dialog.failed_to_mint")), 7000);
             sentRef.current = false;
             setSending(false);
             return;

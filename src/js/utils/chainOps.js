@@ -390,6 +390,26 @@ export function describeOperation(tx, me, vestToPixa) {
             out.amounts = [A(d.amount_out || d.amount_in)];
             break;
         }
+        // Hardfork 32: PXS that a conversion did not need, as PXA had fallen, or
+        // all of them when it did not take place. Right after its settlement.
+        case "convert_request_returned": {
+            out.kind = "convert";
+            out.direction = "self";
+            out.title = tk("components.wallet_history.pxs_returned");
+            out.amounts = [A(d.amount)];
+            break;
+        }
+
+        /* ── The witnesses' blacklists (hardfork 32) ──────────────────── */
+        case "account_restriction_changed": {
+            out.kind = "restriction";
+            out.direction = "self";
+            const votes = d.blacklist === "vote";
+            out.title = d.restricted
+                ? (votes ? tk("components.wallet_history.restricted_no_votes") : tk("components.wallet_history.restricted_no_transfers"))
+                : (votes ? tk("components.wallet_history.votes_allowed_again") : tk("components.wallet_history.transfers_allowed_again"));
+            break;
+        }
 
         /* ── Escrow ───────────────────────────────────────────────────── */
         case "escrow_transfer": {
@@ -473,6 +493,7 @@ export const KIND_ICON = {
     convert: () => SwapHorizRounded,
     reward: () => RedeemRounded,
     delegation: () => PeopleAltRounded,
+    restriction: () => LockRounded,
     // The label the NFT pill and the NFTs tabs wear.
     nft: () => LabelRounded,
     other: () => HelpOutlineRounded,

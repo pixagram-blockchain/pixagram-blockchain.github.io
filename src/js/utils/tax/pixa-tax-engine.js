@@ -1885,7 +1885,7 @@ export function buildUkMatchPlan(profile, events, ruleset, prices, fiat) {
 export function buildTotalAveragePlan(profile, events, ruleset, prices, fiat) {
   const rules = ruleset.categoryRules;
   const zeroBasis = ruleset.rewardBasis === "zero";
-  const SKIP = new Set(["request_powerdown", "request_convert", "request_collateralized",
+  const SKIP = new Set(["request_powerdown", "request_convert", "request_convert_returned", "request_collateralized",
     "immediate_conversion", "delegation_out", "delegation_in", "delegation_return", "savings_fill"]);
   const yearOf = ts => Number(ts.slice(0, 4));
 
@@ -2330,7 +2330,8 @@ export function buildAllReports(profile, events, year, prices, period, fiatOverr
     //    through to the POWER rule below, which carries the cost basis across.
     const DISPLAY_ONLY = ev.category === "fee_payment" || ev.category === "savings_fill"
         || ev.category === "request_powerdown"
-        || ev.category === "request_convert" || ev.category === "request_collateralized"
+        || ev.category === "request_convert" || ev.category === "request_convert_returned"
+        || ev.category === "request_collateralized"
         || ev.category === "immediate_conversion"
         // Delegations: never a disposal, never income, no LotBook impact — the
         // delegator retains ownership; the delegatee gains influence, not assets.

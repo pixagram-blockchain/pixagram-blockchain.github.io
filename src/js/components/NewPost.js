@@ -57,7 +57,7 @@ import AddPhotoAlternateIcon from "@material-ui/icons/AddPhotoAlternate";
 import Portal from "@material-ui/core/Portal";
 import Autocomplete from "@material-ui/lab/Autocomplete";
 
-import { t, tk, tx, useLanguage, getLocaleCode } from "../utils/text";
+import { t, errorText, tk, tx, useLanguage, getLocaleCode } from "../utils/text";
 import { isMaturePrompt, isMatureTag } from "../utils/store";
 import { STORE_GATE, SCREEN, screenPicture, notifyStoreGate, warmupStoreGate } from "../utils/storeGate";
 
@@ -4085,7 +4085,7 @@ function NewPost(props) {
         } catch (error) {
             console.error('Error publishing post:', error);
             dispatch({ type: actionTypes.SET_FIELD, field: 'isPublishing', value: false });
-            actions.trigger_snackbar(error.message || t("components.new_post.failed_to_publish_post_please_try_again"));
+            actions.trigger_snackbar(errorText(error, t("components.new_post.failed_to_publish_post_please_try_again")), "error");
         }
     }, [api, title, description, tags, nsfw, oc, aiUsed, aiRequired, base64, preview, quantizedData, editedData, licenseCustomization, resetProps, onClose, eraseForStore]);
 

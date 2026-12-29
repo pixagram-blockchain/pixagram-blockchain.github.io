@@ -29,7 +29,7 @@ import * as actions from "../actions/utils";
 import { generateMnemonic, generateMasterKey, generatePDF, backupPdfOptions } from "../utils/BackUpWallet3";
 
 import { T } from "../utils/T";
-import { t, tk, tx, getLanguage, getLocaleCode } from "../utils/text";
+import { t, errorText, tk, tx, getLanguage, getLocaleCode } from "../utils/text";
 
 import { withLanguage } from "../utils/withLanguage";
 /*
@@ -423,7 +423,7 @@ class CreateBulkAccountDialog extends React.PureComponent {
                 results.push({
                     name,
                     status: "error",
-                    message: (err && (err.i18n || err.message)) || tk("components.create_bulk_account_dialog.failed"),
+                    message: (err && err.i18n) || errorText(err) || tk("components.create_bulk_account_dialog.failed"),
                 });
             }
             this.setState({

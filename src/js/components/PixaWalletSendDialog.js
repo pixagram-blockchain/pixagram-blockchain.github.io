@@ -22,7 +22,7 @@ import CircularProgress from "@material-ui/core/CircularProgress";
 import Checkbox from "@material-ui/core/Checkbox";
 import FormControlLabel from "@material-ui/core/FormControlLabel";
 
-import { t } from "../utils/text";
+import { t, errorText } from "../utils/text";
 import { formatAmount, formatInteger, formatWorth, resolveLocale } from "../utils/numberFormat";
 
 import { withLanguage } from "../utils/withLanguage";
@@ -487,7 +487,7 @@ class PixaWalletSendDialog extends React.PureComponent {
                 this.forceUpdate();
             });
         } catch (err) {
-            this.setState({_confirm_success: 0, _confirm_error: err.message || t("components.pixa_wallet_send_dialog.transaction_failed")}, () => {
+            this.setState({_confirm_success: 0, _confirm_error: errorText(err, t("components.pixa_wallet_send_dialog.transaction_failed"))}, () => {
                 this.forceUpdate();
             });
         }

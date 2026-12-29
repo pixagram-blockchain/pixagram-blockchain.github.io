@@ -77,7 +77,7 @@ import getIT from "../data/pixaLogoWhite";
 // stays lazy via PAGE_IMPORTERS below.
 import HomeEager from "./Home";
 
-import { t, tk, setLanguage, subscribe as subscribe_language, useLanguage } from "../utils/text";
+import { t, errorText, tk, setLanguage, subscribe as subscribe_language, useLanguage } from "../utils/text";
 
 const pixaLogoWhite = getIT();
 
@@ -693,6 +693,7 @@ const DIALOG_REGISTRY = {
     appinfo: {
         load: () => import("../components/AppInfoDialog.js"),
         props: (api, close, options) => ({
+            api,
             open: true,
             onClose: options.onClose || close,
             meta: options.meta || null,
@@ -1904,7 +1905,7 @@ function usePixaAPI(apiRef, settingsRef, openDialog, showSnackbar, nodeUrl, onNo
                     // No key given to the prompt is a cancel, not a failure.
                     const voteFailed = (error) => {
                         if (error?.code === "KEY_NOT_FOUND") return;
-                        showSnackbar(error?.message || t("components.paper_card.failed_to_vote"), 5000);
+                        showSnackbar(errorText(error, t("components.paper_card.failed_to_vote")), 5000);
                     };
 
                     on("vote_weight_required", (eventData) => {
