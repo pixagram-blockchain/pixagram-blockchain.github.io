@@ -13486,11 +13486,16 @@ class KeyManager {
 
                 emitData.callback = pinCallback;
                 emitData.keyCallback = keyCallback;
+                // The prompt was closed without an answer.
+                emitData.cancel = () => {
+                    clearTimeout(timeout);
+                    reject(new KeyNotFoundError(normalizedAccount, type));
+                };
                 this.emitter.emit('pin_required', emitData);
             });
 
             this._pendingPinUnlock = pinPromise;
-            pinPromise.finally(() => { this._pendingPinUnlock = null; });
+            pinPromise.catch(() => {}).finally(() => { this._pendingPinUnlock = null; });
             return pinPromise;
         }
 
@@ -13517,7 +13522,14 @@ class KeyManager {
                 }
             };
 
-            this.emitter.emit('key_required', { account: normalizedAccount, type, callback });
+            // The prompt was closed without an answer.
+            const cancel = () => {
+                clearTimeout(timeout);
+                this.emitter.removeListener(eventName, keyResponseHandler);
+                reject(new KeyNotFoundError(normalizedAccount, type));
+            };
+
+            this.emitter.emit('key_required', { account: normalizedAccount, type, callback, cancel });
 
             // Also listen for the legacy event-based response
             const keyResponseHandler = async (keyInput) => {
