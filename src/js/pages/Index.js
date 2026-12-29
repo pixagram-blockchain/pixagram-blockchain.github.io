@@ -1884,6 +1884,12 @@ function usePixaAPI(apiRef, settingsRef, openDialog, showSnackbar, nodeUrl, onNo
                         });
                     });
 
+                    // No key given to the prompt is a cancel, not a failure.
+                    const voteFailed = (error) => {
+                        if (error?.code === "KEY_NOT_FOUND") return;
+                        showSnackbar(error?.message || t("components.paper_card.failed_to_vote"), 5000);
+                    };
+
                     on("vote_weight_required", (eventData) => {
                         const { voter, author, permlink, weight, defaultVotingPower, broadcast, cancel } = eventData;
                         openDialog("vote_weight", {
@@ -1907,6 +1913,7 @@ function usePixaAPI(apiRef, settingsRef, openDialog, showSnackbar, nodeUrl, onNo
                                 onCancel: () => {
                                     if (typeof cancel === "function") cancel();
                                 },
+                                onLateError: voteFailed,
                             },
                         });
                     });
@@ -1921,6 +1928,10 @@ function usePixaAPI(apiRef, settingsRef, openDialog, showSnackbar, nodeUrl, onNo
                                     : null;
                         if (msg) showSnackbar(msg, 2000);
                     });
+
+                    // Its counterpart: a vote sent without the weight dialog (which
+                    // shows its own error) that did not go through.
+                    on("vote_failed", ({ error }) => voteFailed(error));
 
                     on("session_restored", (data) => {
                         const user = data.account || data.session?.account;
@@ -4076,7 +4087,11 @@ function Index({ classes, history, settings: rawSettings }) {
                 if (_voice_enabled) sound.play("voice", event.data.pack, event.data.name, event.data.volume / 2, false);
                 break;
             case "STOP_SOUND":      sound.stop(); break;
-            case "SNACKBAR":        showSnackbar(event.data.message, event.data.duration); break;
+            case "SNACKBAR": {
+                const ms = event.data.auto_hide_duration;
+                showSnackbar(event.data.message, ms === "error" ? 7000 : Number.isFinite(ms) ? ms : undefined);
+                break;
+            }
             case "SETTINGS_UPDATE": api.get_settings((raw) => {
                 const next = normalizeSettings(raw);
                 if (next) {

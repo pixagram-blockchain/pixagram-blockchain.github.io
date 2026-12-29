@@ -421,7 +421,6 @@ export default {
             "edit_comment": "Edit comment",
             "delete_comment": "Delete comment",
             "loading_replies": "Loading replies…",
-            "vote_failed": "Vote failed",
             "show_replies": "Show Replies ({{numberReplies}})",
             "upvote": "Upvote",
             "downvote": "Downvote",

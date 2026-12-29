@@ -3042,7 +3042,6 @@ export default {
             "edit_comment": "মন্তব্য সম্পাদনা",
             "delete_comment": "মন্তব্য মুছুন",
             "loading_replies": "উত্তর লোড হচ্ছে…",
-            "vote_failed": "ভোট ব্যর্থ",
             "show_replies": "উত্তর দেখান ({{numberReplies}})",
             "upvote": "আপভোট",
             "downvote": "ডাউনভোট",

@@ -3221,7 +3221,6 @@ export default {
             "edit_comment": "Modifier le commentaire",
             "delete_comment": "Supprimer le commentaire",
             "loading_replies": "Chargement des réponses…",
-            "vote_failed": "Échec du vote",
             "show_replies": "Afficher les réponses ({{numberReplies}})",
             "upvote": "Voter pour",
             "downvote": "Voter contre",

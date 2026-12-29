@@ -3043,7 +3043,6 @@ export default {
             "edit_comment": "Редагувати коментар",
             "delete_comment": "Видалити коментар",
             "loading_replies": "Завантаження відповідей…",
-            "vote_failed": "Голосування не вдалося",
             "show_replies": "Показати відповіді ({{numberReplies}})",
             "upvote": "Проголосувати «за»",
             "downvote": "Проголосувати «проти»",

@@ -20,6 +20,7 @@ import { T } from "../utils/T";
 import { t, tk, tx, getLocaleCode } from "../utils/text";
 
 import { withLanguage } from "../utils/withLanguage";
+import * as actions from "../actions/utils";
 import ExpandMoreRounded from "@material-ui/icons/ExpandMoreRounded";
 
 const { memo } = React;
@@ -1637,6 +1638,13 @@ class GDVMWitnesses extends React.PureComponent {
     _cleanAccountInput = (raw) =>
         String(raw || '').trim().replace(/^@/, '').toLowerCase();
 
+    // A witness vote or a proxy that did not go through. No key given to the
+    // prompt is a cancel, not a failure.
+    _showVoteError = (e) => {
+        if (e?.code === 'KEY_NOT_FOUND') return;
+        actions.trigger_snackbar(e?.message || t("components.paper_card.failed_to_vote"), 5000);
+    }
+
     _handleToggleVote = async (witnessName, shouldApprove) => {
         const { api } = this.props;
         const { _currentAccount, _myVotes } = this.state;
@@ -1656,6 +1664,7 @@ class GDVMWitnesses extends React.PureComponent {
             if (this._mounted) this._loadWitnesses();
         } catch (e) {
             console.warn('[GDVMWitnesses] vote toggle failed:', e?.message);
+            this._showVoteError(e);
             if (!this._mounted) return;
             this.setState({ _myVotes: _myVotes });
         }
@@ -1673,6 +1682,7 @@ class GDVMWitnesses extends React.PureComponent {
             this._loadData();
         } catch (e) {
             console.warn('[GDVMWitnesses] vote failed:', e?.message);
+            this._showVoteError(e);
         }
     }
 
@@ -1687,6 +1697,7 @@ class GDVMWitnesses extends React.PureComponent {
             this.setState({ customWitness: "" });
         } catch (e) {
             console.warn('[GDVMWitnesses] proxy failed:', e?.message);
+            this._showVoteError(e);
         }
     }
 

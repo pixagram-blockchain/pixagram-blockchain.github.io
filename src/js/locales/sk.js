@@ -3044,7 +3044,6 @@ export default {
             "edit_comment": "Upraviť komentár",
             "delete_comment": "Vymazať komentár",
             "loading_replies": "Načítavajú sa odpovede…",
-            "vote_failed": "Hlasovanie zlyhalo",
             "show_replies": "Zobraziť odpovede ({{numberReplies}})",
             "upvote": "Hlasovať za",
             "downvote": "Hlasovať proti",

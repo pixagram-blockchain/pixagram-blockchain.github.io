@@ -3041,7 +3041,6 @@ export default {
             "edit_comment": "Upravit komentář",
             "delete_comment": "Smazat komentář",
             "loading_replies": "Načítání odpovědí…",
-            "vote_failed": "Hlasování selhalo",
             "show_replies": "Zobrazit odpovědi ({{numberReplies}})",
             "upvote": "Dát upvote",
             "downvote": "Dát downvote",

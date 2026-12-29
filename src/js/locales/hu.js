@@ -3040,7 +3040,6 @@ export default {
             "edit_comment": "Hozzászólás szerkesztése",
             "delete_comment": "Hozzászólás törlése",
             "loading_replies": "Válaszok betöltése…",
-            "vote_failed": "A szavazás sikertelen",
             "show_replies": "Válaszok megjelenítése ({{numberReplies}})",
             "upvote": "Felszavazás",
             "downvote": "Leszavazás",

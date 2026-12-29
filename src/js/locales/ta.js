@@ -3040,7 +3040,6 @@ export default {
             "edit_comment": "கருத்தைத் திருத்து",
             "delete_comment": "கருத்தை நீக்கு",
             "loading_replies": "பதில்கள் ஏற்றப்படுகின்றன…",
-            "vote_failed": "வாக்கு தோல்வியடைந்தது",
             "show_replies": "பதில்களைக் காட்டு ({{numberReplies}})",
             "upvote": "மேல்வாக்கு",
             "downvote": "கீழ்வாக்கு",

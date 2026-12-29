@@ -3044,7 +3044,6 @@ export default {
             "edit_comment": "Изменить комментарий",
             "delete_comment": "Удалить комментарий",
             "loading_replies": "Загрузка ответов…",
-            "vote_failed": "Не удалось проголосовать",
             "show_replies": "Показать ответы ({{numberReplies}})",
             "upvote": "Проголосовать «за»",
             "downvote": "Проголосовать «против»",

@@ -3040,7 +3040,6 @@ export default {
             "edit_comment": "Reactie bewerken",
             "delete_comment": "Reactie verwijderen",
             "loading_replies": "Antwoorden laden…",
-            "vote_failed": "Stemmen mislukt",
             "show_replies": "Antwoorden tonen ({{numberReplies}})",
             "upvote": "Upvote",
             "downvote": "Downvote",

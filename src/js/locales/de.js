@@ -3041,7 +3041,6 @@ export default {
             "edit_comment": "Kommentar bearbeiten",
             "delete_comment": "Kommentar löschen",
             "loading_replies": "Antworten werden geladen…",
-            "vote_failed": "Abstimmung fehlgeschlagen",
             "show_replies": "Antworten anzeigen ({{numberReplies}})",
             "upvote": "Upvote",
             "downvote": "Downvote",

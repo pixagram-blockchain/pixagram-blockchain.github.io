@@ -438,12 +438,9 @@ const ReplyCardContent = memo(function ReplyCardContent({
                     if (!res || res.outcome === 'nothing') return; // cancelled — leave UI as-is
                     const w = res.weight || 0;
                     applyVote(w);
-                    // success toast shown centrally via the 'vote_done' event (Index)
+                    // toasts shown centrally via 'vote_done' / 'vote_failed' (Index)
                 })
-                .catch((e) => {
-                    console.warn('[PaperCardReply] vote failed:', e.message);
-                    actions.trigger_snackbar(e.message || t('components.paper_card.failed_to_vote'));
-                })
+                .catch((e) => { console.warn('[PaperCardReply] vote failed:', e.message); })
                 .finally(() => { setUpvoteLoading(false); });
         } else {
             setUpvoteLoading(false);
@@ -469,12 +466,9 @@ const ReplyCardContent = memo(function ReplyCardContent({
                     if (!res || res.outcome === 'nothing') return; // cancelled — leave UI as-is
                     const w = res.weight || 0;
                     applyVote(w);
-                    // success toast shown centrally via the 'vote_done' event (Index)
+                    // toasts shown centrally via 'vote_done' / 'vote_failed' (Index)
                 })
-                .catch((e) => {
-                    console.warn('[PaperCardReply] vote failed:', e.message);
-                    actions.trigger_snackbar(e.message || t('components.paper_card.failed_to_vote'));
-                })
+                .catch((e) => { console.warn('[PaperCardReply] vote failed:', e.message); })
                 .finally(() => { setDownvoteLoading(false); });
         } else {
             setDownvoteLoading(false);

@@ -3044,7 +3044,6 @@ export default {
             "edit_comment": "Yorumu düzenle",
             "delete_comment": "Yorumu sil",
             "loading_replies": "Yanıtlar yükleniyor…",
-            "vote_failed": "Oy başarısız",
             "show_replies": "Yanıtları Göster ({{numberReplies}})",
             "upvote": "Olumlu oy ver",
             "downvote": "Olumsuz oy ver",

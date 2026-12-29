@@ -3042,7 +3042,6 @@ export default {
             "edit_comment": "Edit komentar",
             "delete_comment": "Hapus komentar",
             "loading_replies": "Memuat balasan…",
-            "vote_failed": "Gagal memilih",
             "show_replies": "Tampilkan balasan ({{numberReplies}})",
             "upvote": "Upvote",
             "downvote": "Downvote",

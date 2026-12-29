@@ -364,7 +364,9 @@ export function trigger_share(url = "https://pixagram.com/", title = "Pixagram i
     }
 }
 
-export function trigger_snackbar(message = "", auto_hide_duration = 3500) {
+// `auto_hide_duration`: in ms, or "error" for the reason of a failure, which
+// takes longer to read than the usual toast.
+export function trigger_snackbar(message = "", auto_hide_duration = undefined) {
 
     if(!dispatcher.isDispatching()) {
 

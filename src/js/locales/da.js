@@ -3040,7 +3040,6 @@ export default {
             "edit_comment": "Redigér kommentar",
             "delete_comment": "Slet kommentar",
             "loading_replies": "Indlæser svar…",
-            "vote_failed": "Stemmen mislykkedes",
             "show_replies": "Vis svar ({{numberReplies}})",
             "upvote": "Stem op",
             "downvote": "Stem ned",
