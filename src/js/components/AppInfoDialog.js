@@ -194,7 +194,7 @@ class AppInfoDialog extends React.PureComponent {
                 <TeamAndCompany/>
             </DialogContent>,
             <DialogContent scroll={"paper"} className={classes.dialogContent}>
-                <FAQ/>
+                <FAQ api={this.props.api}/>
             </DialogContent>,
             <DialogContent scroll={"paper"} className={classes.dialogContent}>
                 <CommunityPrinciples/>

@@ -16,7 +16,8 @@ const dir = mkdtempSync(join(tmpdir(), "market-"));
 const copy = join(dir, "market.mjs");
 copyFileSync(new URL("../../src/js/utils/market.js", import.meta.url), copy);
 const {
-    printingStopped, supplyLimitOf, quoteCollateralized,
+    CONVERSION_LIMITS_TIME, comesBackUnpaid,
+    printingStopped, supplyLimitOf, taperStartOf, quoteCollateralized, quoteConversion, conversionLimitsOf,
     readBook, ordersFor, capacityOf, quoteMarket,
     bestOf, readPrice, wantedAt, quoteOffer, withOffer, readOffers, OFFER_DAYS,
     readTicker, readTrades, spreadOf, priceDecimals, depthOf,
@@ -43,13 +44,190 @@ test("PXA to PXS is refused by the chain while it prints no PXS", () => {
     assert.equal(printingStopped(null), false);
     assert.equal(printingStopped({}), false);
     assert.equal(supplyLimitOf({ pxs_stop_percent: 2000 }), 20);
-    assert.equal(supplyLimitOf(null), 20);
+    assert.equal(supplyLimitOf({ pxs_stop_percent: 1500 }), 15);
+    // No answer yet: the limit that goes with the date.
+    assert.equal(supplyLimitOf(null), Date.now() < CONVERSION_LIMITS_TIME ? 20 : 15);
+    assert.equal(taperStartOf({ pxs_start_percent: 2000, pxs_stop_percent: 2000 }), null);
+    assert.equal(taperStartOf({ pxs_start_percent: 1000, pxs_stop_percent: 1500 }), 10);
+    assert.equal(taperStartOf(null), null);
 });
 
 test("a collateralized conversion pays what the chain paid", () => {
     // Block 572,803: 230,769.130 PIXA locked, 2,120.079 PXS paid at once.
     assert.equal(quoteCollateralized(230769130, { base: "1.000 PXS", quote: "51.833 PIXA" }), 2120079);
     assert.equal(quoteCollateralized(1000, null), null);
+});
+
+// ── Hardfork 32: what an account may convert ───────────────────────────────
+
+test("a conversion of PXS that still waits when hardfork 32 starts is not paid", () => {
+    assert.equal(CONVERSION_LIMITS_TIME, Date.parse("2026-12-31T12:00:00Z"));
+    // Before it, by the date it is set for.
+    for (const [conversion_date, unpaid] of [
+        ["2026-12-31T11:59:57", false],   // paid before it
+        ["2026-12-31T12:00:00", false],   // paid in its first block, before it applies
+        ["2026-12-31T12:00:03", true],
+        ["2027-01-04T00:00:00", true],    // requested in the last moment
+    ]) assert.equal(comesBackUnpaid({ conversion_date }, false), unpaid, conversion_date);
+    assert.equal(comesBackUnpaid({}, false), false);
+    // Once it is live, by what the node says, also when it started late.
+    const conversion_date = "2027-01-04T12:00:00";
+    assert.equal(comesBackUnpaid({ conversion_date }, true), true);
+    assert.equal(comesBackUnpaid({ conversion_date, max_payout: pixa(25919460) }, true), false);
+});
+
+const pixa = (n) => ({ amount: String(n), precision: 3, nai: "@@000000021" });
+const pxs = (n) => ({ amount: String(n), precision: 3, nai: "@@000000013" });
+const vests = (n) => ({ amount: String(n), precision: 6, nai: "@@000000037" });
+
+// The chain on 2026-12-28 at 23:08 UTC, with the limit of hardfork 32 and
+// fewer PXS, so that some can be created.
+const FEED = {
+    current_median_history: { base: "1.000 PXS", quote: "1296.958 PIXA" },
+    current_min_history: { base: "1.000 PXS", quote: "2209.144 PIXA" },
+};
+const GLOBALS = {
+    pxs_print_rate: 10000, pxs_start_percent: 1000, pxs_stop_percent: 1500,
+    current_supply: "115423144.573 PIXA", current_pxs_supply: "249000.000 PXS",
+    total_vesting_fund_pixa: "105325707.124 PIXA", total_vesting_shares: "105325703.427736 VESTS",
+};
+const FUND = { pxs_balance: pxs(240493693) };
+
+// 1,000,000 PXP, nothing leased, 10 PXS, 25,000 PXA of its power used.
+const accountWith = (fields) => ({
+    vesting_shares: vests(1000000000000), pxs_balance: pxs(10000), savings_pxs_balance: pxs(0), reward_pxs_balance: pxs(0),
+    conversion_power_limit: pixa(100000003), conversion_power_used: pixa(25000000),
+    conversion_power_returns: [{ time: "2026-12-31T00:00:00", amount: pixa(20000000) }, { time: "2027-01-03T00:00:00", amount: pixa(5000000) }],
+    transfer_restricted: false, vote_restricted: false, ...fields,
+});
+
+// What the node does with a conversion (pixacore, hive_evaluator_transfer.cpp),
+// written out once more: the first rule that refuses it, or null.
+const nodeOf = ({ account, treasury = FUND, globalProps = GLOBALS, feed = FEED }) => {
+    const digits = (a) => BigInt(typeof a === "string" ? a.replace(/[^0-9]/g, "") : a.amount);
+    const [low, median] = [feed.current_min_history, feed.current_median_history];
+    const worth = (n, price) => (n * digits(price.quote)) / digits(price.base);
+    const free = digits(account.conversion_power_limit) - digits(account.conversion_power_used);
+    return {
+        convert: (amount) => {
+            const value = worth(BigInt(amount), median);
+            return value <= 0n ? "too little" : value * 2n > free ? "power" : null;
+        },
+        collateralized: (amount) => {
+            const created = ((BigInt(amount) / 2n) * digits(low.base) * 10000n) / (digits(low.quote) * 10500n);
+            if (created <= 0n) return "too little";
+            const value = worth(digits(globalProps.current_pxs_supply) + created - digits(treasury.pxs_balance), median);
+            const total = value + digits(globalProps.current_supply);
+            if ((value * 10000n + total / 2n) / total >= BigInt(globalProps.pxs_stop_percent)) return "supply";
+            if (worth(created, low) > free) return "power";
+            const held = digits(account.pxs_balance) + digits(account.savings_pxs_balance) + digits(account.reward_pxs_balance) + created;
+            const stake = (digits(account.vesting_shares) * digits(globalProps.total_vesting_fund_pixa)) / digits(globalProps.total_vesting_shares);
+            return stake > worth(held, low) ? null : "stake";
+        },
+    };
+};
+
+// The dialog's maximum is taken, and the next amount that brings more is not.
+const sameAsNode = (state, reason) => {
+    const limits = conversionLimitsOf({ treasury: FUND, globalProps: GLOBALS, feed: FEED, ...state });
+    const node = nodeOf(state);
+    assert.equal(limits.PXA.reason, reason);
+    if (limits.PXA.max) assert.equal(node.collateralized(limits.PXA.max), null);
+    assert.equal(node.collateralized(limits.PXA.max + 10000), reason);
+    if (limits.PXS.max) assert.equal(node.convert(limits.PXS.max), null);
+    assert.ok(["power", "too little"].includes(node.convert(limits.PXS.max + 1)));
+    return limits;
+};
+
+test("from hardfork 32 on the weekly limit is the node's, to the last digit", () => {
+    const limits = sameAsNode({ account: accountWith() }, "power");
+    assert.deepEqual([limits.limit, limits.used, limits.free], [100000003, 25000000, 75000003]);
+    // 75,000.003 PXA free: PXS worth that much can be created, and PXS worth
+    // half of it converted back.
+    assert.equal(limits.PXS.max, 28913);
+    assert.equal(quoteConversion(28913, FEED.current_median_history), 37498946);
+    assert.ok(Math.abs(limits.PXA.max / 75000003 - 2.1) < 0.0001);
+    // What comes back is what the same power is good for on its own.
+    const worth = (power) => {
+        const { PXA, PXS } = conversionLimitsOf({
+            account: accountWith({ conversion_power_limit: pixa(power), conversion_power_used: pixa(0) }), globalProps: GLOBALS, feed: FEED,
+        });
+        return { PXA: PXA.max, PXS: PXS.max };
+    };
+    assert.deepEqual(limits.returns, [
+        { time: Date.UTC(2026, 11, 31), ...worth(20000000) },
+        { time: Date.UTC(2027, 0, 3), ...worth(5000000) },
+    ]);
+    assert.equal(limits.restricted, false);
+});
+
+test("nothing can be converted without PXP, or once the limit is used up", () => {
+    const none = sameAsNode({ account: accountWith({ vesting_shares: vests(0), conversion_power_limit: pixa(0), conversion_power_used: pixa(0), conversion_power_returns: [] }) }, "power");
+    assert.deepEqual([none.PXA.max, none.PXS.max, none.free, none.stake], [0, 0, 0, 0]);
+    // The same limit with PXP of its own, all of it delegated: the dialog tells the two apart.
+    const away = sameAsNode({ account: accountWith({ conversion_power_limit: pixa(0), conversion_power_used: pixa(0), conversion_power_returns: [] }) }, "power");
+    assert.deepEqual([away.PXS.max, away.stake > 0], [0, true]);
+    // Power that went with a lease can leave more used than the limit.
+    const over = sameAsNode({ account: accountWith({ conversion_power_used: pixa(100000009) }) }, "power");
+    assert.deepEqual([over.PXA.max, over.PXS.max, over.free], [0, 0, 0]);
+    // Then only what brings it below the limit comes back: 20,000 less the 5,000 over it, and 5,000.
+    const late = conversionLimitsOf({ account: accountWith({ conversion_power_used: pixa(105000003) }), globalProps: GLOBALS, feed: FEED });
+    assert.deepEqual(late.returns.map((r) => r.PXS), [15000000, 5000000].map((power) => conversionLimitsOf({
+        account: accountWith({ conversion_power_limit: pixa(power), conversion_power_used: pixa(0) }), globalProps: GLOBALS, feed: FEED,
+    }).PXS.max));
+    const far = conversionLimitsOf({ account: accountWith({ conversion_power_used: pixa(125000003) }), globalProps: GLOBALS, feed: FEED });
+    assert.deepEqual(far.returns, []);
+});
+
+test("new PXS stay worth less than the account's own PXP", () => {
+    // 440 PXS are worth 972,023 PXA at the lowest price: 28,000 are left.
+    const limits = sameAsNode({ account: accountWith({ pxs_balance: pxs(400000), savings_pxs_balance: pxs(30000), reward_pxs_balance: pxs(10000) }) }, "stake");
+    assert.ok(limits.PXA.max > 0);
+    // Its limit for the way out is the same as with fewer PXS.
+    assert.equal(limits.PXS.max, conversionLimitsOf({ account: accountWith(), treasury: FUND, globalProps: GLOBALS, feed: FEED }).PXS.max);
+    // PXP leased to an account count for its weekly limit, not here.
+    assert.equal(sameAsNode({ account: accountWith({ vesting_shares: vests(0) }) }, "stake").PXA.max, 0);
+});
+
+test("new PXS stay below the limit on the supply, without the fund's", () => {
+    const tight = { ...GLOBALS, current_pxs_supply: "256190.000 PXS" };
+    const limits = sameAsNode({ account: accountWith(), globalProps: tight }, "supply");
+    assert.ok(limits.PXA.max > 0);
+    assert.equal(sameAsNode({ account: accountWith(), globalProps: { ...GLOBALS, current_pxs_supply: "270668.106 PXS" } }, "supply").PXA.max, 0);
+    // The fund's balance could not be read: the other rules only.
+    assert.equal(conversionLimitsOf({ account: accountWith(), globalProps: tight, feed: FEED }).PXA.reason, "power");
+});
+
+test("the limits are the node's for any price, stake and use", () => {
+    let seed = 32;
+    const random = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor((seed / 2147483648) * n); };
+    for (let i = 0; i < 400; i++) {
+        const price = (n) => ({ base: "1.000 PXS", quote: `${n}.${String(random(1000)).padStart(3, "0")} PIXA` });
+        const median = 1 + random(5000);
+        const feed = { current_median_history: price(median), current_min_history: price(median + 1 + random(3000)) };
+        const stake = random(2000000);
+        const limit = random(stake * 100 + 1);
+        const account = accountWith({
+            vesting_shares: vests(stake * 1000000), pxs_balance: pxs(random(2000000)),
+            conversion_power_limit: pixa(limit), conversion_power_used: pixa(random(limit + 1)),
+        });
+        const node = nodeOf({ account, feed });
+        const limits = conversionLimitsOf({ account, treasury: FUND, globalProps: GLOBALS, feed });
+        if (limits.PXA.max) assert.equal(node.collateralized(limits.PXA.max), null);
+        assert.notEqual(node.collateralized(limits.PXA.max + 10000), null);
+        if (limits.PXS.max) assert.equal(node.convert(limits.PXS.max), null);
+        assert.notEqual(node.convert(limits.PXS.max + 1), null);
+    }
+});
+
+test("a restricted account, and nodes and answers without the limits", () => {
+    assert.equal(conversionLimitsOf({ account: accountWith({ transfer_restricted: true }), treasury: FUND, globalProps: GLOBALS, feed: FEED }).restricted, true);
+    const old = accountWith();
+    delete old.conversion_power_limit;
+    assert.equal(conversionLimitsOf({ account: old, treasury: FUND, globalProps: GLOBALS, feed: FEED }), null);
+    assert.equal(conversionLimitsOf({ account: null, treasury: null, globalProps: null, feed: null }), null);
+    assert.equal(conversionLimitsOf({ account: accountWith(), treasury: FUND, globalProps: GLOBALS, feed: null }), null);
+    assert.equal(quoteConversion(1000, null), null);
 });
 
 test("PXA sells to the bids, PXS to the asks, the best price first", () => {

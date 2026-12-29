@@ -48,7 +48,7 @@ import Tabs from "@material-ui/core/Tabs";
 import * as actions from "../actions/utils";
 
 import getIT from "../data/pixaLogoWhite";
-import { t, getLocaleCode, getLanguage, useLanguage } from "../utils/text";
+import { t, errorText, getLocaleCode, getLanguage, useLanguage } from "../utils/text";
 import { withLanguage } from "../utils/withLanguage";
 
 // =============================================================================
@@ -5509,7 +5509,7 @@ class CreateAccountDialog extends React.PureComponent {
             }
         } catch (error) {
             const errorMsg = t("components.create_account_dialog.account_creation_failed_2", {
-                message: error.message || t("components.create_account_dialog.unknown_error")
+                message: errorText(error, t("components.create_account_dialog.unknown_error"))
             });
             this.setState({ _creating_account: false, _confirmStatus: "error", _errorMessage: errorMsg }, () => this.forceUpdate());
             if (actions?.trigger_snackbar) actions.trigger_snackbar(errorMsg, "error");

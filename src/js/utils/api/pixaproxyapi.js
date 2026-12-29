@@ -354,7 +354,18 @@
  *     every name exists is checked before the key is asked for: the chain
  *     would ignore the lists without a word, or refuse them all for one name.
  *
- * @version 4.18.0
+ * v4.19.0: The other rules of chain hardfork 32. Before it, and on a node that
+ * does not know it, everything is as it was.
+ *   - A new post or comment by an account on the transfer blacklist of the
+ *     witnesses goes out without the reward beneficiary: the chain takes the
+ *     post, and refuses beneficiaries of that account.
+ *   - GlobalsAPI#getConversionRules(account): what decides on a conversion
+ *     between PXA and PXS, with what the account's PXP allows (`limits`, null
+ *     before the hardfork; utils/market.js). GlobalsAPI#isHardforkLive(number).
+ *   - A refusal by one of these rules carries `errorKey` (+ `errorVars`), its
+ *     translation, next to the node's message (utils/chainRefusals.js).
+ *
+ * @version 4.19.0
  *
  * API Groups and Methods:
  *
@@ -445,6 +456,7 @@
  *   - getFeedHistory()
  *   - getCurrentMedianHistoryPrice()
  *   - getHardforkVersion()
+ *   - isHardforkLive(number)
  *   - getRewardFund(name)
  *   - getVestingDelegations(account, from, limit)
  *   - getConfig()
@@ -452,6 +464,7 @@
  *   - getExpiringVestingDelegations(account, afterDate, limit)
  *   - getConversionRequests(account)
  *   - getCollateralizedConversionRequests(account)
+ *   - getConversionRules(account)
  *
  * prices (PricesAPI, ./prices.js — a price that is not known is 0):
  *   - get({forceRefresh})
@@ -741,7 +754,9 @@ import { lacerta } from '../settings';
 import JSLoader from '../JSLoader';
 // v4.9.0: the reward beneficiary of every new post and comment. Lives with
 // the app's other shared literals (utils/settings.js imports the same file).
-import { REWARD_BENEFICIARY } from '../constants';
+import { DPF_TREASURY_ACCOUNT, REWARD_BENEFICIARY } from '../constants';
+import { CONVERSION_LIMITS_HARDFORK, conversionLimitsOf } from '../market';
+import { explainRefusal } from '../chainRefusals';
 import { getRewardSnapshot, getRewardSnapshotSync, votingBars } from '../voteValue';
 import EventEmitter from 'events';
 import { CryptoUtils } from './crypto-utils.js';
@@ -1658,7 +1673,7 @@ export class PixaProxyAPI {
                 'condenser_api',
                 'broadcast_transaction_synchronous',
                 [transaction]
-            );
+            ).catch((e) => { throw explainRefusal(e); });
 
             if (result && result.expired === true) {
                 throw new PixaAPIError(
@@ -2457,6 +2472,10 @@ export class PixaProxyAPI {
      * after all, a comment that already has beneficiaries or votes makes the
      * chain refuse the whole transaction, the edit with it.)
      *
+     * v4.19.0: an author on the transfer blacklist of the witnesses (hardfork
+     * 32) may post, but not name beneficiaries, whose share is value that
+     * leaves the account: its comments go out as they came.
+     *
      * Bundles without a `comment` or `comment_options` come back as they are,
      * without a lookup.
      *
@@ -2467,21 +2486,39 @@ export class PixaProxyAPI {
     async _withRewardBeneficiary(operations) {
         if (!Array.isArray(operations)) return operations;
         const comments = [];
-        let options = false;
+        const authors = new Set();
         for (const entry of operations) {
             if (!Array.isArray(entry) || !entry[1] || typeof entry[1] !== 'object') continue;
             if (entry[0] === 'comment') comments.push([String(entry[1].author), String(entry[1].permlink)]);
-            else if (entry[0] === 'comment_options') options = true;
+            if (entry[0] === 'comment' || entry[0] === 'comment_options') authors.add(normalizeAccount(entry[1].author));
         }
-        if (!comments.length && !options) return operations;
+        if (!authors.size) return operations;
 
-        const onChain = await this._commentsOnChain(comments);
+        const [onChain, restricted] = await Promise.all([
+            this._commentsOnChain(comments), this._transferRestricted([...authors]),
+        ]);
         const created = new Set();
         for (const [author, permlink] of comments) {
             const key = commentKey(author, permlink);
             if (!onChain.has(key)) created.add(key);
         }
-        return applyRewardBeneficiary(operations, created);
+        return applyRewardBeneficiary(operations, created, restricted);
+    }
+
+    /**
+     * v4.19.0: which of `accounts` are on the transfer blacklist of the
+     * witnesses (hardfork 32), as a Set: no value leaves them. Nobody is
+     * before the hardfork, on a node that does not say, and offline: the
+     * chain has the last word.
+     *
+     * @param {string[]} accounts
+     * @returns {Promise<Set<string>>}
+     * @private
+     */
+    async _transferRestricted(accounts) {
+        if (this.connectivity && !this.connectivity.isOnline) return new Set();
+        const rows = await this.database.findAccounts(accounts);   // [] when it cannot be read
+        return new Set(rows.filter((row) => row && row.transfer_restricted === true).map((row) => row.name));
     }
 
     /**
@@ -4628,6 +4665,21 @@ class GlobalsAPI {
             () => this.proxy.client.call('condenser_api', 'get_hardfork_version'));
     }
 
+    /**
+     * Whether a hardfork is live on the chain. A node of its version answers
+     * with the hardfork's fields before that, so they do not tell. false when
+     * it cannot be read.
+     * @param {number} number
+     * @returns {Promise<boolean>}
+     */
+    async isHardforkLive(number) {
+        if (!(this._lastHardfork >= number)) {
+            const props = await this.proxy.database.getHardforkProperties();   // null when it cannot be read
+            this._lastHardfork = Number(props && props.last_hardfork) || 0;
+        }
+        return this._lastHardfork >= number;
+    }
+
     async getRewardFund(name = 'post') {
         return this._fetch(`reward_fund_${name}`,
             () => this.proxy.client.call('condenser_api', 'get_reward_fund', [name]));
@@ -4665,16 +4717,18 @@ class GlobalsAPI {
     }
 
     /**
-     * Get conversion requests for an account
+     * Get conversion requests for an account. v4.19.0: from database_api, which
+     * also says the most a conversion pays (`max_payout`, from hardfork 32 on).
      * @param {string} account
      * @returns {Promise<object[]>}
      */
     async getConversionRequests(account) {
         const normalizedAccount = normalizeAccount(account);
         try {
-            return await this.proxy.client.call('condenser_api', 'get_conversion_requests', [normalizedAccount]);
+            const result = await this.proxy.client.call('database_api', 'find_pxs_conversion_requests', { account: normalizedAccount });
+            return (result && result.requests) || [];
         } catch (e) {
-            console.warn('[GlobalsAPI] get_conversion_requests failed:', e.message);
+            console.warn('[GlobalsAPI] find_pxs_conversion_requests failed:', e.message);
         }
         return [];
     }
@@ -4692,6 +4746,36 @@ class GlobalsAPI {
             console.warn('[GlobalsAPI] get_collateralized_conversion_requests failed:', e.message);
         }
         return [];
+    }
+
+    /**
+     * What decides on a conversion between PXA and PXS right now:
+     *   globalProps  getDynamicGlobalProperties()
+     *   feed         getFeedHistory(), the prices
+     *   limited      whether hardfork 32 is live, which limits conversions
+     *   limits       from hardfork 32 on, what the account can convert: see
+     *                conversionLimitsOf() in utils/market.js. null before it,
+     *                and when it cannot be read: the chain has the last word.
+     * @param {string} account
+     * @returns {Promise<{globalProps: (object|null), feed: (object|null), limited: boolean, limits: (object|null)}>}
+     */
+    async getConversionRules(account) {
+        const name = normalizeAccount(account);
+        const [limited, rows, globalProps, feed] = await Promise.all([
+            this.isHardforkLive(CONVERSION_LIMITS_HARDFORK),
+            this.proxy.database.findAccounts([name, DPF_TREASURY_ACCOUNT]),
+            this.getDynamicGlobalProperties(),
+            this.getFeedHistory(),
+        ]);
+        const row = (wanted) => rows.find((r) => r && r.name === wanted) || null;
+        return {
+            globalProps,
+            feed,
+            limited,
+            limits: limited
+                ? conversionLimitsOf({ account: row(name), treasury: row(DPF_TREASURY_ACCOUNT), globalProps, feed })
+                : null,
+        };
     }
 }
 
@@ -6121,14 +6205,19 @@ function withRewardExtension(options) {
  *     caller's may have lowered the payout ceiling or the PXS percent);
  *   - a comment created here without any is followed by one: the defaults
  *     (NEW_COMMENT_PAYOUT) and the beneficiary.
+ * The comments of a `restricted` author are left as they are: the chain takes
+ * no beneficiaries from it. Those that the caller names itself stay, for the
+ * chain to refuse: they are not dropped without a word.
  * Idempotent; the caller's operation objects are not modified.
  *
  * @param {Array<[string, object]>} operations
  * @param {Set<string>} created — commentKey()s of the bundle's `comment`
  *        operations that are not on chain yet
+ * @param {Set<string>} [restricted] — accounts on the transfer blacklist of
+ *        the witnesses
  * @returns {Array<[string, object]>}
  */
-function applyRewardBeneficiary(operations, created) {
+function applyRewardBeneficiary(operations, created, restricted = new Set()) {
     const optioned = new Set();  // comments the bundle has a comment_options for
     const covered = new Set();   // comments whose beneficiaries the bundle sets
     for (const entry of operations) {
@@ -6144,7 +6233,9 @@ function applyRewardBeneficiary(operations, created) {
         const options = commentOptionsData(entry);
         if (options) {
             const key = commentKey(options.author, options.permlink);
-            if (beneficiariesExtensionIndex(options) >= 0 || (created.has(key) && !covered.has(key))) {
+            if (restricted.has(normalizeAccount(options.author))) {
+                out.push(entry);
+            } else if (beneficiariesExtensionIndex(options) >= 0 || (created.has(key) && !covered.has(key))) {
                 covered.add(key);
                 out.push(['comment_options', withRewardExtension(options)]);
             } else {
@@ -6155,7 +6246,7 @@ function applyRewardBeneficiary(operations, created) {
         out.push(entry);
         const comment = Array.isArray(entry) && entry[0] === 'comment' && entry[1] && typeof entry[1] === 'object'
             ? entry[1] : null;
-        if (!comment) continue;
+        if (!comment || restricted.has(normalizeAccount(comment.author))) continue;
         const key = commentKey(comment.author, comment.permlink);
         if (!created.has(key) || optioned.has(key) || covered.has(key)) continue;
         covered.add(key);
@@ -8512,6 +8603,7 @@ class BroadcastAPI {
             return await this.proxy.client.call('condenser_api', 'broadcast_transaction_synchronous', [tx]);
         } catch (e) {
             console.warn('[BroadcastAPI] broadcast_transaction_synchronous failed:', e.message);
+            explainRefusal(e);
             throw e;
         }
     }

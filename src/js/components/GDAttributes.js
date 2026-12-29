@@ -8,6 +8,7 @@ import Tooltip from "@material-ui/core/Tooltip";
 import BlockViewer from "./BlockViewer";
 import timeAgo from "../utils/TimeAgo";
 import { gatedInterval } from "../utils/visibility";
+import { supplyLimitText } from "../utils/conversionTexts";
 
 import { t, tnode, getLocaleCode } from "../utils/text";
 
@@ -751,7 +752,7 @@ class GDAttributes extends React.PureComponent {
                         </Tooltip>
                         <Tooltip title={
                                       <div className={classes.tooltip}>
-                                         {t("components.gdattributes.pixasupra_acts_as_debt_of_the_blockchain")}
+                                         {t("components.gdattributes.pixasupra_acts_as_debt_of_the_blockchain", { limit: supplyLimitText(globalProps) })}
                                      </div>
                                  } interactive arrow>
                             <div className={classes.boxLarge}>

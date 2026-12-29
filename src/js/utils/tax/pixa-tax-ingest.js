@@ -473,6 +473,17 @@ const HANDLERS = {
     } : null;
   },
 
+  // PXS that come back from that request (hardfork 32): what its fill did not
+  // use, or all of them when it was not filled. The fill books what it used.
+  convert_request_returned: (op, cfg) => {
+    if (op.owner && op.owner !== cfg.account) return null;
+    const a = parseAsset(op.amount, cfg);
+    return a ? {
+      category: "request_convert_returned",
+      legs: [{ asset: a.asset, amount: a.amount, direction: "in" }]
+    } : null;
+  },
+
   // Collateralized PXA→PXS conversion request (PXA collateral committed). PXS is
   // credited immediately (collateralized_convert_immediate_conversion); excess
   // collateral returns at fill_collateralized_convert_request, where we book the swap.

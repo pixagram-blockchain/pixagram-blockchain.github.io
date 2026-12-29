@@ -19,7 +19,7 @@ import ErrorOutlineRounded from "@material-ui/icons/ErrorOutlineRounded";
 import useLiveTimeAgo from "../hooks/useLiveTimeAgo";
 import { usePrices } from "../hooks/usePrices";
 import * as actions from "../actions/utils";
-import { t, tk, tx, useLanguage } from "../utils/text";
+import { t, errorText, tk, tx, useLanguage } from "../utils/text";
 import { link } from "../utils/link";
 import { profilePath } from "../utils/constants";
 import { formatAmount, formatDate, formatDateTime, formatInteger, formatWorth } from "../utils/numberFormat";
@@ -447,7 +447,7 @@ export function usePostNft({ api, account, data, active, onMinted }) {
                 : t("components.post_nft.edition_withdrawn", { edition }), 4000);
         } catch (e) {
             console.warn("[PostNft] unlist failed:", e && e.message);
-            actions.trigger_snackbar((e && e.message) || t("components.nft_action_dialog.failed"), 7000);
+            actions.trigger_snackbar(errorText(e, t("components.nft_action_dialog.failed")), 7000);
         }
         patch(k, (s) => ({ ...s, busy: "" }));
     }, [api, patch]); // eslint-disable-line react-hooks/exhaustive-deps

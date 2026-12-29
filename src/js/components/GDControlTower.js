@@ -31,6 +31,8 @@ import { LabelList } from "recharts/lib/component/LabelList";
 
 import { withLanguage } from "../utils/withLanguage";
 import { towerGet, towerSeries, nowSec, fmtCompact, fmtInt, fmtNum, fmtPct, fmtSignedPct, fmtAgo } from "../utils/tower";
+import { supplyLimitOf } from "../utils/market";
+import { supplyLimitText } from "../utils/conversionTexts";
 import {
     tr, trf, Card, Tile, Pill, Meter, Empty, Skeleton, Visible, ChartTip, Legend, GlyphTile, Heatmap,
     SERIES, AXIS, GRID, BAR_CURSOR, BAR, HBAR, stackShape, axisTick, bucketLabel, fillBuckets, newestOnly, fmtDate,
@@ -77,12 +79,13 @@ const GOALS = [
     {
         id: "debt-ratio",
         title: () => tr(K + "goal_debt", "Keep PXS below the stop-print line"),
-        description: () => tr(K + "goal_debt_desc", "Above 20% of virtual supply, content rewards stop being paid in PXS."),
-        read: ({ ov }) => {
+        description: ({ chain }) => trf(K + "goal_debt_desc", "Above {limit} of virtual supply, content rewards stop being paid in PXS.", { limit: supplyLimitText(chain) }),
+        read: ({ ov, chain }) => {
             const r = ov && ov.supply ? ov.supply.pxs_debt_ratio : null;
-            if (r == null) return null;
+            if (r == null || !chain) return null;
             // Progress = headroom left under the line; done while below it.
-            return { current: Math.max(0, 0.2 - r), target: 0.2, done: r < 0.2, text: `${fmtPct(r, 1)} / ${fmtPct(0.2, 0)}` };
+            const limit = supplyLimitOf(chain) / 100;
+            return { current: Math.max(0, limit - r), target: limit, done: r < limit, text: `${fmtPct(r, 1)} / ${fmtPct(limit, 0)}` };
         }
     },
     {
@@ -483,7 +486,7 @@ const SECTION_DATA = {
 
 class GDControlTower extends React.PureComponent {
     // `localSection` is the open section when no parent drives it (no onSectionChange).
-    state = { loading: true, d: {}, localSection: null };
+    state = { loading: true, d: {}, chain: null, localSection: null };
     root = React.createRef();
     seq = 0;
 
@@ -542,6 +545,7 @@ class GDControlTower extends React.PureComponent {
             keys.forEach((k, i) => (d[k] = values[i]));
             this.setState({ d, loading: false });
         });
+        this._loadChain();
     }
 
     /** Every request the view can make, as functions, so a section starts only its own. */
@@ -565,6 +569,15 @@ class GDControlTower extends React.PureComponent {
             ...this._witnessJobs(soft)
         };
     }
+
+    // The limit on the PXS supply is the chain's. It is read on its own: a node that does not answer holds none
+    // of the Tower's figures back, and what it last answered stays.
+    _loadChain = async () => {
+        try {
+            const chain = await this.props.api.globals.getDynamicGlobalProperties();
+            if (chain) this.setState({ chain });
+        } catch (e) { /* the next poll asks again */ }
+    };
 
     /** Witness activity over the last 30 days (day buckets) and the witness gauges, cached 5 minutes. */
     _witnessJobs(soft) {
@@ -791,7 +804,7 @@ class GDControlTower extends React.PureComponent {
             <div className={classes.tiles}>
                 <Tile label={tr(K + "account_fee", "Account creation fee")} value={fee == null ? "–" : fmtCompact(fee)} unit="PIXA" sub={tr(K + "median_of_witnesses", "median of the witnesses")} loading={l} />
                 <Tile label={tr(K + "max_block", "Maximum block size")} value={blockSize ? fmtCompact(blockSize / 1048576, 1) : "–"} unit="MiB" sub={tr(K + "voted_by_witnesses", "voted by witnesses")} loading={l} />
-                <Tile label={tr(K + "debt_ratio", "PXS debt ratio")} value={s ? fmtPct(s.pxs_debt_ratio, 1) : "–"} sub={tr(K + "stop_print_at", "printing stops at 20%")} loading={l} />
+                <Tile label={tr(K + "debt_ratio", "PXS debt ratio")} value={s ? fmtPct(s.pxs_debt_ratio, 1) : "–"} sub={trf(K + "stop_print_at", "printing stops at {limit}", { limit: supplyLimitText(this.state.chain) })} loading={l} />
                 <Tile label={tr(K + "feed", "Price feed")} value={s && s.feed_pixa_per_pxs ? fmtNum(s.feed_pixa_per_pxs, 3) : "–"} unit="PIXA/PXS" sub={tr(K + "median_feed", "median of the elected witnesses")} loading={l} />
                 <Tile label={tr(K + "vests_ratio", "PIXA per VESTS")} value={s ? fmtNum(s.vests_ratio, 6) : "–"} sub={tr(K + "no_stake_yield", "flat: no yield on stake")} loading={l} />
                 <Tile label={tr(K + "curation_share", "Curation share")} value={cur == null ? "–" : fmtPct(cur, 0)} sub={tr(K + "curation_expected", "observed yesterday; 40% expected")} loading={l} />
@@ -804,12 +817,13 @@ class GDControlTower extends React.PureComponent {
 
     /** Each goal with its live reading (null while its data is missing), its progress, and whether it is met. */
     _goalResults() {
-        const { d } = this.state;
-        const ctx = { gov: d.gov, ov: d.ov, treasury: d.treasury, stickiness: d.stickiness };
+        const { d, chain } = this.state;
+        const ctx = { gov: d.gov, ov: d.ov, chain, treasury: d.treasury, stickiness: d.stickiness };
         return GOALS.map((goal) => {
             const r = goal.read(ctx);
             return {
                 goal,
+                description: goal.description(ctx),
                 r,
                 progress: r ? Math.max(0, Math.min(1, r.current / r.target)) : 0,
                 done: r ? (r.done !== undefined ? r.done : r.current >= r.target) : false
@@ -821,7 +835,7 @@ class GDControlTower extends React.PureComponent {
         const { classes } = this.props;
         return (
             <div className={classes.goals}>
-                {this._goalResults().map(({ goal, r, progress, done }) => {
+                {this._goalResults().map(({ goal, description, r, progress, done }) => {
                     return (
                         <div key={goal.id} className={classes.goalCard}>
                             <div className={classes.goalHeader}>
@@ -831,7 +845,7 @@ class GDControlTower extends React.PureComponent {
                                     </span>
                                     <div style={{ minWidth: 0 }}>
                                         <Typography className={classes.goalTitle}>{goal.title()}</Typography>
-                                        <Typography className={classes.goalDescription}>{goal.description()}</Typography>
+                                        <Typography className={classes.goalDescription}>{description}</Typography>
                                     </div>
                                 </div>
                                 <Pill level={!r ? "muted" : done ? "ok" : "amber"} icon={false}>
@@ -1449,7 +1463,7 @@ class GDControlTower extends React.PureComponent {
                 const fee = d.fee && d.fee[0] ? d.fee[0].value : null;
                 return (
                     <>
-                        {figure(s ? fmtPct(s.pxs_debt_ratio, 1) : "–", null, `${tr(K + "debt_ratio", "PXS debt ratio")} · ${tr(K + "stop_print_at", "printing stops at 20%")}`)}
+                        {figure(s ? fmtPct(s.pxs_debt_ratio, 1) : "–", null, `${tr(K + "debt_ratio", "PXS debt ratio")} · ${trf(K + "stop_print_at", "printing stops at {limit}", { limit: supplyLimitText(this.state.chain) })}`)}
                         {facts([
                             [tr(K + "feed", "Price feed"), s && s.feed_pixa_per_pxs ? `${fmtNum(s.feed_pixa_per_pxs, 3)} PIXA/PXS` : "–"],
                             [tr(K + "account_fee", "Account creation fee"), fee == null ? "–" : `${fmtCompact(fee)} PIXA`]

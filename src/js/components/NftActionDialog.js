@@ -14,7 +14,7 @@ import CircularProgress from "@material-ui/core/CircularProgress";
 import PixaSupra from "../icons/PixaSupra";
 import * as actions from "../actions/utils";
 import { usePrices } from "../hooks/usePrices";
-import { t, useLanguage } from "../utils/text";
+import { t, errorText, useLanguage } from "../utils/text";
 import { formatAmount, formatWorth } from "../utils/numberFormat";
 import { accountNameOf } from "../utils/reblog";
 import {
@@ -346,7 +346,7 @@ function NftActionDialogInner({ classes, open, onClose, api, account, action, on
             }
         } catch (e) {
             console.warn("[NftActionDialog] " + kind + " failed:", e && e.message);
-            actions.trigger_snackbar((e && e.message) || t("components.nft_action_dialog.failed"), 7000);
+            actions.trigger_snackbar(errorText(e, t("components.nft_action_dialog.failed")), 7000);
             release();
             return;
         }

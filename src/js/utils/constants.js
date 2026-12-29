@@ -653,6 +653,11 @@ export const UTC_OFFSET_PER_COUNTRIES = {
 // never lives in a component again and the files cannot drift apart.
 export const PROPOSALS_PORTAL = Object.freeze({ name: "proposals", id: "portal-156480" });
 
+// The account of the Decentralized Pixa Fund, which pays the proposals. dpixa
+// does not expose it; the chain names it in every hourly `dhf_funding` virtual
+// op and in the `proposal_fee` op ({ treasury: "pixa.omnibus" }).
+export const DPF_TREASURY_ACCOUNT = "pixa.omnibus";
+
 // The eight topical portals, in display order: the drawer's governance grid
 // and the Disruptions grid render exactly this sequence, after the
 // proposals row.

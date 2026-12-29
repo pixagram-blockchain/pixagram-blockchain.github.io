@@ -1069,6 +1069,7 @@ function renderMovements(ctx, movements) {
     power_down: () => tr.t("components.pixa_wallet_taxes_dialog.movement_power_down_unstaked"),
     request_powerdown: () => tr.t("components.pixa_wallet_taxes_dialog.movement_power_down_request"),
     request_convert: () => tr.t("components.pixa_wallet_taxes_dialog.movement_conversion_request"),
+    request_convert_returned: () => tr.t("components.wallet_history.pxs_returned"),
     request_collateralized: () => tr.t("components.pixa_wallet_taxes_dialog.movement_collateralized_request"),
     immediate_conversion: () => tr.t("components.pixa_wallet_taxes_dialog.movement_collateralized_immediate_leg"),
     to_own_exchange: () => tr.t("components.pixa_wallet_taxes_dialog.movement_sent_to_your_exchange"),

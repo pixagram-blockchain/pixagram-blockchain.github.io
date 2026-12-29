@@ -111,7 +111,7 @@ import VpnKeyIcon from "@material-ui/icons/VpnKey";
 import { validateUsername, generateMnemonic, generateMasterKey, generatePDF, backupPdfOptions } from "../utils/BackUpWallet3";
 import * as actions from "../actions/utils";
 
-import { t, useLanguage, getLanguage, getLocaleCode } from "../utils/text";
+import { t, errorText, useLanguage, getLanguage, getLocaleCode } from "../utils/text";
 import { floorTo } from "../utils/amount";
 
 // =============================================================================
@@ -521,6 +521,7 @@ function normalizeFee(raw, fallback = "3.000 " + SYM_PXA) {
 
 function extractErrorMessage(error) {
     if (!error) return "";
+    if (error.errorKey) return errorText(error);
     return (
         (error.jse_info && error.jse_info.stack && error.jse_info.stack[0] && error.jse_info.stack[0].format) ||
         (error.data && error.data.stack && error.data.stack[0] && error.data.stack[0].format) ||

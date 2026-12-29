@@ -642,6 +642,7 @@ function getOperationUser(opTuple) {
         case "fill_order":               return data.current_owner;
         case "convert":                  return data.owner;
         case "collateralized_convert":   return data.owner;
+        case "convert_request_returned": return data.owner;
         case "custom_json":
             return (data.required_posting_auths && data.required_posting_auths[0])
                 || (data.required_auths && data.required_auths[0])

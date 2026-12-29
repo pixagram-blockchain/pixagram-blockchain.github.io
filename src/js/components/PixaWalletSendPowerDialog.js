@@ -19,7 +19,7 @@ import Tooltip from "@material-ui/core/Tooltip";
 import CircularProgress from "@material-ui/core/CircularProgress";
 
 import { T } from "../utils/T";
-import { t } from "../utils/text";
+import { t, errorText } from "../utils/text";
 import { formatAmount, formatNumber, resolveLocale } from "../utils/numberFormat";
 
 import { withLanguage } from "../utils/withLanguage";
@@ -300,7 +300,7 @@ class PixaWalletSendPowerDialog extends React.PureComponent {
             }
             this.setState({_confirm_success: 2}, () => this.forceUpdate());
         } catch (err) {
-            this.setState({_confirm_success: 0, _confirm_error: err.message || t("components.pixa_wallet_send_power_dialog.transfer_failed")}, () => this.forceUpdate());
+            this.setState({_confirm_success: 0, _confirm_error: errorText(err, t("components.pixa_wallet_send_power_dialog.transfer_failed"))}, () => this.forceUpdate());
         }
     };
 

@@ -35,6 +35,8 @@ import { withLanguage } from "../utils/withLanguage";
 import {
     towerGet, towerSeries, PERIODS, nowSec, sumWindows, pivot, fmtCompact, fmtInt, fmtNum, fmtPct, fmtAgo
 } from "../utils/tower";
+import { supplyLimitOf } from "../utils/market";
+import { supplyLimitText, taperText } from "../utils/conversionTexts";
 import {
     tr, trf, Card, Tile, ChartTip, Legend, Pill, Switch, Empty, Skeleton, Meter, Visible,
     SERIES, AXIS, GRID, CURSOR, BAR_CURSOR, ACTIVE_DOT, INK, BAR, stackShape, niceScale, tickFormat, axisTick, bucketLabel, fillBuckets, newestOnly,
@@ -393,7 +395,7 @@ class GDMetrics extends React.PureComponent {
     // `period` is the period the data in `d` was loaded for; `pending` is the one asked for while it loads,
     // so the charts never draw one period's data on another period's time axis.
     // `localSection` is the open section when no parent drives it (no onSectionChange).
-    state = { period: "7d", pending: null, cohortWeeksAgo: 2, loading: true, error: null, d: {}, meta: null, localSection: null };
+    state = { period: "7d", pending: null, cohortWeeksAgo: 2, loading: true, error: null, d: {}, chain: null, meta: null, localSection: null };
     root = React.createRef();
     seq = 0;
 
@@ -479,6 +481,7 @@ class GDMetrics extends React.PureComponent {
             });
         });
         if (open === "chain") this.loadFunnel();
+        if (open === "economy") this._loadChain();
     }
 
     /** Every request the view can make for `period`, as functions, so a section starts only its own. */
@@ -522,6 +525,15 @@ class GDMetrics extends React.PureComponent {
             ...this._extraJobs(soft, period, from, to)
         };
     }
+
+    // The limit on the PXS supply is the chain's. It is read on its own: a node that does not answer holds none
+    // of the Tower's figures back, and what it last answered stays.
+    _loadChain = async () => {
+        try {
+            const chain = await this.props.api.globals.getDynamicGlobalProperties();
+            if (chain) this.setState({ chain });
+        } catch (e) { /* the next poll asks again */ }
+    };
 
     /** Requests of the newer sections, as functions (cached 5 minutes: they move slowly). */
     _extraJobs(soft, period, from0, to0) {
@@ -772,7 +784,7 @@ class GDMetrics extends React.PureComponent {
 
     _renderEconomy() {
         const { classes } = this.props;
-        const { d, period } = this.state;
+        const { d, chain, period } = this.state;
         const s = d.overview ? d.overview.supply : null;
         const g = period === "24h" ? "hour" : "day";
         const xFmt = (b) => bucketLabel(b, g);
@@ -807,7 +819,10 @@ class GDMetrics extends React.PureComponent {
                         wide
                         title={tr(K + "debt_ratio", "PXS debt ratio")}
                         subtitle={s ? fmtPct(s.pxs_debt_ratio, 2) + " " + tr(K + "now", "now") : ""}
-                        info={tr(K + "debt_ratio_info", "PXS supply at the median feed over virtual supply. PXS printing stops above 20%; the haircut applies above 30%.")}
+                        info={[
+                            trf(K + "debt_ratio_info", "PXS supply at the median feed over virtual supply. PXS printing stops above {limit}; the haircut applies above 30%.", { limit: supplyLimitText(chain) }),
+                            taperText(chain),
+                        ].filter(Boolean).join(" ")}
                     >
                         {debt.length > 1 ? (
                             <div className={classes.chart}>
@@ -816,7 +831,7 @@ class GDMetrics extends React.PureComponent {
                                         <CartesianGrid {...GRID} />
                                         <XAxis dataKey="bucket" tickFormatter={xTick} {...AXIS} minTickGap={24} />
                                         <YAxis {...AXIS} domain={[0, 0.32]} tickFormatter={(v) => fmtPct(v, 0)} width={48} />
-                                        <ReferenceLine y={0.2} stroke="#777" strokeDasharray="4 4" label={{ value: tr(K + "stop_print", "stop print"), position: "right", fill: INK.secondary, fontSize: 11 }} />
+                                        {chain ? <ReferenceLine y={supplyLimitOf(chain) / 100} stroke="#777" strokeDasharray="4 4" label={{ value: tr(K + "stop_print", "stop print"), position: "right", fill: INK.secondary, fontSize: 11 }} /> : null}
                                         <ReferenceLine y={0.3} stroke="#aaa" strokeDasharray="4 4" label={{ value: tr(K + "haircut", "haircut"), position: "right", fill: INK.secondary, fontSize: 11 }} />
                                         <Tooltip cursor={CURSOR} content={<ChartTip labelFormatter={xFmt} valueFormatter={(v) => fmtPct(v, 2)} />} />
                                         <Line type="monotone" dataKey="v" name={tr(K + "debt_ratio", "PXS debt ratio")} stroke={SERIES[0].stroke} strokeWidth={2} dot={false} activeDot={ACTIVE_DOT} isAnimationActive={false} />
