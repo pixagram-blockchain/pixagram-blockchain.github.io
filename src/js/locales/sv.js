@@ -3039,7 +3039,6 @@ export default {
             "edit_comment": "Redigera kommentar",
             "delete_comment": "Radera kommentar",
             "loading_replies": "Läser in svar …",
-            "vote_failed": "Röstningen misslyckades",
             "show_replies": "Visa svar ({{numberReplies}})",
             "upvote": "Rösta upp",
             "downvote": "Rösta ner",

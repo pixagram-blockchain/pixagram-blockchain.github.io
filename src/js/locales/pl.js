@@ -3042,7 +3042,6 @@ export default {
             "edit_comment": "Edytuj komentarz",
             "delete_comment": "Usuń komentarz",
             "loading_replies": "Wczytywanie odpowiedzi…",
-            "vote_failed": "Głosowanie nie powiodło się",
             "show_replies": "Pokaż odpowiedzi ({{numberReplies}})",
             "upvote": "Głosuj za",
             "downvote": "Głosuj przeciw",

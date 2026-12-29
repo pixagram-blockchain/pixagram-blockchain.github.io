@@ -3039,7 +3039,6 @@ export default {
             "edit_comment": "Muokkaa kommenttia",
             "delete_comment": "Poista kommentti",
             "loading_replies": "Ladataan vastauksia…",
-            "vote_failed": "Äänestys epäonnistui",
             "show_replies": "Näytä vastaukset ({{numberReplies}})",
             "upvote": "Äänestä ylös",
             "downvote": "Äänestä alas",

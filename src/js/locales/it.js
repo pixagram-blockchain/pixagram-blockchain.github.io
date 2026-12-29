@@ -3040,7 +3040,6 @@ export default {
             "edit_comment": "Modifica il commento",
             "delete_comment": "Elimina il commento",
             "loading_replies": "Caricamento delle risposte…",
-            "vote_failed": "Voto non riuscito",
             "show_replies": "Mostra le risposte ({{numberReplies}})",
             "upvote": "Vota positivamente",
             "downvote": "Vota negativamente",

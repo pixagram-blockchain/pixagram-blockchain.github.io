@@ -504,7 +504,7 @@ class VoteWeightDialog extends React.PureComponent {
     // ── Actions ──────────────────────────────────────────────────────────
 
     _handleConfirm = async () => {
-        const { onBroadcast, onClose } = this.props;
+        const { onBroadcast, onClose, onLateError } = this.props;
         const { weight } = this.state;
         if (typeof onBroadcast !== "function") return;
         this.setState({ broadcasting: true, error: null });
@@ -515,6 +515,11 @@ class VoteWeightDialog extends React.PureComponent {
             this._closed = true;
             if (typeof onClose === "function") onClose();
         } catch (e) {
+            // The prompt for the key took this dialog's place: nobody sees its error.
+            if (this._unmounted) {
+                if (typeof onLateError === "function") onLateError(e);
+                return;
+            }
             this.setState({ broadcasting: false, error: e.message || tk("components.vote_weight_dialog.broadcast_failed") });
         }
     };

@@ -73,9 +73,7 @@ export async function screenPicture(source, size) {
 }
 
 // The messages explain why a picture just vanished, which the shell's ~2 s
-// snackbar doesn't leave time to read. Index's SNACKBAR handler honours
-// `duration` (actions.trigger_snackbar sends its hold time under another name,
-// so it would be ignored there), hence the direct dispatch.
+// snackbar doesn't leave time to read.
 const SNACKBAR_MS = 6000;
 const MESSAGES = {
     [SCREEN.MATURE]: "components.store_policy.mature_content_not_allowed",
@@ -86,7 +84,7 @@ const MESSAGES = {
 /** The snackbar for a refused picture or description. */
 export function notifyStoreGate(outcome) {
     const message = t(MESSAGES[outcome] || MESSAGES[SCREEN.MATURE]);
-    const send = () => dispatcher.dispatch({ type: "SNACKBAR", data: { message, duration: SNACKBAR_MS } });
+    const send = () => dispatcher.dispatch({ type: "SNACKBAR", data: { message, auto_hide_duration: SNACKBAR_MS } });
     if (dispatcher.isDispatching()) setTimeout(send, 10);
     else send();
 }

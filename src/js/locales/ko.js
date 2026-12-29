@@ -3041,7 +3041,6 @@ export default {
             "edit_comment": "댓글 편집",
             "delete_comment": "댓글 삭제",
             "loading_replies": "답글을 불러오는 중…",
-            "vote_failed": "투표에 실패했습니다",
             "show_replies": "답글 보기({{numberReplies}})",
             "upvote": "추천",
             "downvote": "비추천",

@@ -3041,7 +3041,6 @@ export default {
             "edit_comment": "टिप्पणी संपादित करें",
             "delete_comment": "टिप्पणी हटाएँ",
             "loading_replies": "उत्तर लोड हो रहे हैं…",
-            "vote_failed": "वोट विफल",
             "show_replies": "उत्तर दिखाएँ ({{numberReplies}})",
             "upvote": "अपवोट",
             "downvote": "डाउनवोट",

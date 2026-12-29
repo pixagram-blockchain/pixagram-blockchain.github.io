@@ -3049,7 +3049,6 @@ export default {
             "edit_comment": "Επεξεργασία σχολίου",
             "delete_comment": "Διαγραφή σχολίου",
             "loading_replies": "Φόρτωση απαντήσεων…",
-            "vote_failed": "Η ψήφος απέτυχε",
             "show_replies": "Εμφάνιση απαντήσεων ({{numberReplies}})",
             "upvote": "Θετική ψήφος",
             "downvote": "Αρνητική ψήφος",

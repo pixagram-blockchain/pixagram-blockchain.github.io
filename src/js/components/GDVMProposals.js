@@ -28,6 +28,7 @@ import { cssBackgroundImage } from "../utils/safeUrl";
 import { t, getLocaleCode } from "../utils/text";
 
 import { withLanguage } from "../utils/withLanguage";
+import * as actions from "../actions/utils";
 /**
  * Render user-supplied markdown at the correct trust tier.
  *
@@ -1596,6 +1597,10 @@ class GDVMProposals extends React.PureComponent {
             if (this._mounted) this._loadData();
         } catch (e) {
             console.warn('[GDVMProposals] vote toggle failed:', e?.message);
+            // No key given to the prompt is a cancel, not a failure.
+            if (e?.code !== 'KEY_NOT_FOUND') {
+                actions.trigger_snackbar(e?.message || t("components.paper_card.failed_to_vote"), 5000);
+            }
             // Roll back the optimistic change
             if (!this._mounted) return;
             this.setState({ _myVotes: _myVotes }, () => this.forceUpdate());

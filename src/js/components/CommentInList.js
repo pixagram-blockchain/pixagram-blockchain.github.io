@@ -1254,7 +1254,6 @@ class CommentInList extends React.PureComponent {
             })
             .catch((e) => {
                 console.warn('[CommentInList] upvote failed:', e.message);
-                actions.trigger_snackbar(t("components.comment_in_list.vote_failed"));
                 this.setSt4te({ upvoteLoading: false }, () => { this.forceUpdate(); });
             });
     };
@@ -1293,7 +1292,6 @@ class CommentInList extends React.PureComponent {
             })
             .catch((e) => {
                 console.warn('[CommentInList] downvote failed:', e.message);
-                actions.trigger_snackbar(t("components.comment_in_list.vote_failed"));
                 this.setSt4te({ downvoteLoading: false }, () => { this.forceUpdate(); });
             });
     };

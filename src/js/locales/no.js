@@ -3039,7 +3039,6 @@ export default {
             "edit_comment": "Rediger kommentar",
             "delete_comment": "Slett kommentar",
             "loading_replies": "Laster svar …",
-            "vote_failed": "Stemmen mislyktes",
             "show_replies": "Vis svar ({{numberReplies}})",
             "upvote": "Stem opp",
             "downvote": "Stem ned",

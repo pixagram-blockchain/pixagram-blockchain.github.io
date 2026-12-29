@@ -6845,6 +6845,10 @@ class BroadcastAPI {
      * The event payload includes `broadcast(finalWeight)` and `cancel()`
      * callbacks so the dialog can finalise or abort the vote.
      *
+     * A vote sent without that dialog and refused (by the chain, or for want
+     * of a key) emits `vote_failed` { voter, author, permlink, weight, error }
+     * before the promise rejects.
+     *
      * Resolves to a *vote outcome* describing what actually happened, so callers
      * can drive optimistic UI from the real result rather than the weight they
      * passed in (the dialog may cancel, flip the sign, or set the weight to 0):
@@ -6984,13 +6988,29 @@ class BroadcastAPI {
             }
 
             // ── Direct path: broadcast immediately ──
-            const result = await _broadcastVote(weight);
-            return { outcome: classifyVoteOutcome(weight), weight, result };
+            // The weight dialog shows an error itself and stays open; here there
+            // is no dialog, so `vote_failed` lets the UI say why the vote did
+            // not count (Index shows one snackbar, components show none).
+            try {
+                const result = await _broadcastVote(weight);
+                return { outcome: classifyVoteOutcome(weight), weight, result };
+            } catch (e) {
+                if (this.proxy.eventEmitter) {
+                    this.proxy.eventEmitter.emit('vote_failed', {
+                        voter: normalizedVoter,
+                        author: normalizedAuthor,
+                        permlink,
+                        weight,
+                        error: e,
+                    });
+                }
+                throw e;
+            }
         })();
 
         // Register in-flight, clear when settled
         this._inflightVotes.set(voteKey, votePromise);
-        votePromise.finally(() => { this._inflightVotes.delete(voteKey); });
+        votePromise.finally(() => { this._inflightVotes.delete(voteKey); }).catch(() => { /* the caller has it */ });
 
         return votePromise;
     }

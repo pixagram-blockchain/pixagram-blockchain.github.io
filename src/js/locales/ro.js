@@ -3042,7 +3042,6 @@ export default {
             "edit_comment": "Editează comentariul",
             "delete_comment": "Șterge comentariul",
             "loading_replies": "Se încarcă răspunsurile…",
-            "vote_failed": "Vot eșuat",
             "show_replies": "Arată răspunsurile ({{numberReplies}})",
             "upvote": "Votează pozitiv",
             "downvote": "Votează negativ",

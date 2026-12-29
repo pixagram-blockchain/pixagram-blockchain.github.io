@@ -3041,7 +3041,6 @@ export default {
             "edit_comment": "编辑评论",
             "delete_comment": "删除评论",
             "loading_replies": "正在加载回复…",
-            "vote_failed": "投票失败",
             "show_replies": "显示回复（{{numberReplies}}）",
             "upvote": "点赞",
             "downvote": "点踩",

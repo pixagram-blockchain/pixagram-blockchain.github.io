@@ -3041,7 +3041,6 @@ export default {
             "edit_comment": "コメントを編集",
             "delete_comment": "コメントを削除",
             "loading_replies": "返信を読み込んでいます…",
-            "vote_failed": "投票に失敗しました",
             "show_replies": "返信を表示（{{numberReplies}}）",
             "upvote": "高評価",
             "downvote": "低評価",
