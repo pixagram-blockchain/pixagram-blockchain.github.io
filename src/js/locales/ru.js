@@ -2189,6 +2189,23 @@ export default {
             "broadcast_properties": "Отправить параметры",
             "in_n_blocks_time": "через %n {{{_plurals.block}}} ≈ {{time}}"
         },
+        "witness_blacklist_panel": {
+            "title": "Чёрные списки",
+            "description": "Аккаунт не может ничего отправить или не может голосовать, пока {{required}} из {{total}} witness, чьи списки учитываются, называют его в одном и том же столбце. Отметьте аккаунт, чтобы назвать его, снимите отметку, чтобы отозвать, затем опубликуйте.",
+            "does_not_count": "Ваш witness сейчас не входит в число тех {{total}}, чьи списки учитываются, поэтому ваши списки пока не действуют.",
+            "account_names": "Аккаунты",
+            "add": "Добавить",
+            "account": "Аккаунт",
+            "no_transfers": "Без переводов",
+            "no_votes": "Без голосов",
+            "restricted": "ОГРАНИЧЕН",
+            "restricted_until": "ОГРАНИЧЕН ДО {{date}}",
+            "nobody_named": "Пока не назван ни один аккаунт.",
+            "show_more": "Показать ещё",
+            "no_such_account": "Нет такого аккаунта: {{names}}",
+            "publish": "Опубликовать мои списки",
+            "published": "Ваши списки опубликованы."
+        },
         "governance_dialog": {
             "viability_management": "Управление жизнеспособностью",
             "take_actions": "Действовать",

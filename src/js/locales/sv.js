@@ -2185,6 +2185,23 @@ export default {
             "broadcast_properties": "Sänd ut egenskaper",
             "in_n_blocks_time": "om %n {{{_plurals.block}}} ≈ {{time}}"
         },
+        "witness_blacklist_panel": {
+            "title": "Svarta listor",
+            "description": "Ett konto kan inte skicka något, eller inte rösta, så länge {{required}} av de {{total}} witnesses som räknas anger det i samma kolumn. Markera ett konto för att ange det, avmarkera det för att ta tillbaka det och publicera sedan.",
+            "does_not_count": "Din witness är inte en av de {{total}} som räknas just nu, så dina listor har ingen verkan för tillfället.",
+            "account_names": "Konton",
+            "add": "Lägg till",
+            "account": "Konto",
+            "no_transfers": "Inga överföringar",
+            "no_votes": "Inga röster",
+            "restricted": "BEGRÄNSAT",
+            "restricted_until": "BEGRÄNSAT FRAM TILL {{date}}",
+            "nobody_named": "Inget konto är angivet än.",
+            "show_more": "Visa mer",
+            "no_such_account": "Kontot finns inte: {{names}}",
+            "publish": "Publicera mina listor",
+            "published": "Dina listor är publicerade."
+        },
         "governance_dialog": {
             "viability_management": "Livskraftsstyrning",
             "take_actions": "Agera",

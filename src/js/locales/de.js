@@ -2186,6 +2186,23 @@ export default {
             "broadcast_properties": "Eigenschaften übertragen",
             "in_n_blocks_time": "noch %n {{{_plurals.block}}} ≈ {{time}}"
         },
+        "witness_blacklist_panel": {
+            "title": "Sperrlisten",
+            "description": "Ein Konto kann nichts mehr versenden oder nicht mehr abstimmen, solange {{required}} der {{total}} zählenden Witnesses es in derselben Spalte nennen. Setze ein Häkchen, um ein Konto zu nennen, entferne es, um es zurückzunehmen, und veröffentliche dann.",
+            "does_not_count": "Dein Witness gehört gerade nicht zu den {{total}}, die zählen. Deine Listen haben deshalb im Moment keine Wirkung.",
+            "account_names": "Konten",
+            "add": "Hinzufügen",
+            "account": "Konto",
+            "no_transfers": "Keine Überweisungen",
+            "no_votes": "Keine Stimmen",
+            "restricted": "GESPERRT",
+            "restricted_until": "GESPERRT BIS {{date}}",
+            "nobody_named": "Bisher ist kein Konto genannt.",
+            "show_more": "Mehr anzeigen",
+            "no_such_account": "Kein solches Konto: {{names}}",
+            "publish": "Meine Listen veröffentlichen",
+            "published": "Deine Listen sind veröffentlicht."
+        },
         "governance_dialog": {
             "viability_management": "Viability Management",
             "take_actions": "Aktiv werden",

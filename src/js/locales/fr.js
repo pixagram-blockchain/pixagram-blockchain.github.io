@@ -2366,6 +2366,23 @@ export default {
             "broadcast_properties": "Diffuser les propriétés",
             "in_n_blocks_time": "dans %n {{{_plurals.block}}} ≈ {{time}}"
         },
+        "witness_blacklist_panel": {
+            "title": "Listes noires",
+            "description": "Un compte ne peut plus rien envoyer, ou ne peut plus voter, tant que {{required}} des {{total}} witnesses qui comptent le désignent dans la même colonne. Cochez un compte pour le désigner, décochez-le pour le retirer, puis publiez.",
+            "does_not_count": "Votre witness ne fait pas partie des {{total}} qui comptent en ce moment : vos listes sont pour l'instant sans effet.",
+            "account_names": "Comptes",
+            "add": "Ajouter",
+            "account": "Compte",
+            "no_transfers": "Pas de transferts",
+            "no_votes": "Pas de votes",
+            "restricted": "RESTREINT",
+            "restricted_until": "RESTREINT JUSQU'AU {{date}}",
+            "nobody_named": "Aucun compte n'est désigné pour le moment.",
+            "show_more": "Afficher plus",
+            "no_such_account": "Ce compte n'existe pas : {{names}}",
+            "publish": "Publier mes listes",
+            "published": "Vos listes sont publiées."
+        },
         "governance_dialog": {
             "viability_management": "Gestion de viabilité",
             "take_actions": "Passer à l’action",

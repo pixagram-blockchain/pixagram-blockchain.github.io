@@ -1,6 +1,7 @@
 import * as React from "preact/compat";
 import timeAgo from '../utils/TimeAgo';
 import AmountInput from './AmountInput';
+import WitnessBlacklistPanel from './WitnessBlacklistPanel';
 
 import withStyles from "@material-ui/core/styles/withStyles";
 import DialogContent from "@material-ui/core/DialogContent";
@@ -1374,6 +1375,9 @@ class GDVMWitnesses extends React.PureComponent {
 
         this._loadSelfWitness(api, account).then((selfWitness) => {
             if (!fresh()) return;
+            // No record is also what a read that failed looks like. The one on
+            // screen stays then, with what is typed and ticked in its panels.
+            if (!selfWitness && !accountChanged && this.state._selfWitness) return;
             // Seed the editable URL field from the witness's current on-chain
             // `url` so re-broadcasting "as is" doesn't accidentally blank out a
             // previously-set value. The read-only parameters are seeded from
@@ -1917,6 +1921,9 @@ class GDVMWitnesses extends React.PureComponent {
                     onUrlChange={this._handlePropsUrlChange}
                     onBroadcast={this._handleBroadcastWitnessProps}
                 />
+                {_selfWitness && _currentAccount ? (
+                    <WitnessBlacklistPanel key={_currentAccount} api={this.props.api} account={_currentAccount} />
+                ) : null}
                 <Typography className={classes.sectionTitle}>
                     {t("words.top_witnesses")}
                 </Typography>

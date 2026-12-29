@@ -2188,6 +2188,23 @@ export default {
             "broadcast_properties": "Транслювати властивості",
             "in_n_blocks_time": "через %n {{{_plurals.block}}} ≈ {{time}}"
         },
+        "witness_blacklist_panel": {
+            "title": "Чорні списки",
+            "description": "Акаунт не може нічого надіслати або не може голосувати, доки {{required}} із {{total}} witness, чиї списки враховуються, називають його в тому самому стовпці. Позначте акаунт, щоб назвати його, зніміть позначку, щоб відкликати, а потім опублікуйте.",
+            "does_not_count": "Ваш witness зараз не входить до {{total}}, які враховуються, тому ваші списки поки що не діють.",
+            "account_names": "Акаунти",
+            "add": "Додати",
+            "account": "Акаунт",
+            "no_transfers": "Без переказів",
+            "no_votes": "Без голосів",
+            "restricted": "ОБМЕЖЕНО",
+            "restricted_until": "ОБМЕЖЕНО ДО {{date}}",
+            "nobody_named": "Поки що не названо жодного акаунта.",
+            "show_more": "Показати більше",
+            "no_such_account": "Немає такого акаунта: {{names}}",
+            "publish": "Опублікувати мої списки",
+            "published": "Ваші списки опубліковано."
+        },
         "governance_dialog": {
             "viability_management": "Управління життєздатністю",
             "take_actions": "Діяти",

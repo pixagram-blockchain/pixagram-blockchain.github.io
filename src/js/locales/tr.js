@@ -2189,6 +2189,23 @@ export default {
             "broadcast_properties": "Özellikleri Yayınla",
             "in_n_blocks_time": "%n {{{_plurals.block}}} içinde ≈ {{time}}"
         },
+        "witness_blacklist_panel": {
+            "title": "Kara listeler",
+            "description": "Sayılan {{total}} witness'tan {{required}} tanesi aynı sütunda adını verdiği sürece bir hesap dışarıya hiçbir şey gönderemez ya da oy veremez. Bir hesabı listeye almak için işaretle, geri çekmek için işareti kaldır, sonra yayımla.",
+            "does_not_count": "Witness'ın şu anda sayılan {{total}} witness arasında değil, bu yüzden listelerin şimdilik etkisiz.",
+            "account_names": "Hesaplar",
+            "add": "Ekle",
+            "account": "Hesap",
+            "no_transfers": "Transfer yok",
+            "no_votes": "Oy yok",
+            "restricted": "KISITLI",
+            "restricted_until": "ŞU TARİHE KADAR KISITLI: {{date}}",
+            "nobody_named": "Henüz adı verilen hesap yok.",
+            "show_more": "Daha fazla göster",
+            "no_such_account": "Böyle bir hesap yok: {{names}}",
+            "publish": "Listelerimi yayımla",
+            "published": "Listelerin yayımlandı."
+        },
         "governance_dialog": {
             "viability_management": "Yaşayabilirlik Yönetimi",
             "take_actions": "Harekete Geç",

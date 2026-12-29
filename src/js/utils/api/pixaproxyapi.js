@@ -341,7 +341,20 @@
  *   - getFiatRate() gives 0, no longer 1, while the rate is not known: a
  *     figure in USD was printed under the code of another currency.
  *
- * @version 4.17.0
+ * v4.18.0: The blacklists of the witnesses (chain hardfork 32,
+ * @pixagram/dpixa 1.10.0).
+ *   - WitnessesAPI#getBlacklists(account): the two lists of a witness next to
+ *     what the witnesses that count name, one row per account. null before
+ *     the hardfork, so the page has nothing to show until it is in force.
+ *   - WitnessesAPI#resolveAccountNames(text): names typed by hand, told apart
+ *     by whether the account exists. The chain refuses a whole list for one
+ *     name that does not.
+ *   - BroadcastAPI#witnessBlacklists(owner, changes): what changes on the two
+ *     lists, signed with the active key. That the hardfork is in force and
+ *     every name exists is checked before the key is asked for: the chain
+ *     would ignore the lists without a word, or refuse them all for one name.
+ *
+ * @version 4.18.0
  *
  * API Groups and Methods:
  *
@@ -510,6 +523,8 @@
  *   - getWitnessCount()
  *   - getActiveWitnesses()
  *   - getWitnessSchedule()
+ *   - getBlacklists(account)                     // { witnesses, required, rows } | null before hardfork 32
+ *   - resolveAccountNames(text)                  // { names, unknown }
  *
  * follow (FollowAPI):
  *   - getFollowers(account, startFollower, type, limit)
@@ -565,6 +580,7 @@
  *   - limitOrderCreate2(params)
  *   - feedPublish(publisher, exchangeRate)
  *   - witnessSetProperties(owner, props)
+ *   - witnessBlacklists(owner, { transfer, vote })  // each { add, remove }: names
  *   - escrowTransfer(params)
  *   - escrowApprove(params)
  *   - escrowDispute(params)
@@ -775,6 +791,7 @@ let getVestingSharePrice = null;
 let getVests = null;
 let VERSION = null;
 let DEFAULT_CHAIN_ID = null;
+let isValidAccountName = null;
 let NETWORK_ID = 128;
 
 /**
@@ -1814,6 +1831,7 @@ export class PixaProxyAPI {
                     VERSION            = mod.VERSION;
                     DEFAULT_CHAIN_ID   = mod.DEFAULT_CHAIN_ID;
                     NETWORK_ID         = mod.NETWORK_ID;
+                    isValidAccountName = mod.isValidAccountName || null;
                     return mod;
                 }),
             ]);
@@ -5697,6 +5715,74 @@ class WitnessesAPI {
             return result?.witnesses || [];
         });
     }
+
+    /**
+     * The two blacklists (hardfork 32), for the page a witness changes its
+     * own on: every account the witness names, and every account a witness
+     * that counts names or that is restricted.
+     *
+     * @param {string} account - the witness
+     * @returns {Promise<{
+     *   witnesses: string[],   // those that count now, up to 21
+     *   required: number,      // how many of them it takes: 17
+     *   rows: Array<{ account: string,
+     *     transfer: { listed: boolean, count: number, restricted: boolean, ends: string|null },
+     *     vote:     { listed: boolean, count: number, restricted: boolean, ends: string|null } }>
+     * } | null>} most named first; null before the hardfork. Throws when the
+     *   node does not answer: that is not the same.
+     */
+    async getBlacklists(account) {
+        const witness = normalizeAccount(account);
+        const blacklist = this.proxy.client.blacklist;   // dpixa 1.10.0 or later
+        if (!witness || !blacklist) return null;
+        if (!await blacklist.isActive()) return null;
+        const lists = ['transfer', 'vote'];
+        const [counting, own, named] = await Promise.all([
+            blacklist.getCountingWitnesses(),
+            Promise.all(lists.map(list => blacklist.getNames(witness, list))),
+            Promise.all(lists.map(list => blacklist.listRestrictions(list))),
+        ]);
+        const rows = new Map();
+        const cell = (name, list) => {
+            if (!rows.has(name)) {
+                const none = () => ({ listed: false, count: 0, restricted: false, ends: null });
+                rows.set(name, { account: name, transfer: none(), vote: none() });
+            }
+            return rows.get(name)[list];
+        };
+        lists.forEach((list, i) => {
+            for (const name of own[i]) cell(name, list).listed = true;
+            for (const r of named[i]) {
+                Object.assign(cell(r.account, list), {
+                    count: Number(r.count) || 0, restricted: r.restricted === true, ends: r.ends || null
+                });
+            }
+        });
+        const weight = (row) => Math.max(row.transfer.count, row.vote.count);
+        return {
+            witnesses: counting.witnesses,
+            required: counting.required,
+            rows: [...rows.values()].sort((a, b) => weight(b) - weight(a) || (a.account < b.account ? -1 : 1))
+        };
+    }
+
+    /**
+     * Account names typed by hand ("@alice, bob"), told apart by whether the
+     * account exists.
+     * @param {string} text
+     * @returns {Promise<{ names: string[], unknown: string[] }>} throws when the node does not answer
+     */
+    async resolveAccountNames(text) {
+        const typed = [...new Set(String(text || '').toLowerCase().split(/[\s,;@]+/).filter(Boolean))];
+        // A name no account can have makes get_accounts fail as a whole.
+        const possible = typed.filter(name => !isValidAccountName || isValidAccountName(name));
+        const found = new Set();
+        for (let i = 0; i < possible.length; i += 100) {
+            const accounts = await this.proxy.client.database.getAccounts(possible.slice(i, i + 100));
+            for (const { name } of accounts || []) found.add(name);
+        }
+        return { names: typed.filter(name => found.has(name)), unknown: typed.filter(name => !found.has(name)) };
+    }
 }
 
 // ============================================
@@ -8017,6 +8103,41 @@ class BroadcastAPI {
         // preferConvenience:false — the op is already built; the
         // witnessSetProperties helper would re-process it.
         return this.proxy._broadcastOperations([builtOp], key, { preferConvenience: false });
+    }
+
+    /**
+     * Change the two blacklists of a witness (hardfork 32).
+     *
+     * The chain wants the block signing key for this, which only the server
+     * of the witness holds. dpixa's blacklist.publish() does it with the
+     * active key, in one transaction: a signing key made for the purpose, the
+     * lists, and the real signing key back. All of it happens or none of it.
+     *
+     * Never queued offline: a list is published now or not at all. dpixa
+     * signs and sends in one go, with two keys, so SIGN_THEN_SEND has no
+     * effect here.
+     *
+     * @param {string} owner - the witness
+     * @param {{ transfer?: { add?: string[], remove?: string[] },
+     *           vote?: { add?: string[], remove?: string[] } }} changes
+     * @returns {Promise<object>} { id, block_num, trx_num }
+     */
+    async witnessBlacklists(owner, changes) {
+        const witness = normalizeAccount(owner);
+        if (!witness) throw new PixaAPIError('Invalid owner', 'INVALID_ACCOUNT');
+        const blacklist = this.proxy.client.blacklist;
+        if (!blacklist) {
+            throw new PixaAPIError('The lists of the witnesses need @pixagram/dpixa 1.10.0 or later', 'NOT_SUPPORTED');
+        }
+        const { transfer, vote } = changes || {};
+        const change = { witness, transfer, vote };
+        await blacklist.check(change);   // before the key is asked for
+
+        // Touch session activity so the auto-lock timer doesn't fire mid-broadcast.
+        this.proxy.sessionManager?.touchActivity?.();
+
+        const key = await this.proxy.keyManager.requestKeyBuffer(witness, 'active');
+        return this.proxy._withPrivateKey(key, (pk) => blacklist.publish(change, pk));
     }
 
     // --- Escrow Operations ---

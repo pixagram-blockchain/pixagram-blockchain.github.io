@@ -2188,6 +2188,23 @@ export default {
             "broadcast_properties": "Transmite proprietățile",
             "in_n_blocks_time": "în %n {{{_plurals.block}}} ≈ {{time}}"
         },
+        "witness_blacklist_panel": {
+            "title": "Liste negre",
+            "description": "Un cont nu poate trimite nimic sau nu poate vota cât timp {{required}} dintre cei {{total}} de witnesses care contează îl indică în aceeași coloană. Bifează un cont ca să-l indici, debifează-l ca să-l retragi, apoi publică.",
+            "does_not_count": "Witness-ul tău nu este acum printre cei {{total}} care contează, așa că listele tale nu au efect deocamdată.",
+            "account_names": "Conturi",
+            "add": "Adaugă",
+            "account": "Cont",
+            "no_transfers": "Fără transferuri",
+            "no_votes": "Fără voturi",
+            "restricted": "RESTRICȚIONAT",
+            "restricted_until": "RESTRICȚIONAT PÂNĂ LA {{date}}",
+            "nobody_named": "Niciun cont nu este indicat încă.",
+            "show_more": "Arată mai mult",
+            "no_such_account": "Acest cont nu există: {{names}}",
+            "publish": "Publică listele mele",
+            "published": "Listele tale sunt publicate."
+        },
         "governance_dialog": {
             "viability_management": "Gestionarea viabilității",
             "take_actions": "Treci la acțiune",

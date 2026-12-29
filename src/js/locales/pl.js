@@ -2188,6 +2188,23 @@ export default {
             "broadcast_properties": "Rozgłoś właściwości",
             "in_n_blocks_time": "za %n {{{_plurals.block}}} ≈ {{time}}"
         },
+        "witness_blacklist_panel": {
+            "title": "Czarne listy",
+            "description": "Konto nie może niczego wysłać albo nie może głosować, dopóki {{required}} z {{total}} liczących się witnessów wskazuje je w tej samej kolumnie. Zaznacz konto, aby je wskazać, odznacz, aby je wycofać, a potem opublikuj.",
+            "does_not_count": "Twój witness nie należy teraz do {{total}} liczących się, więc Twoje listy na razie nie mają skutku.",
+            "account_names": "Konta",
+            "add": "Dodaj",
+            "account": "Konto",
+            "no_transfers": "Bez przelewów",
+            "no_votes": "Bez głosów",
+            "restricted": "OGRANICZONE",
+            "restricted_until": "OGRANICZONE DO {{date}}",
+            "nobody_named": "Nie wskazano jeszcze żadnego konta.",
+            "show_more": "Pokaż więcej",
+            "no_such_account": "Nie ma takiego konta: {{names}}",
+            "publish": "Opublikuj moje listy",
+            "published": "Twoje listy są opublikowane."
+        },
         "governance_dialog": {
             "viability_management": "Zarządzanie żywotnością",
             "take_actions": "Działaj",
