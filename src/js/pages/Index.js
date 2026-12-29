@@ -588,14 +588,27 @@ const DIALOG_REGISTRY = {
     },
     unlock: {
         load: () => import("../components/UnlockKeyDialog"),
-        props: (api, close, options) => ({
-            open: true,
-            api,
-            onClose: () => close(null),
-            onUnlock: (result) => close({ unlocked: true, ...result }),
-            onKeyAdded: (result) => close({ keyAdded: true, ...result }),
-            ...options,
-        }),
+        props: (api, close, { onCancel, onUnlock, onKeyAdded, ...options }) => {
+            // Closed without a PIN or key: whoever waits for it hears so now
+            // (onCancel), not when the wait runs out. The dialog also closes
+            // itself a beat after it reported an answer.
+            let answered = false;
+            const answer = (handler) => (result) => {
+                answered = true;
+                handler(result);
+            };
+            return {
+                open: true,
+                api,
+                onClose: () => {
+                    if (!answered && typeof onCancel === "function") onCancel();
+                    close(null);
+                },
+                onUnlock: answer(onUnlock || ((result) => close({ unlocked: true, ...result }))),
+                onKeyAdded: answer(onKeyAdded || ((result) => close({ keyAdded: true, ...result }))),
+                ...options,
+            };
+        },
         sfxOpen: "state-change_confirm-down",
         sfxClose: "labactive",
     },
@@ -732,8 +745,10 @@ const DIALOG_REGISTRY = {
 // ═════════════════════════════════════════════════════════════════════════════
 // §3 — useDialogManager: single-slot dialog system
 //
-//   Only ONE dialog is ever mounted. Opening a new dialog unmounts the
-//   previous one, freeing its component tree and all captured closures.
+//   Only ONE dialog is ever mounted per slot. Opening a new dialog unmounts
+//   the previous one, freeing its component tree and all captured closures.
+//   There are two slots: the dialogs of the page, and above them the prompts
+//   of the API (PIN, key, vote weight).
 // ═════════════════════════════════════════════════════════════════════════════
 
 const DIALOG_IDLE = { name: null, Component: null, props: null };
@@ -1842,6 +1857,7 @@ function usePixaAPI(apiRef, settingsRef, openDialog, showSnackbar, nodeUrl, onNo
                                 ? tk(data.reasonKey, data.reasonVars)
                                 : (data.reason || tk("components.index.security_check_required")),
                             allowModeSwitch: true,
+                            onCancel: data.cancel,
                             onUnlock: async (result) => {
                                 try {
                                     const keyManager = apiRef.current.keyManager;
@@ -1875,6 +1891,7 @@ function usePixaAPI(apiRef, settingsRef, openDialog, showSnackbar, nodeUrl, onNo
                                 type: data.type
                             }),
                             keyMissing: true,
+                            onCancel: data.cancel,
                             onKeyAdded: async (result) => {
                                 if (data.callback && result.key) {
                                     try { await data.callback(result.key, result.save || false, false); }
@@ -3470,6 +3487,10 @@ function Index({ classes, history, settings: rawSettings }) {
     // ── Dialog manager (single slot) ─────────────────────────────────────
     const dialogs = useDialogManager(apiRef, settingsRef);
     const { dialog, openDialog, closeDialog } = dialogs;
+    // What the API asks for in the middle of an action (PIN, key, vote weight)
+    // has a slot of its own, above the other: the dialog that started the
+    // action stays, with what was typed in it, and can show how it ended.
+    const prompts = useDialogManager(apiRef, settingsRef);
 
     // Resolved node URL, reactive to processedSettings. This — rather than a
     // ref read inside usePixaAPI on mount only — is what lets picking a
@@ -3490,7 +3511,7 @@ function Index({ classes, history, settings: rawSettings }) {
     const apiNodeUrl = (fallbackNode && fallbackNode.url) || configuredNodeUrl;
 
     // ── API lifecycle (populates apiRef) ─────────────────────────────────
-    const { apiReady, apiGeneration, restored } = usePixaAPI(apiRef, settingsRef, openDialog, showSnackbar, apiNodeUrl, onNodeUnreachable);
+    const { apiReady, apiGeneration, restored } = usePixaAPI(apiRef, settingsRef, prompts.openDialog, showSnackbar, apiNodeUrl, onNodeUnreachable);
 
     // ── Active account's profile image → compact drawer opener ───────────
     const menuAvatar = useSessionAvatar(apiRef, apiReady, apiGeneration);
@@ -3841,7 +3862,7 @@ function Index({ classes, history, settings: rawSettings }) {
     // ── Sign-up 30 s after a logged-out Browse on a desktop (§9e) ────────
     // Armed by the SIGNUP_NUDGE event. "Busy": whatever the sign-up must not
     // cover when it comes due — it then waits for the first clear moment.
-    const nudgeBusy = !!meta || !!dialog.name || !page.name || page.name === "home"
+    const nudgeBusy = !!meta || !!dialog.name || !!prompts.dialog.name || !page.name || page.name === "home"
         || isPostUrl(livePathname) || !!tourSteps || search.isOpen || drawerOpen;
     const armSignupNudge = useSignupNudge({
         signedOut,
@@ -4369,6 +4390,7 @@ function Index({ classes, history, settings: rawSettings }) {
                     )}
 
                     <DialogSlot dialog={dialog} />
+                    <DialogSlot dialog={prompts.dialog} />
 
                     <LogoutModal
                         open={logoutOpen}
