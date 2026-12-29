@@ -164,6 +164,7 @@ const formatEnd = (iso) => new Date(`${String(iso).replace(/Z$/, "")}Z`)
     .toLocaleDateString(getLocaleCode(), { dateStyle: "medium" });
 
 const RETRY_MS = 5000;               // a node that was busy is asked again
+const WAIT_MS = 60000;               // and so is one that waits for the hardfork
 
 const EMPTY_DRAFT = Object.freeze({ transfer: new Map(), vote: new Map() });
 
@@ -228,7 +229,10 @@ class WitnessBlacklistPanel extends React.PureComponent {
         if (typeof api?.witnesses?.getBlacklists !== "function") return;
         try {
             const data = await api.witnesses.getBlacklists(account);
-            if (data && this._mounted && gen === this._gen) this.setState({ _data: data });
+            if (!this._mounted || gen !== this._gen) return;
+            if (data) this.setState({ _data: data });
+            // Not in force yet: this page may be open when it starts.
+            else this._retry = setTimeout(this._load, WAIT_MS);
         } catch (e) {
             // What is on screen stays until the node answers.
             console.warn("[WitnessBlacklistPanel] reading the lists failed:", e?.message);
