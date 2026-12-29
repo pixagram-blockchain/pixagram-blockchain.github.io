@@ -2187,6 +2187,23 @@ export default {
             "broadcast_properties": "প্রপার্টি ব্রডকাস্ট করুন",
             "in_n_blocks_time": "%n {{{_plurals.block}}} পরে ≈ {{time}}"
         },
+        "witness_blacklist_panel": {
+            "title": "কালো তালিকা",
+            "description": "গণ্য {{total}} জন witness-এর মধ্যে {{required}} জন একই কলামে কোনো অ্যাকাউন্টের নাম দিলে সেটি কিছু পাঠাতে পারে না, অথবা ভোট দিতে পারে না। নাম দিতে টিক দিন, ফিরিয়ে নিতে টিক তুলে দিন, তারপর প্রকাশ করুন।",
+            "does_not_count": "আপনার witness এখন গণ্য {{total}} জনের মধ্যে নেই, তাই আপনার তালিকাগুলোর আপাতত কোনো প্রভাব নেই।",
+            "account_names": "অ্যাকাউন্ট",
+            "add": "যোগ করুন",
+            "account": "অ্যাকাউন্ট",
+            "no_transfers": "ট্রান্সফার নয়",
+            "no_votes": "ভোট নয়",
+            "restricted": "সীমাবদ্ধ",
+            "restricted_until": "{{date}} পর্যন্ত সীমাবদ্ধ",
+            "nobody_named": "এখনো কোনো অ্যাকাউন্টের নাম দেওয়া হয়নি।",
+            "show_more": "আরও দেখান",
+            "no_such_account": "এমন কোনো অ্যাকাউন্ট নেই: {{names}}",
+            "publish": "আমার তালিকা প্রকাশ করুন",
+            "published": "আপনার তালিকা প্রকাশিত হয়েছে।"
+        },
         "governance_dialog": {
             "viability_management": "সচলতা ব্যবস্থাপনা",
             "take_actions": "পদক্ষেপ নিন",

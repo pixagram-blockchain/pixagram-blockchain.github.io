@@ -2185,6 +2185,23 @@ export default {
             "broadcast_properties": "Lähetä ominaisuudet",
             "in_n_blocks_time": "%n {{{_plurals.block}}} jäljellä ≈ {{time}}"
         },
+        "witness_blacklist_panel": {
+            "title": "Estolistat",
+            "description": "Tili ei voi lähettää mitään tai ei voi äänestää niin kauan kuin {{required}} niistä {{total}} witnessistä, joiden listat lasketaan, nimeää sen samassa sarakkeessa. Nimeä tili rastittamalla se, peru poistamalla rasti ja julkaise sitten.",
+            "does_not_count": "Witnessisi ei ole juuri nyt niiden {{total}} joukossa, joiden listat lasketaan, joten listoillasi ei ole toistaiseksi vaikutusta.",
+            "account_names": "Tilit",
+            "add": "Lisää",
+            "account": "Tili",
+            "no_transfers": "Ei siirtoja",
+            "no_votes": "Ei ääniä",
+            "restricted": "RAJOITETTU",
+            "restricted_until": "RAJOITETTU {{date}} ASTI",
+            "nobody_named": "Yhtään tiliä ei ole vielä nimetty.",
+            "show_more": "Näytä lisää",
+            "no_such_account": "Tiliä ei ole: {{names}}",
+            "publish": "Julkaise listani",
+            "published": "Listasi on julkaistu."
+        },
         "governance_dialog": {
             "viability_management": "Elinkelpoisuuden hallinta",
             "take_actions": "Ryhdy toimeen",

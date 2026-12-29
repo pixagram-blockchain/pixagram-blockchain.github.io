@@ -2187,6 +2187,23 @@ export default {
             "broadcast_properties": "प्रॉपर्टी ब्रॉडकास्ट करें",
             "in_n_blocks_time": "%n {{{_plurals.block}}} में ≈ {{time}}"
         },
+        "witness_blacklist_panel": {
+            "title": "ब्लैकलिस्ट",
+            "description": "जब तक गिने जाने वाले {{total}} में से {{required}} witnesses किसी खाते को एक ही कॉलम में नामित करते हैं, तब तक वह खाता कुछ भी बाहर नहीं भेज सकता, या वोट नहीं दे सकता। नामित करने के लिए खाते पर टिक लगाएँ, वापस लेने के लिए टिक हटाएँ, फिर प्रकाशित करें।",
+            "does_not_count": "आपका witness अभी गिने जाने वाले {{total}} में नहीं है, इसलिए आपकी सूचियों का फ़िलहाल कोई असर नहीं है।",
+            "account_names": "खाते",
+            "add": "जोड़ें",
+            "account": "खाता",
+            "no_transfers": "ट्रांसफ़र नहीं",
+            "no_votes": "वोट नहीं",
+            "restricted": "प्रतिबंधित",
+            "restricted_until": "{{date}} तक प्रतिबंधित",
+            "nobody_named": "अभी तक कोई खाता नामित नहीं है।",
+            "show_more": "और दिखाएँ",
+            "no_such_account": "ऐसा कोई खाता नहीं: {{names}}",
+            "publish": "मेरी सूचियाँ प्रकाशित करें",
+            "published": "आपकी सूचियाँ प्रकाशित हो गई हैं।"
+        },
         "governance_dialog": {
             "viability_management": "व्यवहार्यता प्रबंधन",
             "take_actions": "कार्रवाई करें",

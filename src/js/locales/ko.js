@@ -2187,6 +2187,23 @@ export default {
             "broadcast_properties": "속성 브로드캐스트",
             "in_n_blocks_time": "%n {{{_plurals.block}}} 후 ≈ {{time}}"
         },
+        "witness_blacklist_panel": {
+            "title": "블랙리스트",
+            "description": "집계 대상 witness {{total}}명 중 {{required}}명이 같은 열에서 한 계정을 지정하는 동안, 그 계정은 열에 따라 자산을 내보낼 수 없거나 투표할 수 없습니다. 지정하려면 체크하고, 취소하려면 체크를 해제한 다음 게시하세요.",
+            "does_not_count": "회원님의 witness는 현재 집계 대상 {{total}}명에 들지 않아 목록이 당분간 효력이 없습니다.",
+            "account_names": "계정",
+            "add": "추가",
+            "account": "계정",
+            "no_transfers": "전송 금지",
+            "no_votes": "투표 금지",
+            "restricted": "제한됨",
+            "restricted_until": "{{date}}까지 제한됨",
+            "nobody_named": "아직 지정된 계정이 없습니다.",
+            "show_more": "더 보기",
+            "no_such_account": "존재하지 않는 계정: {{names}}",
+            "publish": "내 목록 게시",
+            "published": "목록이 게시되었습니다."
+        },
         "governance_dialog": {
             "viability_management": "지속가능성 관리",
             "take_actions": "행동하기",

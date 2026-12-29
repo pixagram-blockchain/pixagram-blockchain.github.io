@@ -1850,6 +1850,23 @@ export default {
             "broadcast_properties": "Broadcast Properties",
             "in_n_blocks_time": "in %n {{{_plurals.block}}} ≈ {{time}}"
         },
+        "witness_blacklist_panel": {
+            "title": "Blacklists",
+            "description": "An account cannot move value out, or cannot vote, while {{required}} of the {{total}} witnesses that count name it in the same column. Tick an account to name it, untick it to take it back, then publish.",
+            "does_not_count": "Your witness is not one of the {{total}} that count right now, so your lists have no effect for the moment.",
+            "account_names": "Accounts",
+            "add": "Add",
+            "account": "Account",
+            "no_transfers": "No transfers",
+            "no_votes": "No votes",
+            "restricted": "RESTRICTED",
+            "restricted_until": "RESTRICTED UNTIL {{date}}",
+            "nobody_named": "No account is named yet.",
+            "show_more": "Show more",
+            "no_such_account": "No such account: {{names}}",
+            "publish": "Publish my lists",
+            "published": "Your lists are published."
+        },
         "governance_dialog": {
             "viability_management": "Viability Management",
             "take_actions": "Take Actions",

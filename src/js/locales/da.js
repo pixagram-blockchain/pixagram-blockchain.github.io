@@ -2185,6 +2185,23 @@ export default {
             "broadcast_properties": "Udsend egenskaber",
             "in_n_blocks_time": "om %n {{{_plurals.block}}} ≈ {{time}}"
         },
+        "witness_blacklist_panel": {
+            "title": "Sortlister",
+            "description": "En konto kan ikke sende noget, eller ikke stemme, så længe {{required}} af de {{total}} witnesses, der tæller, nævner den i samme kolonne. Sæt flueben ved en konto for at nævne den, fjern det for at trække den tilbage, og udgiv så.",
+            "does_not_count": "Din witness er ikke blandt de {{total}}, der tæller lige nu, så dine lister har foreløbig ingen virkning.",
+            "account_names": "Konti",
+            "add": "Tilføj",
+            "account": "Konto",
+            "no_transfers": "Ingen overførsler",
+            "no_votes": "Ingen stemmer",
+            "restricted": "BEGRÆNSET",
+            "restricted_until": "BEGRÆNSET FREM TIL {{date}}",
+            "nobody_named": "Ingen konto er nævnt endnu.",
+            "show_more": "Vis mere",
+            "no_such_account": "Kontoen findes ikke: {{names}}",
+            "publish": "Udgiv mine lister",
+            "published": "Dine lister er udgivet."
+        },
         "governance_dialog": {
             "viability_management": "Levedygtighedsstyring",
             "take_actions": "Tag handling",

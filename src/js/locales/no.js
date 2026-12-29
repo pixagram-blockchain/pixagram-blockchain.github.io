@@ -2185,6 +2185,23 @@ export default {
             "broadcast_properties": "Kringkast egenskaper",
             "in_n_blocks_time": "om %n {{{_plurals.block}}} ≈ {{time}}"
         },
+        "witness_blacklist_panel": {
+            "title": "Svartelister",
+            "description": "En konto kan ikke sende noe, eller ikke stemme, så lenge {{required}} av de {{total}} witnesses som teller, nevner den i samme kolonne. Kryss av en konto for å nevne den, fjern krysset for å trekke den tilbake, og publiser så.",
+            "does_not_count": "Din witness er ikke blant de {{total}} som teller akkurat nå, så listene dine har ingen virkning foreløpig.",
+            "account_names": "Kontoer",
+            "add": "Legg til",
+            "account": "Konto",
+            "no_transfers": "Ingen overføringer",
+            "no_votes": "Ingen stemmer",
+            "restricted": "BEGRENSET",
+            "restricted_until": "BEGRENSET FREM TIL {{date}}",
+            "nobody_named": "Ingen konto er nevnt ennå.",
+            "show_more": "Vis mer",
+            "no_such_account": "Kontoen finnes ikke: {{names}}",
+            "publish": "Publiser listene mine",
+            "published": "Listene dine er publisert."
+        },
         "governance_dialog": {
             "viability_management": "Levedyktighetsstyring",
             "take_actions": "Ta grep",

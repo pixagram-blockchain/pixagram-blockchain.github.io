@@ -2187,6 +2187,23 @@ export default {
             "broadcast_properties": "Siarkan properti",
             "in_n_blocks_time": "dalam %n {{{_plurals.block}}} ≈ {{time}}"
         },
+        "witness_blacklist_panel": {
+            "title": "Daftar hitam",
+            "description": "Sebuah akun tidak bisa mengirim apa pun, atau tidak bisa memberi suara, selama {{required}} dari {{total}} witness yang dihitung menyebutnya di kolom yang sama. Centang akun untuk menyebutnya, hapus centang untuk menariknya kembali, lalu terbitkan.",
+            "does_not_count": "Witness Anda saat ini bukan salah satu dari {{total}} yang dihitung, jadi daftar Anda untuk sementara tidak berpengaruh.",
+            "account_names": "Akun",
+            "add": "Tambah",
+            "account": "Akun",
+            "no_transfers": "Tanpa transfer",
+            "no_votes": "Tanpa suara",
+            "restricted": "DIBATASI",
+            "restricted_until": "DIBATASI SAMPAI {{date}}",
+            "nobody_named": "Belum ada akun yang disebut.",
+            "show_more": "Tampilkan lainnya",
+            "no_such_account": "Akun tidak ditemukan: {{names}}",
+            "publish": "Terbitkan daftar saya",
+            "published": "Daftar Anda telah diterbitkan."
+        },
         "governance_dialog": {
             "viability_management": "Pengelolaan kelayakan",
             "take_actions": "Ambil tindakan",

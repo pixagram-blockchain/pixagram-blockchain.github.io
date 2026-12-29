@@ -2187,6 +2187,23 @@ export default {
             "broadcast_properties": "广播属性",
             "in_n_blocks_time": "%n {{{_plurals.block}}}后 ≈ {{time}}"
         },
+        "witness_blacklist_panel": {
+            "title": "黑名单",
+            "description": "当计入的 {{total}} 位 witness 中有 {{required}} 位在同一列中列出某个账户时，该账户无法转出资产，或无法投票。勾选账户即列入，取消勾选即撤回，然后发布。",
+            "does_not_count": "你的 witness 目前不在计入的 {{total}} 位之中，因此你的名单暂时没有效力。",
+            "account_names": "账户",
+            "add": "添加",
+            "account": "账户",
+            "no_transfers": "禁止转账",
+            "no_votes": "禁止投票",
+            "restricted": "受限",
+            "restricted_until": "受限至 {{date}}",
+            "nobody_named": "尚未列入任何账户。",
+            "show_more": "显示更多",
+            "no_such_account": "账户不存在：{{names}}",
+            "publish": "发布我的名单",
+            "published": "你的名单已发布。"
+        },
         "governance_dialog": {
             "viability_management": "可行性管理",
             "take_actions": "采取行动",

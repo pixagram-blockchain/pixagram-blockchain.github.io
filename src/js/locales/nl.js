@@ -2185,6 +2185,23 @@ export default {
             "broadcast_properties": "Eigenschappen uitzenden",
             "in_n_blocks_time": "over %n {{{_plurals.block}}} ≈ {{time}}"
         },
+        "witness_blacklist_panel": {
+            "title": "Zwarte lijsten",
+            "description": "Een account kan niets versturen, of niet stemmen, zolang {{required}} van de {{total}} witnesses die meetellen het in dezelfde kolom noemen. Vink een account aan om het te noemen, vink het uit om het terug te nemen en publiceer daarna.",
+            "does_not_count": "Je witness hoort nu niet bij de {{total}} die meetellen, dus je lijsten hebben voorlopig geen effect.",
+            "account_names": "Accounts",
+            "add": "Toevoegen",
+            "account": "Account",
+            "no_transfers": "Geen overboekingen",
+            "no_votes": "Geen stemmen",
+            "restricted": "BEPERKT",
+            "restricted_until": "BEPERKT TOT {{date}}",
+            "nobody_named": "Er is nog geen account genoemd.",
+            "show_more": "Meer tonen",
+            "no_such_account": "Dit account bestaat niet: {{names}}",
+            "publish": "Mijn lijsten publiceren",
+            "published": "Je lijsten zijn gepubliceerd."
+        },
         "governance_dialog": {
             "viability_management": "Levensvatbaarheidsbeheer",
             "take_actions": "Kom in actie",

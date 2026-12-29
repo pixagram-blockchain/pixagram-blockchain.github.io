@@ -2186,6 +2186,23 @@ export default {
             "broadcast_properties": "Odvysílat vlastnosti",
             "in_n_blocks_time": "za %n {{{_plurals.block}}} ≈ {{time}}"
         },
+        "witness_blacklist_panel": {
+            "title": "Černé listiny",
+            "description": "Účet nemůže nic odeslat nebo nemůže hlasovat, dokud ho {{required}} z {{total}} witnessů, kteří se počítají, uvádí ve stejném sloupci. Zaškrtnutím účet uvedete, zrušením zaškrtnutí ho odvoláte, a pak seznamy zveřejněte.",
+            "does_not_count": "Váš witness teď nepatří mezi {{total}}, kteří se počítají, takže vaše seznamy zatím nemají účinek.",
+            "account_names": "Účty",
+            "add": "Přidat",
+            "account": "Účet",
+            "no_transfers": "Bez převodů",
+            "no_votes": "Bez hlasů",
+            "restricted": "OMEZENO",
+            "restricted_until": "OMEZENO DO {{date}}",
+            "nobody_named": "Zatím není uveden žádný účet.",
+            "show_more": "Zobrazit více",
+            "no_such_account": "Takový účet neexistuje: {{names}}",
+            "publish": "Zveřejnit moje seznamy",
+            "published": "Vaše seznamy jsou zveřejněny."
+        },
         "governance_dialog": {
             "viability_management": "Řízení životaschopnosti",
             "take_actions": "Jednejte",

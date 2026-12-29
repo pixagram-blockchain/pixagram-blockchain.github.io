@@ -2187,6 +2187,23 @@ export default {
             "broadcast_properties": "プロパティをブロードキャスト",
             "in_n_blocks_time": "%n {{{_plurals.block}}}後 ≈ {{time}}"
         },
+        "witness_blacklist_panel": {
+            "title": "ブラックリスト",
+            "description": "集計対象の witness {{total}}人のうち{{required}}人が同じ列で指定している間、そのアカウントは列に応じて、送金などの持ち出しができないか、投票ができません。指定するにはチェックを入れ、取り消すには外してから公開してください。",
+            "does_not_count": "あなたの witness は現在、集計対象の{{total}}人に入っていないため、リストは今のところ効果がありません。",
+            "account_names": "アカウント",
+            "add": "追加",
+            "account": "アカウント",
+            "no_transfers": "送金不可",
+            "no_votes": "投票不可",
+            "restricted": "制限中",
+            "restricted_until": "{{date}}まで制限",
+            "nobody_named": "指定されたアカウントはまだありません。",
+            "show_more": "もっと見る",
+            "no_such_account": "存在しないアカウント: {{names}}",
+            "publish": "リストを公開",
+            "published": "リストを公開しました。"
+        },
         "governance_dialog": {
             "viability_management": "存続性マネジメント",
             "take_actions": "アクションを実行",

@@ -2186,6 +2186,23 @@ export default {
             "broadcast_properties": "Trasmetti proprietà",
             "in_n_blocks_time": "tra %n {{{_plurals.block}}} ≈ {{time}}"
         },
+        "witness_blacklist_panel": {
+            "title": "Liste nere",
+            "description": "Un account non può inviare nulla, o non può votare, finché {{required}} dei {{total}} witness che contano lo indicano nella stessa colonna. Spunta un account per indicarlo, togli la spunta per ritirarlo, poi pubblica.",
+            "does_not_count": "Il tuo witness non è tra i {{total}} che contano in questo momento, quindi per ora le tue liste non hanno effetto.",
+            "account_names": "Account",
+            "add": "Aggiungi",
+            "account": "Account",
+            "no_transfers": "Niente trasferimenti",
+            "no_votes": "Niente voti",
+            "restricted": "LIMITATO",
+            "restricted_until": "LIMITATO FINO AL {{date}}",
+            "nobody_named": "Nessun account è ancora indicato.",
+            "show_more": "Mostra altro",
+            "no_such_account": "Account inesistente: {{names}}",
+            "publish": "Pubblica le mie liste",
+            "published": "Le tue liste sono pubblicate."
+        },
         "governance_dialog": {
             "viability_management": "Gestione della sostenibilità",
             "take_actions": "Agisci",

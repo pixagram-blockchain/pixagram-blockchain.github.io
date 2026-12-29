@@ -2185,6 +2185,23 @@ export default {
             "broadcast_properties": "Tulajdonságok sugárzása",
             "in_n_blocks_time": "%n {{{_plurals.block}}} múlva ≈ {{time}}"
         },
+        "witness_blacklist_panel": {
+            "title": "Feketelisták",
+            "description": "Egy fiók nem küldhet semmit, vagy nem szavazhat, amíg a számításba vett {{total}} witness közül {{required}} ugyanabban az oszlopban megnevezi. Jelöld be a fiókot a megnevezéshez, vedd ki a jelölést a visszavonáshoz, majd tedd közzé.",
+            "does_not_count": "A witnessed most nincs a számításba vett {{total}} között, ezért a listáidnak egyelőre nincs hatásuk.",
+            "account_names": "Fiókok",
+            "add": "Hozzáadás",
+            "account": "Fiók",
+            "no_transfers": "Nincs átutalás",
+            "no_votes": "Nincs szavazás",
+            "restricted": "KORLÁTOZVA",
+            "restricted_until": "KORLÁTOZVA EDDIG: {{date}}",
+            "nobody_named": "Még egy fiók sincs megnevezve.",
+            "show_more": "Több megjelenítése",
+            "no_such_account": "Nincs ilyen fiók: {{names}}",
+            "publish": "Listáim közzététele",
+            "published": "A listáid közzé vannak téve."
+        },
         "governance_dialog": {
             "viability_management": "Életképesség-kezelés",
             "take_actions": "Cselekedj",
