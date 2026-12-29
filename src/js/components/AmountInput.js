@@ -30,7 +30,11 @@ const PLAIN = Object.freeze({
  *
  *   · only what is typed is reported, and nothing else can put a value back;
  *   · every new value renders the field once more, which runs those effects
- *     right away: the caret of the next key is worked out from them.
+ *     right away: the caret of the next key is worked out from them;
+ *   · what is typed stays until the parent answers. The field is drawn once
+ *     before that: with the parent's old number, 12 for a typed 12.3, the
+ *     caret stayed in front of the ".", and the next digits landed there:
+ *     12.345 became 1 245.3.
  *
  * What was typed also stays as it was for as long as the parent has the same
  * number. Most keep a number, for which the "0.0" between 0.05 and 0.03 is 0:
@@ -51,6 +55,9 @@ const AmountInput = React.memo(
         // From a key until what it did is shown.
         const typing = React.useRef(false);
         const number = Number(value);
+        // The parent's number when the key was pressed: until it answers, what was typed stays.
+        const before = React.useRef(NaN);
+        const pending = typing.current && number === before.current;
         const full = max != null && max - number < 10 ** -decimals;
         const { onValueChange, getCaretBoundary, ...field } = useNumericFormat({
             thousandsGroupStyle: "thousand",
@@ -59,7 +66,7 @@ const AmountInput = React.memo(
             allowLeadingZeros: true,
             ...(locale ? numericInputProps(locale) : PLAIN),
             ...other,
-            value: typed.current && Number(typed.current) === number ? typed.current : value,
+            value: typed.current && (pending || Number(typed.current) === number) ? typed.current : value,
             valueIsNumericString: true,
             name,
             getInputRef: inputRef || ref,
@@ -70,11 +77,16 @@ const AmountInput = React.memo(
                 // The 0 of an empty field gives way to the first digit.
                 typed.current = text.replace(/^0+(?=\d)/, "");
                 typing.current = true;
+                before.current = number;
                 if (onChange) onChange({ target: { name, value: typed.current } });
             },
         });
         const [, render] = React.useReducer((n) => n + 1, 0);
-        React.useLayoutEffect(() => { typing.current = false; render(); }, [field.value]);
+        React.useLayoutEffect(() => {
+            render();
+            const id = setTimeout(() => { typing.current = false; render(); });
+            return () => clearTimeout(id);
+        }, [field.value, number]);
         return (
             <NumberFormatBase
                 {...field}
@@ -84,7 +96,7 @@ const AmountInput = React.memo(
                     // from its end: the rest of what is typed, a "." above all,
                     // would otherwise land in the middle of it.
                     const places = getCaretBoundary(text);
-                    const cut = typing.current && Number(typed.current) > number;
+                    const cut = typing.current && !pending && Number(typed.current) > number;
                     return cut ? places.map((_, i) => i === places.lastIndexOf(true)) : places;
                 }}
             />
