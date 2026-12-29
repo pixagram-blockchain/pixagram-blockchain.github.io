@@ -20,7 +20,7 @@ import usePrices from "../hooks/usePrices";
 import { t, tnode, getLocaleCode, useLanguage } from "../utils/text";
 import { isPlainClick, link } from "../utils/link";
 import { buildPostUrl, profilePath, POST_DRAWER_TAB_HASHES } from "../utils/constants";
-import { formatAmount, formatDateTime, formatInteger, formatNumber } from "../utils/numberFormat";
+import { NBSP, formatAmount, formatDateTime, formatInteger, formatNumber } from "../utils/numberFormat";
 import { NFT_DECIMALS, NFT_SYMBOL, millisToNumber } from "../utils/nft";
 import { CARD_FOOTER, CARD_HEADER, layOut, rowsFor } from "../utils/walletNfts";
 import { xbrzF, hexF, crtF, triF } from "../utils/render-pool";
@@ -283,14 +283,16 @@ const BASIS_KEYS = {
     floor: "components.post_dialog.floor_price",
 };
 
-/** An amount of PXS, over what it is in the display currency. */
+/** An amount of PXS, over what it is in the display currency: an empty line while there is no price. */
 const Price = ({ classes, value, pxsUsd, fiatRate, currency }) => (
     <div className={classes.value}>
         <span className={classes.price + " monospace"}>
             {formatNumber(value, { min: 1, max: 3 })} <PixaSupra style={SUPRA_ICON} />
         </span>
         <span className={classes.fiat + " monospace"}>
-            <span className={classes.about}>≈</span> {formatNumber(value * pxsUsd * fiatRate, { min: 2, max: 2 })} {currency}
+            {pxsUsd > 0 && fiatRate > 0
+                ? <React.Fragment><span className={classes.about}>≈</span> {formatNumber(value * pxsUsd * fiatRate, { min: 2, max: 2 })} {currency}</React.Fragment>
+                : NBSP}
         </span>
     </div>
 );

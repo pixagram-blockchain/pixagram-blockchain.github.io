@@ -524,16 +524,15 @@ class GDAttributes extends React.PureComponent {
         const val = (i) => results[i].status === "fulfilled" ? results[i].value : null;
         const globalProps = val(0);
         const chainProps  = val(1);
-        const prices      = val(2);  // { pxaUsd, pxsUsd, source, feedRatio, isReal }
+        const prices      = val(2);  // { pxaUsd, pxsUsd, ratio, feedRatio } — 0 or null: not known
 
         try {
             const pxsUsd     = prices ? prices.pxsUsd    : 0;
             const pxaUsd     = prices ? prices.pxaUsd    : 0;
-            const feedRatio  = prices ? prices.feedRatio : null;  // PXA per 1 PXS
+            // PXA per 1 PXS: as the chain has it now, else as last read
+            const feedRatio  = prices ? prices.feedRatio || prices.ratio : null;
 
-            const conversionRate = (feedRatio && feedRatio > 0)
-                ? Math.round(feedRatio)
-                : Math.round(pxsUsd / pxaUsd);  // fallback to design ratio
+            const conversionRate = feedRatio > 0 ? Math.round(feedRatio) : null;
 
             // PXS APR, in percent
             const pxsApr = (chainProps && chainProps.pxs_interest_rate !== undefined)

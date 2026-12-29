@@ -67,7 +67,6 @@ export const VOTE_DEFAULTS = Object.freeze({
     regenSeconds: 432000,      // dgp.voting_mana_regeneration_seconds / *_VOTING_MANA_REGENERATION_SECONDS (5 days)
     dustThreshold: 50000,      // PIXA_HF30_VOTE_DUST_THRESHOLD (50 000 000 before hardfork 30)
     reserveRate: 10,           // dgp.vote_power_reserve_rate
-    pxsPerPxa: 1,              // feed fallback — the bootstrap feed reads 1:1
     rewardFloorBp: 3000,       // PIXA_REWARD_FLOOR: a vote on the smallest post, in 1/10000 of a vote at the ceiling
 });
 
@@ -253,10 +252,11 @@ export async function getRewardSnapshot(api, { maxAge = SNAPSHOT_TTL_MS, force =
         // ratio. It reads 1:1 while the chain bootstraps, which is why the
         // consumers pass their usePrices() result and rewardPxsPerPxa()
         // prefers PricesAPI's pxaUsd / pxsUsd whenever both prices are known.
+        // Without an answer: the last ratio PricesAPI read, else 0, not known.
         let pxsPerPxa = feedPxsPerPxa(feed);
         if (pxsPerPxa == null) {
             const p = api.prices && typeof api.prices.getSync === 'function' ? api.prices.getSync() : null;
-            pxsPerPxa = p && p.feedRatio > 0 ? 1 / p.feedRatio : VOTE_DEFAULTS.pxsPerPxa;
+            pxsPerPxa = p && p.ratio > 0 ? 1 / p.ratio : 0;
         }
 
         let headTimeMs = Date.now();
@@ -293,7 +293,7 @@ export async function getRewardSnapshot(api, { maxAge = SNAPSHOT_TTL_MS, force =
             fetchedAt: Date.now(),
             ok: false,
         };
-        snap.ok = snap.recentClaims > 0 && snap.rewardBalance > 0;
+        snap.ok = snap.recentClaims > 0 && snap.rewardBalance > 0 && snap.pxsPerPxa > 0;
         if (snap.ok || !c.value) c.value = snap;
         return c.value;
     })().finally(() => { c.inflight = null; });
@@ -328,26 +328,24 @@ export function usdPrices(prices) {
  * PXS per 1 PXA used to price rewards. PricesAPI is the source of truth for
  * both tokens (PXA anchored in USD, PXS derived from it through the
  * plausibility-checked ratio), so with both prices known the ratio is
- * pxaUsd / pxsUsd. Without them, the snapshot's raw witness feed.
+ * pxaUsd / pxsUsd. Without them, the snapshot's raw witness feed; 0 when that
+ * is not known either (the snapshot is not `ok` then).
  */
 export function rewardPxsPerPxa(snap, prices) {
     const { pxaUsd, pxsUsd } = usdPrices(prices);
     if (pxaUsd && pxsUsd) return pxaUsd / pxsUsd;
-    return snap && snap.pxsPerPxa > 0 ? snap.pxsPerPxa : VOTE_DEFAULTS.pxsPerPxa;
+    return snap && snap.pxsPerPxa > 0 ? snap.pxsPerPxa : 0;
 }
 
-/** Units of the display currency per 1 USD from a usePrices() result (1 when unknown). */
-export function fiatRateOf(prices) {
-    const r = Number(prices && prices.fiatRate);
-    return Number.isFinite(r) && r > 0 ? r : 1;
-}
-
-/** { amount, currency } — a USD figure in the user's display currency. */
-export function fiatOf(usd, prices) {
-    return {
-        amount: (Number(usd) || 0) * fiatRateOf(prices),
-        currency: (prices && prices.currency) || 'USD',
-    };
+/**
+ * A USD figure in the user's display currency, "12.34 CHF" — or "" while PXA
+ * has no price or the currency no rate (0 in a usePrices() result): there is
+ * no amount of money to show then.
+ */
+export function fiatText(usd, prices) {
+    const rate = Number(prices && prices.fiatRate);
+    if (!usdPrices(prices).pxaUsd || !(rate > 0)) return '';
+    return ((Number(usd) || 0) * rate).toFixed(2) + ' ' + (prices.currency || 'USD');
 }
 
 /**

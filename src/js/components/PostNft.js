@@ -22,7 +22,7 @@ import * as actions from "../actions/utils";
 import { t, tk, tx, useLanguage } from "../utils/text";
 import { link } from "../utils/link";
 import { profilePath } from "../utils/constants";
-import { formatAmount, formatDate, formatDateTime, formatFiatFromUsd, formatInteger } from "../utils/numberFormat";
+import { formatAmount, formatDate, formatDateTime, formatInteger, formatWorth } from "../utils/numberFormat";
 import { accountNameOf } from "../utils/reblog";
 import { NFT_SYMBOL, NFT_DECIMALS, NFT_HARDFORK, toMillis, millisToNumber, isNftPost, isMintable, royaltyTextOf, sha256Hex } from "../utils/nft";
 
@@ -772,9 +772,10 @@ export const NftView = React.memo(function NftView({ nft: c, api, onOpenAuthor }
         if (kind === "withdraw") withdraw(row.edition); else act(kind, row.edition, row.price);
     };
 
-    const fiatOf = (asset) => (pxsUsdPrice > 0
-        ? "≈ " + formatFiatFromUsd(millisToNumber(toMillis(asset)) * pxsUsdPrice, fiatRate, currency)
-        : "");
+    const fiatOf = (asset) => {
+        const worth = formatWorth(millisToNumber(toMillis(asset)), pxsUsdPrice, fiatRate, currency);
+        return worth && "≈ " + worth;
+    };
 
     // ── Nothing to show yet ─────────────────────────────────────────────
     if (c.phase === "idle" || c.phase === "loading") {

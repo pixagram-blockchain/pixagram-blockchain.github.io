@@ -18,11 +18,8 @@ import { usePrices } from '../hooks/usePrices';
 import useVotePayoutEstimate from '../hooks/useVotePayoutEstimate';
 
 import { t, useLanguage, getRevision } from "../utils/text";
+import { NBSP } from "../utils/numberFormat";
 import { link } from "../utils/link";
-
-// Mirrors the synchronous seed in hooks/usePrices (PricesAPI's
-// DESIGN_BIG_MAC_USD). Only reached when usePrices hands out 0.
-const DESIGN_PXS_USD = 6.22;
 
 // Style objects that used to be literals in the JSX — one allocation per
 // element per render, and a changed identity for anything comparing props.
@@ -374,19 +371,17 @@ const Comments = React.memo(function Comments({ classes, commentsNumber, onComme
 });
 
 // Payout Component — uses PayoutSankey inside the tooltip
-const Payout = React.memo(function Payout({ classes, payout, isEstimate, data, pxsUsdPrice, pxaUsdPrice, currency, fiatRate }) {
+const Payout = React.memo(function Payout({ classes, payout, isEstimate, data, pxsUsdPrice, pxaPerPxs, currency, fiatRate }) {
     // The headline figure is the pending payout in PXS. Underneath we show the
     // same value in the user's display currency: payout(PXS) × USD/PXS × rate.
+    // While the price or the rate is not known (0), that line stays empty: it
+    // keeps its height, so the row does not move when the figure arrives.
     // While the card's own vote is still waiting for the chain refresh,
     // `payout` already includes the estimated value of that vote (see
     // useVotePayoutEstimate in VoteButtons) and `isEstimate` marks the
     // headline with "≈" until the chain figure replaces it.
-    const rate = (isFinite(fiatRate) && fiatRate > 0) ? fiatRate : 1;
     const cur = currency || 'USD';
-    // Same last-resort seed as usePrices / PricesAPI (design Big Mac price),
-    // so an unpriced card and a priced one never disagree by construction.
-    const pxsRate = (isFinite(pxsUsdPrice) && pxsUsdPrice > 0) ? pxsUsdPrice : DESIGN_PXS_USD;
-    const fiatValue = (payout * pxsRate * rate).toFixed(2);
+    const fiatValue = pxsUsdPrice > 0 && fiatRate > 0 ? (payout * pxsUsdPrice * fiatRate).toFixed(2) : null;
 
     return (
         <Tooltip
@@ -402,9 +397,9 @@ const Payout = React.memo(function Payout({ classes, payout, isEstimate, data, p
                     isEstimate={isEstimate}
                     data={data}
                     pxsUsdPrice={pxsUsdPrice}
-                    pxaUsdPrice={pxaUsdPrice}
+                    pxaPerPxs={pxaPerPxs}
                     currency={cur}
-                    fiatRate={rate}
+                    fiatRate={fiatRate}
                 />
             }
         >
@@ -414,7 +409,7 @@ const Payout = React.memo(function Payout({ classes, payout, isEstimate, data, p
                     {payout.toFixed(1)} <PixaSupra style={SUPRA_ICON_STYLE} />
                 </span>
                 <span className={classes.payoutFiat + " monospace"}>
-                    <span style={FIAT_MARK_STYLE}>≈</span> {fiatValue} {cur}
+                    {fiatValue === null ? NBSP : <React.Fragment><span style={FIAT_MARK_STYLE}>≈</span> {fiatValue} {cur}</React.Fragment>}
                 </span>
             </span>
         </Tooltip>
@@ -444,12 +439,12 @@ function VoteButtons({
                          style,
                          voter,
                      }) {
-    // Prices live on api.prices (the witness-feed-derived values with design fallback).
+    // Prices live on api.prices (0 for one that is not known).
     // Hook pulls the current snapshot and re-renders when prices change live. It
     // also surfaces the user's display currency and the USD→currency rate so the
     // payout can be shown in local money.
     const prices = usePrices(api);
-    const { pxsUsdPrice, pxaUsdPrice, currency, fiatRate } = prices;
+    const { pxsUsdPrice, pxaPerPxs, currency, fiatRate } = prices;
 
     // The chain's pending payout plus the estimated value of THIS viewer's
     // still-unconfirmed vote (placeholder row in data.active_votes), so the
@@ -527,7 +522,7 @@ function VoteButtons({
                 isEstimate={payoutEstimate.isEstimate}
                 data={data}
                 pxsUsdPrice={pxsUsdPrice}
-                pxaUsdPrice={pxaUsdPrice}
+                pxaPerPxs={pxaPerPxs}
                 currency={currency}
                 fiatRate={fiatRate}
                 words={words}

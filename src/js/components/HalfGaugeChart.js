@@ -6,7 +6,7 @@ import Fade from "@material-ui/core/Fade";
 
 import { T } from "../utils/T";
 import { t, useLanguage } from "../utils/text";
-import { formatFiat, formatNumber, formatPercent } from "../utils/numberFormat";
+import { formatFiat, formatNumber, formatPercent, isKnown } from "../utils/numberFormat";
 
 const styles = theme => ({
     container: {
@@ -79,6 +79,10 @@ const styles = theme => ({
         [theme.breakpoints.down("sm")]: {
             fontSize: "0.75rem",
         },
+    },
+    // Why there is no figure: a sentence, which has to fit in the arc.
+    centerNote: {
+        whiteSpace: "normal",
     },
     legend: {
         display: "flex",
@@ -187,8 +191,10 @@ const formatMoney = (value, currency) => {
  *               the weight (an empty wallet's equal weights); null prints a dash
  *               (not known yet)
  *   labelColor  colour of the percentage on the slice, for a dark one
+ * `totalValue` (USD) null: not known, the centre prints a dash, with
+ * `unknownNote` under it. `fiatRate` 0: the same, for every amount.
  */
-const HalfGaugeChart = ({ classes, data, totalValue, delegationDeltaValue = 0, onSliceClick, currency = 'USD', fiatRate = 1 }) => {
+const HalfGaugeChart = ({ classes, data, totalValue, delegationDeltaValue = 0, unknownNote = "", onSliceClick, currency = 'USD', fiatRate = 1 }) => {
     // Re-render on a language switch so number/percent formats follow it.
     useLanguage();
     const [hoveredIndex, setHoveredIndex] = useState(null);
@@ -199,8 +205,9 @@ const HalfGaugeChart = ({ classes, data, totalValue, delegationDeltaValue = 0, o
     // Money labels (center total, legend, tooltip) arrive in USD; convert to the
     // user's display currency. ISO code, not symbol, to stay unambiguous. Slice
     // geometry and percentages use the raw values, so they're unaffected.
-    const rate = Number.isFinite(Number(fiatRate)) && Number(fiatRate) > 0 ? Number(fiatRate) : 1;
+    const rate = isKnown(fiatRate) ? Number(fiatRate) : 0;
     const cur = currency || 'USD';
+    const totalKnown = totalValue !== null && rate > 0;
 
     // Animated count-up for the center value. On every change of `totalValue`
     // it steps from the figure on screen (0 at first) to the new total across
@@ -246,7 +253,7 @@ const HalfGaugeChart = ({ classes, data, totalValue, delegationDeltaValue = 0, o
     const _mainTotal = parseFloat(totalValue) || 0;
     const _delegationDelta = parseFloat(delegationDeltaValue) || 0;
     const _deltaAbs = Math.abs(_delegationDelta);
-    const showDelegationDelta = formatValue(_deltaAbs * rate) !== formatValue(0);
+    const showDelegationDelta = totalKnown && formatValue(_deltaAbs * rate) !== formatValue(0);
     const deltaDisplayAbs = _mainTotal > 0 ? _deltaAbs * Math.min(1, displayValue / _mainTotal) : _deltaAbs;
 
     // Configuration for the gauge dimensions
@@ -291,7 +298,7 @@ const HalfGaugeChart = ({ classes, data, totalValue, delegationDeltaValue = 0, o
     const lastDrawn = drawn.length ? drawn[drawn.length - 1].index : -1;
 
     // What the legend and the tooltip print for a slice.
-    const amountOf = (slice) => (slice.shown === null
+    const amountOf = (slice) => (slice.shown === null || !rate
         ? "–"
         : formatFiat((slice.shown === undefined ? slice.value : slice.shown) * rate, cur, { min: 0, max: 2 }));
 
@@ -517,8 +524,9 @@ const HalfGaugeChart = ({ classes, data, totalValue, delegationDeltaValue = 0, o
                         {t("components.half_gauge_chart.total_wealth")}
                     </Typography>
                     <Typography component="h3" variant="h3" className={"monospace"}>
-                        {formatMoney(displayValue * rate, cur)}
+                        {totalKnown ? formatMoney(displayValue * rate, cur) : "–"}
                     </Typography>
+                    {!totalKnown && <p className={classes.centerSecondary + " " + classes.centerNote}>{unknownNote}</p>}
                     {showDelegationDelta && (
                         <p className={classes.centerSecondary}>
                             <T

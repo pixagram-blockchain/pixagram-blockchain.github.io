@@ -28,9 +28,9 @@ import LockRounded from "@material-ui/icons/LockRounded";
 import OpenInNewRounded from "@material-ui/icons/OpenInNewRounded";
 
 import useLiveTimeAgo from "../hooks/useLiveTimeAgo";
+import { watchPrices } from "../hooks/usePrices";
 import { t, tx as translate, useLanguage } from "../utils/text";
-import { formatDate, formatInteger, formatPercent, formatFiatFromUsd } from "../utils/numberFormat";
-import { get_cached_settings } from "../utils/settings";
+import { formatDate, formatInteger, formatPercent, formatFiatFromUsd, isKnown } from "../utils/numberFormat";
 import { profilePath } from "../utils/constants";
 import { link, deferredLink, wantsNewTab } from "../utils/link";
 import { tr } from "./GDTowerKit";
@@ -63,7 +63,7 @@ import { nftActionOf, nftEventOf } from "../utils/nftHistory";
  *   vestToPixa      live VESTS → PXP converter (the wallet has one)
  *   pxaUsd, pxsUsd, fiatRate, currency
  *                   prices and display currency (the wallet has them; else
- *                   read from api.prices and the Settings currency)
+ *                   followed on api.prices and in Settings while open)
  *   originRect      rect of the icon that was clicked: the dialog grows out
  *                   of that icon, and shrinks back into it on close while it
  *                   is still on screen (not when closing to navigate)
@@ -194,41 +194,19 @@ function useVestConverter(api, dgp) {
 /* ── Prices ───────────────────────────────────────────────────────────────── */
 
 function usePricing(api, open, given) {
-    const supplied = Number(given.pxaUsd) > 0;
+    const supplied = isKnown(given.pxaUsd);
     const [own, setOwn] = React.useState(null);
-    React.useEffect(() => {
-        if (!open || supplied) return undefined;
-        let cancelled = false;
-        const prices = api && api.prices;
-        const snap = prices && typeof prices.getSync === "function" ? prices.getSync() : null;
-        const currency = given.currency || (get_cached_settings() || {}).currency || "USD";
-        // Values stay in USD until the rate for the Settings currency is
-        // known — never USD figures under another currency's code.
-        const base = {
-            pxaUsd: Number(snap && snap.pxaUsd) || 0,
-            pxsUsd: Number(snap && snap.pxsUsd) || 0,
-            fiatRate: 1,
-            currency: "USD",
-        };
-        setOwn(base);
-        if (currency !== "USD" && prices && typeof prices.getFiatRate === "function") {
-            Promise.resolve(prices.getFiatRate(currency)).then((rate) => {
-                const r = Number(rate);
-                if (!cancelled && Number.isFinite(r) && r > 0) setOwn({ ...base, fiatRate: r, currency });
-            }, () => {});
-        }
-        return () => { cancelled = true; };
-    }, [api, open, supplied]); // eslint-disable-line react-hooks/exhaustive-deps
-    if (supplied) {
-        const rate = Number(given.fiatRate);
-        return {
-            pxaUsd: Number(given.pxaUsd),
-            pxsUsd: Number(given.pxsUsd) || 0,
-            fiatRate: Number.isFinite(rate) && rate > 0 ? rate : 1,
-            currency: given.currency || "USD",
-        };
-    }
-    return own;
+    React.useEffect(() => (open && !supplied ? watchPrices(api, setOwn) : undefined), [api, open, supplied]);
+    const { pxaUsd, pxsUsd, fiatRate, currency } = supplied ? given : own || {};
+    // Values stay in USD until the rate for the Settings currency is known —
+    // never USD figures under another currency's code.
+    const rated = isKnown(fiatRate);
+    return {
+        pxaUsd: Number(pxaUsd) || 0,
+        pxsUsd: Number(pxsUsd) || 0,
+        fiatRate: rated ? Number(fiatRate) : 1,
+        currency: (rated && currency) || "USD",
+    };
 }
 
 /* ── Header ───────────────────────────────────────────────────────────────── */
@@ -342,7 +320,7 @@ function amountLine(amounts, sign) {
 
 // Value today, in the display currency. PXP is PXA-denominated.
 function fiatOf(amounts, pricing) {
-    if (!pricing || !(pricing.pxaUsd > 0)) return "";
+    if (!(pricing.pxaUsd > 0)) return "";
     let usd = 0;
     let priced = false;
     for (const u of amounts) {

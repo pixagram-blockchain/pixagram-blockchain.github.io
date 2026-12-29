@@ -15,7 +15,7 @@ import PixaSupra from "../icons/PixaSupra";
 import * as actions from "../actions/utils";
 import { usePrices } from "../hooks/usePrices";
 import { t, useLanguage } from "../utils/text";
-import { formatAmount, formatFiatFromUsd } from "../utils/numberFormat";
+import { formatAmount, formatWorth } from "../utils/numberFormat";
 import { accountNameOf } from "../utils/reblog";
 import {
     NFT_SYMBOL, NFT_DECIMALS, NFT_BURN_ACCOUNT,
@@ -406,11 +406,12 @@ function NftActionDialogInner({ classes, open, onClose, api, account, action, on
     let priceHelper = "";
     let priceHelperIsError = false;
     if (kind === "sell") {
+        const worth = amount > 0 ? formatWorth(millisToNumber(amount), pxsUsdPrice, fiatRate, currency) : "";
         if (typedIssue === "too_small") {
             priceHelper = t("components.mint_nft_dialog.price_invalid", { amount: amountText(1) });
             priceHelperIsError = true;
-        } else if (amount > 0 && pxsUsdPrice > 0) {
-            priceHelper = "≈ " + formatFiatFromUsd(millisToNumber(amount) * pxsUsdPrice, fiatRate, currency);
+        } else if (worth) {
+            priceHelper = "≈ " + worth;
         }
     }
     let toHelper = " ";

@@ -4,7 +4,8 @@ import { formatAmount, formatFiatFromUsd } from "../utils/numberFormat";
 
 /*
  * RewardClaimAnimation — the moment a reward claim lands (wallet → History →
- * "Claim reward"), played once the claim_reward_balance broadcast succeeded.
+ * "Claim reward"), played once the claim_reward_balance broadcast succeeded —
+ * if the wallet has a total to count up: with a price, and a rate.
  *
  * Always 6 s, in three acts:
  *   0 → 1 s  the app behind greys out and blurs. Home / Index's rainbow, cut
@@ -334,7 +335,7 @@ class RewardClaimAnimation extends React.Component {
 
     _fiat(usd) {
         const { fiatRate, currency } = this.props;
-        return formatFiatFromUsd(usd, fiatRate > 0 ? fiatRate : 1, currency || "USD", FIAT_DECIMALS);
+        return formatFiatFromUsd(usd, fiatRate, currency, FIAT_DECIMALS);
     }
 
     _amount(amount, symbol) {

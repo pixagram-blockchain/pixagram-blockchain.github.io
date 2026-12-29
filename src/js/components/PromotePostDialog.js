@@ -15,7 +15,7 @@ import PixaSupra from "../icons/PixaSupra";
 import * as actions from "../actions/utils";
 import { usePrices } from "../hooks/usePrices";
 import { t, useLanguage } from "../utils/text";
-import { formatAmount, formatDateTime, formatFiatFromUsd, resolveLocale } from "../utils/numberFormat";
+import { formatAmount, formatDateTime, formatWorth, resolveLocale } from "../utils/numberFormat";
 import { accountNameOf } from "../utils/reblog";
 import {
     PROMOTION_SYMBOL, PROMOTION_DECIMALS, PROMOTION_MIN_MILLIS,
@@ -305,6 +305,7 @@ function PromotePostDialogInner({ classes, open, onClose, api, account, data, on
     }), [locale]);
 
     // Under the field: what is wrong with the amount, else what it is worth.
+    const worth = millis > 0 ? formatWorth(millisToNumber(millis), pxsUsdPrice, fiatRate, currency) : "";
     let helper = "";
     let helperIsError = false;
     if (problem === "over_balance") {
@@ -313,8 +314,8 @@ function PromotePostDialogInner({ classes, open, onClose, api, account, data, on
     } else if (problem === "too_small") {
         helper = t("components.promote_post_dialog.the_minimum_is_amount", { amount: amountText(PROMOTION_MIN_MILLIS) });
         helperIsError = true;
-    } else if (millis > 0 && pxsUsdPrice > 0) {
-        helper = "≈ " + formatFiatFromUsd(millisToNumber(millis) * pxsUsdPrice, fiatRate, currency);
+    } else if (worth) {
+        helper = "≈ " + worth;
     }
 
     return (

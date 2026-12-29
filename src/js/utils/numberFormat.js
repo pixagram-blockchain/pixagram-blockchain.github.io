@@ -210,11 +210,27 @@ export const formatFiat = (value, currency, decimals = 2, locale) => {
     return formatNumber(n, fo.maximumFractionDigits, locale) + NBSP + cur;
 };
 
-/** USD-anchored value → reference currency via the frankfurter rate. */
-export const formatFiatFromUsd = (usd, fiatRate, currency, decimals = 2, locale) => {
-    const rate = Number.isFinite(Number(fiatRate)) && Number(fiatRate) > 0 ? Number(fiatRate) : 1;
-    return formatFiat(toNumber(usd) * rate, currency, decimals, locale);
-};
+/** Whether a price or an exchange rate has been read: 0 stands for "not known". */
+export const isKnown = (value) => Number.isFinite(Number(value)) && Number(value) > 0;
+
+/**
+ * USD-anchored value → reference currency via the frankfurter rate. "" while
+ * the rate is not known: a USD figure is never printed under another code.
+ */
+export const formatFiatFromUsd = (usd, fiatRate, currency, decimals = 2, locale) => (isKnown(fiatRate)
+    ? formatFiat(toNumber(usd) * Number(fiatRate), currency, decimals, locale)
+    : "");
+
+/**
+ * What an amount of a token is worth in the user's reference currency: the
+ * amount × the USD price of one × the rate. "" while either of the two is not
+ * known (0, see hooks/usePrices), for the caller to leave the figure out.
+ *   formatWorth(12.5, 2.98, 0.8, "CHF")   -> "CHF 29.80"
+ *   formatWorth(12.5, 0, 0.8, "CHF")      -> ""
+ */
+export const formatWorth = (amount, unitUsd, fiatRate, currency, decimals = 2, locale) => (isKnown(unitUsd)
+    ? formatFiatFromUsd(toNumber(amount) * Number(unitUsd), fiatRate, currency, decimals, locale)
+    : "");
 
 /**
  * Percentage from a 0–100 figure: formatPercent(12.34, 1) -> "12,3 %" (fr),
