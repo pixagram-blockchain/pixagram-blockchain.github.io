@@ -31,7 +31,7 @@ import PixaPower from "../icons/PixaPower";
 import * as actions from "../actions/utils";
 
 import { T } from "../utils/T";
-import { t } from "../utils/text";
+import { t, errorText } from "../utils/text";
 import { formatNumber, formatInteger } from "../utils/numberFormat";
 
 import { withLanguage } from "../utils/withLanguage";
@@ -536,9 +536,9 @@ class PixaWalletBulkPowerDialog extends React.PureComponent {
             ), "success");
             if (typeof this.props.onBroadcasted === "function") this.props.onBroadcasted(res);
         } catch (err) {
-            this.setState({ _broadcasting: false, _broadcastResult: { error: (err && err.message) || t("components.pixa_wallet_bulk_power_dialog.broadcast_failed_2") } }, () => this.forceUpdate());
+            this.setState({ _broadcasting: false, _broadcastResult: { error: errorText(err, t("components.pixa_wallet_bulk_power_dialog.broadcast_failed_2")) } }, () => this.forceUpdate());
             if (actions?.trigger_snackbar) actions.trigger_snackbar(t("components.pixa_wallet_bulk_power_dialog.broadcast_failed", {
-                err: ((err && err.message) || t("words.error"))
+                err: errorText(err, t("words.error"))
             }), "error");
         }
     };

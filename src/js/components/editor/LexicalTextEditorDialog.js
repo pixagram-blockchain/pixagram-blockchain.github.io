@@ -71,7 +71,7 @@ import { previewDialogStyles } from './PreviewDialog';
 import { dialogStyles } from './Dialogs';
 import { formatMenuStyles } from './FormatMenus';
 
-import { t, tx, getLocaleCode, subscribe as subscribe_language } from "../../utils/text";
+import { t, errorText, tx, getLocaleCode, subscribe as subscribe_language } from "../../utils/text";
 
 // Hoisted so SwipeableViews receives stable references across renders
 const SWIPE_SPRING_CONFIG = {tension: 450, friction: 60, duration: '120ms', easeFunction: 'cubic-bezier(0.280, 0.840, 0.420, 1)', delay: '5ms'};
@@ -1608,10 +1608,10 @@ class LexicalTextEditorDialog extends PureComponent {
                     this.closePreview();
                     this.props.onUpdated?.({ author, permlink: editPermlink, title: title.trim() });
                     actions.trigger_snackbar(error.message
-                        ? t("components.lexical_text_editor_dialog.post_updated_but_the_proposal_update_failed", { message: error.message })
+                        ? t("components.lexical_text_editor_dialog.post_updated_but_the_proposal_update_failed", { message: errorText(error) })
                         : t("components.lexical_text_editor_dialog.post_updated_but_the_proposal_update_failed_2"));
                 } else {
-                    actions.trigger_snackbar(error.message || t("components.lexical_text_editor_dialog.failed_to_update_post"));
+                    actions.trigger_snackbar(errorText(error, t("components.lexical_text_editor_dialog.failed_to_update_post")), "error");
                 }
             }
             return;
@@ -1706,7 +1706,7 @@ class LexicalTextEditorDialog extends PureComponent {
         } catch (error) {
             console.error('Error publishing post:', error);
             this.setState({ isPublishing: false });
-            actions.trigger_snackbar(error.message || t("components.lexical_text_editor_dialog.failed_to_publish_post"));
+            actions.trigger_snackbar(errorText(error, t("components.lexical_text_editor_dialog.failed_to_publish_post")), "error");
             return; // preview stays open so the user can retry
         }
 
@@ -1760,7 +1760,7 @@ class LexicalTextEditorDialog extends PureComponent {
                 // the user knows the content survived the proposal failure.
                 actions.trigger_snackbar(
                     (error && error.message)
-                        ? t("components.lexical_text_editor_dialog.post_published_but_proposal_failed", { message: error.message })
+                        ? t("components.lexical_text_editor_dialog.post_published_but_proposal_failed", { message: errorText(error) })
                         : t("components.lexical_text_editor_dialog.post_published_but_the_proposal_submission_faile")
                 );
                 return;

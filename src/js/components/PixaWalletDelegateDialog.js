@@ -18,7 +18,7 @@ import Grow from "@material-ui/core/Grow";
 import Tooltip from "@material-ui/core/Tooltip";
 import CircularProgress from "@material-ui/core/CircularProgress";
 
-import { t } from "../utils/text";
+import { t, errorText } from "../utils/text";
 import { formatAmount, formatNumber, formatInteger, resolveLocale } from "../utils/numberFormat";
 
 import { withLanguage } from "../utils/withLanguage";
@@ -277,7 +277,7 @@ class PixaWalletDelegateDialog extends React.PureComponent {
             }
             this.setState({_confirm_success: 2}, () => this.forceUpdate());
         } catch (err) {
-            this.setState({_confirm_success: 0, _confirm_error: err.message || t("components.pixa_wallet_delegate_dialog.delegation_failed")}, () => this.forceUpdate());
+            this.setState({_confirm_success: 0, _confirm_error: errorText(err, t("components.pixa_wallet_delegate_dialog.delegation_failed"))}, () => this.forceUpdate());
         }
     };
 

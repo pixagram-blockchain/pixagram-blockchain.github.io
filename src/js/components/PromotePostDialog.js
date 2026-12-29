@@ -14,7 +14,7 @@ import MonetizationOnRounded from "@material-ui/icons/MonetizationOnRounded";
 import PixaSupra from "../icons/PixaSupra";
 import * as actions from "../actions/utils";
 import { usePrices } from "../hooks/usePrices";
-import { t, useLanguage } from "../utils/text";
+import { t, errorText, useLanguage } from "../utils/text";
 import { formatAmount, formatDateTime, formatWorth, resolveLocale } from "../utils/numberFormat";
 import { accountNameOf } from "../utils/reblog";
 import {
@@ -278,7 +278,7 @@ function PromotePostDialogInner({ classes, open, onClose, api, account, data, on
             });
         } catch (e) {
             console.warn("[PromotePostDialog] promote failed:", e && e.message);
-            actions.trigger_snackbar((e && e.message) || t("components.promote_post_dialog.failed_to_promote_post"), 6000);
+            actions.trigger_snackbar(errorText(e, t("components.promote_post_dialog.failed_to_promote_post")), 6000);
             sentRef.current = false;
             setSending(false);
             return;

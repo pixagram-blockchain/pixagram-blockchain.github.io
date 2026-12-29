@@ -18,7 +18,7 @@ import { cssBackgroundImage } from "../utils/safeUrl";
 import { DEFAULT_NODES } from "../utils/constants";
 
 import { T } from "../utils/T";
-import { t, tk, tx, getLocaleCode } from "../utils/text";
+import { t, errorText, tk, tx, getLocaleCode } from "../utils/text";
 
 import { withLanguage } from "../utils/withLanguage";
 import * as actions from "../actions/utils";
@@ -1646,7 +1646,7 @@ class GDVMWitnesses extends React.PureComponent {
     // prompt is a cancel, not a failure.
     _showVoteError = (e) => {
         if (e?.code === 'KEY_NOT_FOUND') return;
-        actions.trigger_snackbar(e?.message || t("components.paper_card.failed_to_vote"), 5000);
+        actions.trigger_snackbar(errorText(e, t("components.paper_card.failed_to_vote")), 5000);
     }
 
     _handleToggleVote = async (witnessName, shouldApprove) => {

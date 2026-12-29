@@ -6,6 +6,9 @@ import AccordionSummary from "@material-ui/core/AccordionSummary";
 import Typography from "@material-ui/core/Typography";
 import ExpandMoreIcon from "@material-ui/icons/ExpandMoreRounded";
 import { t } from "../utils/text";
+import apiReady from "../utils/apiReady";
+import { CONVERSION_LIMITS_HARDFORK } from "../utils/market";
+import { supplyLimitText, taperText, weeklyLimitText } from "../utils/conversionTexts";
 
 const styles = theme => ({
     root: {
@@ -67,6 +70,9 @@ const styles = theme => ({
 // Values are translation KEYS, not prose. This array is evaluated once at
 // import time, so calling t() here would pin the language to module load.
 // The render methods resolve with t(key). See utils/text.js.
+// {{limit}} in a text is the limit on the PXS supply, and `more` a sentence the
+// chain's rules add to an answer ("" when they do not): both from what the
+// component has read of the chain.
 const FAQ_SECTIONS = [
     {
         title: "components.faq.i_what_pixagram_is",
@@ -154,7 +160,8 @@ const FAQ_SECTIONS = [
             {
                 q: "components.faq.why_is_there_also_an_upper_bound",
                 hint: "components.faq.above_10_000_the_protocol_pauses_new",
-                a: "components.faq.when_pxa_becomes_so_abundant_relative_to"
+                a: "components.faq.when_pxa_becomes_so_abundant_relative_to",
+                more: ({ _globalProps }) => taperText(_globalProps),
             },
         ],
     },
@@ -189,7 +196,8 @@ const FAQ_SECTIONS = [
             {
                 q: "components.faq.what_if_my_pxs_becomes_worth_nothing",
                 hint: "components.faq.the_protocol_does_not_defend_any_market",
-                a: "components.faq.the_market_price_of_pxs_is_determined"
+                a: "components.faq.the_market_price_of_pxs_is_determined",
+                more: ({ _conversionsLimited }) => (_conversionsLimited ? weeklyLimitText() : ""),
             },
             {
                 q: "components.faq.what_if_regulators_come_after_the_network",
@@ -252,7 +260,31 @@ class FAQ extends React.PureComponent {
         this.state = {
             classes: props.classes,
             _expanded: false,
+            _globalProps: null,
+            _conversionsLimited: false,
         };
+    };
+
+    componentDidMount() {
+        this._read_rules();
+    }
+
+    componentWillUnmount() {
+        this._gone = true;
+    }
+
+    // Hardfork 32 changes the limit on the PXS supply and adds one to the
+    // conversions of each account.
+    _read_rules = async () => {
+        const { api } = this.props;
+        try {
+            if (!(await apiReady(api)) || this._gone) return;
+            const [_globalProps, _conversionsLimited] = await Promise.all([
+                api.globals.getDynamicGlobalProperties(),
+                api.globals.isHardforkLive(CONVERSION_LIMITS_HARDFORK),
+            ]);
+            if (!this._gone) this.setState({ _globalProps, _conversionsLimited }, this.forceUpdate);
+        } catch (e) { /* the texts keep the figures of before */ }
     };
 
     shouldComponentUpdate(nextProps, nextState, nextContext) {
@@ -270,7 +302,9 @@ class FAQ extends React.PureComponent {
 
     _render_item = (section_index, item_index, item) => {
         const { classes } = this.state;
-        const { _expanded } = this.state;
+        const { _expanded, _globalProps } = this.state;
+        const vars = { limit: supplyLimitText(_globalProps) };
+        const more = item.more ? item.more(this.state) : "";
         const panel_id = "panel-" + section_index + "-" + item_index;
 
         return (
@@ -289,11 +323,11 @@ class FAQ extends React.PureComponent {
                 >
                     <Typography className={classes.heading}>{t(item.q)}</Typography>
                     {item.hint && (
-                        <Typography className={classes.secondaryHeading}>{t(item.hint)}</Typography>
+                        <Typography className={classes.secondaryHeading}>{t(item.hint, vars)}</Typography>
                     )}
                 </AccordionSummary>
                 <AccordionDetails className={classes.details}>
-                    <Typography className={classes.detailsText}>{t(item.a)}</Typography>
+                    <Typography className={classes.detailsText}>{t(item.a, vars)}{more && " " + more}</Typography>
                 </AccordionDetails>
             </Accordion>
         );

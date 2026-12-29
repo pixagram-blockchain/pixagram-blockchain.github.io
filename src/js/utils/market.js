@@ -7,7 +7,8 @@
 //               `collateralized_convert` for PXA → PXS, `convert` for
 //               PXS → PXA. The first one is refused while the chain prints no
 //               PXS, that is while the PXS supply is above its limit
-//               (printingStopped);
+//               (printingStopped). From hardfork 32 on both are limited by the
+//               account's PXP (conversionLimitsOf);
 //   market      the chain's own order book, without a fee, by a
 //               `limit_order_create`. Either at once, for the orders other
 //               accounts left there and at their prices: filled whole or not
@@ -66,16 +67,34 @@ const isPxs = (asset) => / PXS$/.test(asset);
 
 /**
  * True while the chain creates no PXS: the PXS supply is at or above its limit
- * (20% of the total value), and PXA → PXS is refused. The other direction
- * never is.
+ * (supplyLimitOf), and PXA → PXS is refused. The other direction does not
+ * depend on it.
  */
 export const printingStopped = (globalProps) => {
     const rate = globalProps && globalProps.pxs_print_rate;
     return rate != null && rate !== "" && Number(rate) === 0;
 };
 
-/** The limit on the PXS supply, in percent. */
-export const supplyLimitOf = (globalProps) => (Number(globalProps && globalProps.pxs_stop_percent) || 2000) / 100;
+/** The hardfork that limits conversions, and when it is set for: 31 December 2026, 12:00 UTC. It can start later, never earlier. */
+export const CONVERSION_LIMITS_HARDFORK = 32;
+export const CONVERSION_LIMITS_TIME = Date.UTC(2026, 11, 31, 12);
+
+/**
+ * The limit on the PXS supply, in percent of the total value: 20, and 15 from
+ * hardfork 32 on. Until the node has answered, the one that goes with the date.
+ */
+export const supplyLimitOf = (globalProps) =>
+    (Number(globalProps && globalProps.pxs_stop_percent) || (Date.now() < CONVERSION_LIMITS_TIME ? 2000 : 1500)) / 100;
+
+/**
+ * From this supply on, in percent as well, the part of the content rewards that
+ * is paid in PXS shrinks, down to nothing at the limit: 10 from hardfork 32
+ * on. null without such a range, as before it.
+ */
+export const taperStartOf = (globalProps) => {
+    const start = Number(globalProps && globalProps.pxs_start_percent) / 100;
+    return start > 0 && start < supplyLimitOf(globalProps) ? start : null;
+};
 
 /**
  * Thousandths of a PXS that `amount` thousandths of a PXA, locked as
@@ -88,6 +107,150 @@ export const quoteCollateralized = (amount, lowestPrice) => {
     const pxa = millisOf(lowestPrice && lowestPrice.quote);
     if (!pxs || !pxa) return null;
     return mulDiv(Math.floor(amount / 2), pxs * BPS, pxa * (BPS + FEE_BPS));
+};
+
+/**
+ * Thousandths of a PXA that `amount` thousandths of a PXS are worth at the
+ * witnesses' median (`current_median_history`). From hardfork 32 on a conversion
+ * never pays more than this, measured when it starts. null without that price.
+ */
+export const quoteConversion = (amount, medianPrice) => {
+    const pxs = millisOf(medianPrice && medianPrice.base);
+    const pxa = millisOf(medianPrice && medianPrice.quote);
+    return pxs && pxa ? mulDiv(amount, pxa, pxs) : null;
+};
+
+/**
+ * Whether a waiting conversion of PXS is one that hardfork 32 leaves unpaid: it
+ * was requested before the hardfork and still waits when that starts. Its PXS
+ * come back on the same date, `conversion_date` (UTC, as the node writes it).
+ * `request`: a row of database_api.find_pxs_conversion_requests. Once the
+ * hardfork has started (`live`), those requested after it have a `max_payout`,
+ * whenever that was; until then, the date it is set for has to do.
+ */
+export const comesBackUnpaid = (request, live) => (live
+    ? !request.max_payout
+    : Date.parse(`${request.conversion_date}Z`) > CONVERSION_LIMITS_TIME);
+
+// ── What an account may convert, from hardfork 32 on ───────────────────────
+//
+// A conversion is measured in PXA, and an account has a limit on what its
+// conversions of seven days add up to: 10% of the value of its PXP, the PXP
+// leased to it included, what it leased out not. Creating PXS uses their value,
+// PXS → PXA twice its value. What was used comes back after seven to eight
+// days. Creating PXS has two more conditions: the account's own PXP stays worth
+// more than all the PXS it holds, the new ones included, and the PXS supply
+// stays below its limit. (pixacore: database_conversion_power.cpp and
+// hive_evaluator_transfer.cpp)
+
+/** What an account can convert in seven days, in percent of the value of its PXP: new PXS, and PXS into PXA. */
+export const WEEKLY_PERCENT = Object.freeze({ PXA: 10, PXS: 5 });
+const OUT_COST = 2;
+
+const ZERO = BigInt(0);
+const ONE = BigInt(1);
+
+/** The smallest units in an asset, "1.234 PIXA" or { amount: "1234", precision, nai }, as a BigInt; 0 when it is none. */
+const unitsOf = (asset) => {
+    const digits = asset && typeof asset === "object"
+        ? String(asset.amount)
+        : String(asset).replace(/^(\d+)\.(\d+) [A-Z]{3,6}$/, "$1$2");
+    return /^\d{1,24}$/.test(digits) ? BigInt(digits) : ZERO;
+};
+
+/** A price of the feed: so many `pxs` for so many `pxa`, or null. */
+const feedPrice = (price) => {
+    const pxs = unitsOf(price && price.base);
+    const pxa = unitsOf(price && price.quote);
+    return pxs > ZERO && pxa > ZERO ? { pxs, pxa } : null;
+};
+
+/** The largest n for which n × times ÷ over, rounded down, is not above `most`. */
+const largestFor = (most, times, over) => (most < ZERO ? ZERO : ((most + ONE) * over - ONE) / times);
+
+// How many PXS can still be created below the limit on the supply. The node
+// (calculate_PXS_percent) leaves the PXS of the Decentralized Pixa Fund out, and
+// rounds the percentage to the nearest hundredth.
+const roomInSupply = (globalProps, treasury, median) => {
+    const stop = BigInt(Math.round(Number(globalProps.pxs_stop_percent) || 0));
+    const others = unitsOf(globalProps.current_supply);
+    const supply = unitsOf(globalProps.current_pxs_supply) - unitsOf(treasury.pxs_balance);
+    const two = BigInt(2);
+    const value = ((two * stop - ONE) * others - ONE) / (BigInt(2 * BPS + 1) - two * stop);
+    return largestFor(value, median.pxa, median.pxs) - (supply > ZERO ? supply : ZERO);
+};
+
+/**
+ * What the chain lets an account convert right now, in thousandths:
+ *
+ *   restricted  no value leaves the account, conversions included: it is on
+ *               the transfer blacklist of the witnesses
+ *   limit, used, free   what it can use in seven days, in PXA. Its own PXP
+ *               count for that without those it delegated and the next step of
+ *               its power down, with those delegated to it
+ *   stake       what all of its own PXP is worth, in PXA
+ *   returns     [{ time, PXA, PXS }]: when used power comes back, the oldest
+ *               first (time in ms), and how much of each currency it is good
+ *               for at today's prices
+ *   PXA, PXS    { max, reason } for a conversion of that currency. `reason`
+ *               is what keeps it from being more: "power", its weekly limit;
+ *               "stake", the PXS it would hold; "supply", the PXS there are.
+ *
+ * `account` and `treasury` (the Decentralized Pixa Fund) are rows of
+ * database_api.find_accounts; without the second, the room in the supply is
+ * not counted. null when the node does not say, or without a price.
+ */
+export const conversionLimitsOf = ({ account, treasury, globalProps, feed }) => {
+    const low = feedPrice(feed && feed.current_min_history);
+    const median = feedPrice(feed && feed.current_median_history);
+    if (!account || account.conversion_power_limit == null || !globalProps || !low || !median) return null;
+
+    const limit = unitsOf(account.conversion_power_limit);
+    const used = unitsOf(account.conversion_power_used);
+    const left = (spent) => (limit > spent ? limit - spent : ZERO);
+    const free = left(used);
+
+    const shares = unitsOf(globalProps.total_vesting_shares);
+    const stake = shares > ZERO ? (unitsOf(account.vesting_shares) * unitsOf(globalProps.total_vesting_fund_pixa)) / shares : ZERO;
+    const held = unitsOf(account.pxs_balance) + unitsOf(account.savings_pxs_balance) + unitsOf(account.reward_pxs_balance);
+
+    // What a weekly limit of so much PXA lets it create, and convert.
+    const createdFor = (power) => largestFor(power, low.pxa, low.pxs);
+    const convertedFor = (power) => largestFor(power / BigInt(OUT_COST), median.pxa, median.pxs);
+    // The PXA that new PXS take: half of it is converted, less the fee (quoteCollateralized).
+    const collateralFor = (pxs) => (pxs > ZERO ? largestFor(pxs, low.pxs * BigInt(BPS), low.pxa * BigInt(BPS + FEE_BPS)) * BigInt(2) : ZERO);
+
+    // New PXS, by each of the three rules; the smallest one counts.
+    let [reason, created] = ["power", createdFor(free)];
+    for (const [rule, most] of [
+        ["stake", stake > ZERO ? largestFor(stake - ONE, low.pxa, low.pxs) - held : ZERO],
+        treasury ? ["supply", roomInSupply(globalProps, treasury, median)] : null,
+    ].filter(Boolean)) {
+        if (most < created) [reason, created] = [rule, most];
+    }
+
+    // Used power that comes back. An account whose PXP went away may have used
+    // more than its limit: it can convert again once it is below it.
+    const returns = [];
+    let spent = used;
+    for (const r of Array.isArray(account.conversion_power_returns) ? account.conversion_power_returns : []) {
+        const time = Date.parse(`${r && r.time}Z`);
+        const before = left(spent);
+        spent -= unitsOf(r && r.amount);
+        const power = left(spent) - before;
+        if (time > 0 && power > ZERO) returns.push({ time, PXA: Number(collateralFor(createdFor(power))), PXS: Number(convertedFor(power)) });
+    }
+
+    return {
+        restricted: account.transfer_restricted === true,
+        limit: Number(limit),
+        used: Number(used),
+        free: Number(free),
+        stake: Number(stake),
+        returns,
+        PXA: { max: Number(collateralFor(created)), reason },
+        PXS: { max: Number(convertedFor(free)), reason: "power" },
+    };
 };
 
 // ── The order book ─────────────────────────────────────────────────────────
