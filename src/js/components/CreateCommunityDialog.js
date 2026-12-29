@@ -43,7 +43,7 @@ import * as actions from "../actions/utils";
 import { HISTORY } from "../utils/constants";
 import { CONTENT_LANGUAGES, LANGUAGE_NAME } from "../utils/locale-status";
 
-import { t, tk, tx, getLanguage, getLocaleCode } from "../utils/text";
+import { t, errorText, tk, tx, getLanguage, getLocaleCode } from "../utils/text";
 
 import { withLanguage } from "../utils/withLanguage";
 
@@ -708,7 +708,7 @@ class CreateCommunityDialog extends React.PureComponent {
             });
         } catch (err) {
             console.error("[CreateCommunityDialog] accountCreate failed:", err);
-            this.setState({ _creation_phase: "error", _creation_error: err.message || tk("components.create_community_dialog.account_creation_failed") });
+            this.setState({ _creation_phase: "error", _creation_error: errorText(err) || tk("components.create_community_dialog.account_creation_failed") });
             return;
         }
 
@@ -725,7 +725,7 @@ class CreateCommunityDialog extends React.PureComponent {
                 );
             } catch (err) {
                 console.error("[CreateCommunityDialog] delegation failed:", err);
-                this.setState({ _creation_phase: "error", _creation_error: err.message || tk("components.pixa_wallet_delegate_dialog.delegation_failed") });
+                this.setState({ _creation_phase: "error", _creation_error: errorText(err) || tk("components.pixa_wallet_delegate_dialog.delegation_failed") });
                 return;
             }
         }

@@ -17,15 +17,16 @@ import InfoIcon from "@material-ui/icons/Info";
 import AddIcon from "@material-ui/icons/Add";
 import InboxIcon from "@material-ui/icons/InboxOutlined";
 import { Pageview } from "@material-ui/icons";
-import { HISTORY, PROPOSALS_PORTAL, profilePath } from "../utils/constants";
+import { DPF_TREASURY_ACCOUNT, HISTORY, PROPOSALS_PORTAL, profilePath } from "../utils/constants";
 import { link } from "../utils/link";
+import { CONVERSION_LIMITS_HARDFORK } from "../utils/market";
 // usePrices is a Preact hook; it lives one level under src in hooks/.
 // Adjust this path if your layout differs (it imports ../utils/settings).
 import { usePrices } from "../hooks/usePrices";
 import { safeHTML } from "../utils/api/sanitizer";
 import { cssBackgroundImage } from "../utils/safeUrl";
 
-import { t, getLocaleCode } from "../utils/text";
+import { t, errorText, getLocaleCode } from "../utils/text";
 
 import { withLanguage } from "../utils/withLanguage";
 import * as actions from "../actions/utils";
@@ -1085,12 +1086,6 @@ const ProposalCard = ({
 // the figures show a dash. Each figure carries its FIAT equivalent.
 // ──────────────────────────────────────────────────────────────
 
-// The DPF treasury account. Neither pixaproxyapi nor dpixa expose it; the
-// chain names it in every hourly `dhf_funding` virtual op and in the
-// `proposal_fee` op ({ treasury: "pixa.omnibus" }). Move it next to
-// PROPOSALS_PORTAL in utils/constants once another dialog needs it.
-const DPF_TREASURY_ACCOUNT = 'pixa.omnibus';
-
 // The chain releases 1/100 of the treasury's PXS balance per day, spread over
 // the hourly maintenance periods (dhf_processor's total_amount_divider).
 const DPF_DAILY_BUDGET_DIVIDER = 100;
@@ -1109,7 +1104,10 @@ const fmtPXSStat = (amount) => {
 // (RETURN_PROPOSAL_ID) absorbs whatever is left, so the walk stops there.
 // `ordered` is the mapped list_proposals result in by_total_votes/descending
 // order; `treasuryPxs` is the treasury's PXS balance, or null when unavailable.
-const computeDpfStats = (ordered, treasuryPxs) => {
+// `rate`: the part of each payment that is made. From hardfork 32 on it goes
+// down with the part of the rewards that is paid in PXS, and what is not paid
+// stays in the treasury.
+const computeDpfStats = (ordered, treasuryPxs, rate) => {
     if (!Number.isFinite(treasuryPxs)) return null;
     const totalBudget = treasuryPxs;
     const dailyBudget = totalBudget / DPF_DAILY_BUDGET_DIVIDER;
@@ -1123,7 +1121,7 @@ const computeDpfStats = (ordered, treasuryPxs) => {
         dailyFunded += pay;
         remaining -= pay;
     }
-    return { totalBudget, dailyBudget, dailyFunded };
+    return { totalBudget, dailyBudget, dailyFunded: dailyFunded * rate };
 };
 
 const DpfStatsBox = ({ classes, dpf, fiatFor, onCreate }) => {
@@ -1534,15 +1532,22 @@ class GDVMProposals extends React.PureComponent {
                 }
             })();
 
+            // ── Branch F: whether proposals are paid at the chain's print rate ──
+            const cutPromise = (async () => {
+                try { return await api.globals.isHardforkLive(CONVERSION_LIMITS_HARDFORK); }
+                catch (e) { return false; }
+            })();
+
             const [
                 { active, pending, returnProposal, avatars, ordered },
-                myVotes, treasuryPxs, liveVotes, dgp
+                myVotes, treasuryPxs, liveVotes, dgp, cut
             ] = await Promise.all([
                 proposalsAndAvatars,
                 myVotesPromise,
                 treasuryPromise,
                 liveVotesPromise,
                 dgpPromise,
+                cutPromise,
             ]);
 
             if (!this._mounted) return;
@@ -1550,13 +1555,14 @@ class GDVMProposals extends React.PureComponent {
             // `ordered` holds the same objects as active / pending / returnProposal.
             const vestPrice = vestingSharePrice(dgp);
             for (const p of ordered) decorateVotes(p, liveVotes, vestPrice);
+            const payRate = cut && dgp?.pxs_print_rate != null ? Number(dgp.pxs_print_rate) / 10000 : 1;
 
             this.setState({
                 _loading: false,
                 _active: active,
                 _pending: pending,
                 _returnProposal: returnProposal,
-                _dpf: computeDpfStats(ordered, treasuryPxs),
+                _dpf: computeDpfStats(ordered, treasuryPxs, payRate),
                 _recountAt: chainMs(dgp?.next_maintenance_time),
                 _avatars: avatars,
                 _myVotes: myVotes,
@@ -1599,7 +1605,7 @@ class GDVMProposals extends React.PureComponent {
             console.warn('[GDVMProposals] vote toggle failed:', e?.message);
             // No key given to the prompt is a cancel, not a failure.
             if (e?.code !== 'KEY_NOT_FOUND') {
-                actions.trigger_snackbar(e?.message || t("components.paper_card.failed_to_vote"), 5000);
+                actions.trigger_snackbar(errorText(e, t("components.paper_card.failed_to_vote")), 5000);
             }
             // Roll back the optimistic change
             if (!this._mounted) return;

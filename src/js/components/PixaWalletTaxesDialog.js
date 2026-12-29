@@ -230,6 +230,7 @@ function movementLabel(kind, direction) {
     if (kind === 'power_up') {
         return direction === 'out' ? t("components.pixa_wallet_taxes_dialog.movement_power_up_start") : t("components.pixa_wallet_taxes_dialog.movement_power_up_completed");
     }
+    if (kind === 'request_convert_returned') return t("components.wallet_history.pxs_returned");
     const key = MOVEMENT_LABELS[kind];
     return key ? t("components.pixa_wallet_taxes_dialog." + key) : kind;
 }

@@ -6,7 +6,7 @@ import ButtonBase from "@material-ui/core/ButtonBase";
 import CircularProgress from "@material-ui/core/CircularProgress";
 import {DoneRounded} from "@material-ui/icons";
 import { withPrices } from "../hooks/usePrices";
-import { t, tk, tx } from "../utils/text";
+import { t, errorText, tk, tx } from "../utils/text";
 import { withLanguage } from "../utils/withLanguage";
 import {
     estimateVoteValue, fiatText, formatPxs, postRsharesFromVotes,
@@ -520,7 +520,7 @@ class VoteWeightDialog extends React.PureComponent {
                 if (typeof onLateError === "function") onLateError(e);
                 return;
             }
-            this.setState({ broadcasting: false, error: e.message || tk("components.vote_weight_dialog.broadcast_failed") });
+            this.setState({ broadcasting: false, error: errorText(e) || tk("components.vote_weight_dialog.broadcast_failed") });
         }
     };
 
