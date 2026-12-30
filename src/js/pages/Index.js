@@ -25,6 +25,7 @@ import Avatar from "@material-ui/core/Avatar";
 import dispatcher from "../dispatcher";
 import * as actions from "../actions/utils";
 import * as api from "../utils/settings";
+import { has_open_work } from "../utils/openWork";
 import { update_meta_title } from "../utils/meta-tags";
 import {
     PAGE_ROUTES, isPostUrl, hostPageForPostUrl,
@@ -1792,6 +1793,8 @@ function usePortalsOverlay(meta, route, history, ready) {
 // built for stops answering — the proxy's `node_unreachable` event (three
 // consecutive transport failures), or an initialize() that never came up.
 // Read through a ref so a new callback identity never re-runs the effect.
+const REMOUNT_LOOK_EVERY_MS = 1000;
+
 function usePixaAPI(apiRef, settingsRef, openDialog, showSnackbar, nodeUrl, onNodeUnreachable) {
     const [apiReady, setApiReady] = useState(false);
     const onNodeUnreachableRef = useRef(onNodeUnreachable);
@@ -1805,6 +1808,9 @@ function usePixaAPI(apiRef, settingsRef, openDialog, showSnackbar, nodeUrl, onNo
     // retired instance until the next navigation. Bumping only after
     // initialize() resolves means the remount never sees a null api, and
     // not bumping on the first connection keeps boot at a single mount.
+    // A remount also throws away what is being drawn or typed on the page, so
+    // it waits until that is finished (utils/openWork). An editor that is
+    // open meanwhile gets the new instance through its `api` prop.
     const [apiGeneration, setApiGeneration] = useState(0);
     // What restoreSession() found, once it has answered: { account } — the
     // restored account's name, null for none — and null until then. Read by
@@ -1816,6 +1822,12 @@ function usePixaAPI(apiRef, settingsRef, openDialog, showSnackbar, nodeUrl, onNo
 
     useEffect(() => {
         let cancelled = false;
+        let remountTimer = 0;
+        const remountWhenIdle = () => {
+            if (cancelled) return;
+            if (has_open_work()) remountTimer = setTimeout(remountWhenIdle, REMOUNT_LOOK_EVERY_MS);
+            else setApiGeneration((g) => g + 1);
+        };
 
         JSLoader(() => import("../utils/api/pixaproxyapi.js")).then(({ PixaProxyAPI }) => {
             if (cancelled) return;
@@ -1838,7 +1850,7 @@ function usePixaAPI(apiRef, settingsRef, openDialog, showSnackbar, nodeUrl, onNo
                     if (cancelled) return;
                     connectionsRef.current += 1;
                     setApiReady(true);
-                    if (connectionsRef.current > 1) setApiGeneration((g) => g + 1);
+                    if (connectionsRef.current > 1) remountWhenIdle();
 
                     pixaAPI.askVote = settingsRef.current?._askvote !== false;
                     pixaAPI.defaultVotingPower = parseInt(settingsRef.current?._voting, 10) || 100;
@@ -2048,6 +2060,7 @@ function usePixaAPI(apiRef, settingsRef, openDialog, showSnackbar, nodeUrl, onNo
 
         return () => {
             cancelled = true;
+            clearTimeout(remountTimer);
             setApiReady(false);
             setRestored(null);
             // Detach all registered event listeners from the outgoing instance,
@@ -2585,14 +2598,27 @@ function useShareArtwork(settingsRef, busy) {
 // and "Retry configured node" (`retry` below). A node picked in the dialog
 // — any node — changes the configured URL, which clears the fallback.
 //
-// Nodes that failed this page load are remembered so a fallback that dies
-// in turn is not retried before the others; when every node has failed once
-// the list is cleared and all are probed again. One failover at a time; a
-// report while one is running is dropped (the connection it came from is
-// being torn down anyway).
+// A node that stopped answering is left alone for a minute, unless no other
+// node is left. One failover at a time; a report while one is running is
+// dropped (the connection it came from is being torn down anyway).
+//
+// The connection doesn't notice everything. A node that isn't upgraded for a
+// hardfork stops there but keeps answering, and a request to a node that is
+// off is repeated by dpixa without an end, so no failure is ever reported.
+// So the node is looked at from here too (utils/settings node_state): soon
+// after each connection, every two minutes while the page is visible, and
+// when the page becomes visible again. One that has stopped following the
+// chain is swapped, and so is one that doesn't answer twice in a row. If the
+// user never picked a node that has stopped, the saved endpoint moves too.
+const FAILED_NODE_REST_MS = 60 * 1000;
+const NODE_FIRST_LOOK_MS = 1500;
+const NODE_LOOK_EVERY_MS = 2 * 60 * 1000;
+const NODE_LOOK_AGAIN_MS = 30 * 1000;
+const NODE_SECOND_LOOK_MS = 3 * 1000; // at a node that didn't answer the first one
+
 function useNodeFailover(configuredNodeUrl, showSnackbar) {
     const [fallbackNode, setFallbackNode] = useState(null); // { url, from, latencyMs, reason }
-    const deadNodesRef = useRef(new Set());
+    const failedNodesRef = useRef(new Map()); // url → when it stopped answering
     const busyRef = useRef(false);
     const configuredRef = useRef(configuredNodeUrl);
     configuredRef.current = configuredNodeUrl;
@@ -2603,44 +2629,49 @@ function useNodeFailover(configuredNodeUrl, showSnackbar) {
     // settings hydrating): the fallback belonged to the previous one.
     useEffect(() => {
         setFallbackNode(null);
-        deadNodesRef.current = new Set();
+        failedNodesRef.current = new Map();
     }, [configuredNodeUrl]);
 
-    const onNodeUnreachable = useCallback(async (deadUrl, reason) => {
+    // `answers`: the node still answers, but no longer follows the chain.
+    const leaveNode = useCallback(async (url, reason, answers) => {
         if (busyRef.current) return;
         busyRef.current = true;
         try {
-            const dead = api.normalize_node_url(deadUrl) || deadUrl;
-            deadNodesRef.current.add(dead);
-
-            let exclude = Array.from(deadNodesRef.current);
-            const allUrls = DEFAULT_NODES.map((n) => api.normalize_node_url(n.url)).filter(Boolean);
-            if (!allUrls.some((u) => !deadNodesRef.current.has(u))) {
-                // Everything has failed once this page load: start over,
-                // keeping out only the node that just died.
-                deadNodesRef.current = new Set([dead]);
-                exclude = [dead];
+            const left = api.normalize_node_url(url) || url;
+            const configured = configuredRef.current;
+            const now = Date.now();
+            if (!answers) {
+                failedNodesRef.current.set(left, now);
+                showSnackbarRef.current(
+                    t("components.index.endpoint_unreachable_searching", { url: left }),
+                    3500
+                );
             }
+            const failed = Array.from(failedNodesRef.current)
+                .filter(([, at]) => now - at < FAILED_NODE_REST_MS)
+                .map(([failedUrl]) => failedUrl);
 
-            showSnackbarRef.current(
-                t("components.index.endpoint_unreachable_searching", { url: dead }),
-                3500
-            );
-
-            const { best } = await api.pick_fastest_working_node(null, exclude);
+            const best = await api.pick_fastest_working_node(left, { failed, answers });
+            // Another endpoint was configured while the nodes were asked:
+            // the app is already on its way there.
+            if (configuredRef.current !== configured) return;
             if (!best) {
-                showSnackbarRef.current(t("components.index.no_endpoint_reachable"), 6000);
+                if (!answers) showSnackbarRef.current(t("components.index.no_endpoint_reachable"), 6000);
                 return;
             }
             // Same node as configured (the configured one came back while we
             // probed): nothing to fall back to, just reconnect to it.
-            if (api.same_node_url(best.url, configuredRef.current)) {
+            if (api.same_node_url(best.url, configured)) {
                 setFallbackNode(null);
                 return;
             }
+            if (answers && api.same_node_url(left, configured)) {
+                const replaced = await api.replace_stopped_node(configured, best.url);
+                if (replaced || configuredRef.current !== configured) return;
+            }
             setFallbackNode({
                 url: best.url,
-                from: configuredRef.current,
+                from: configured,
                 latencyMs: best.latencyMs,
                 reason: reason || null,
                 since: Date.now(),
@@ -2653,12 +2684,47 @@ function useNodeFailover(configuredNodeUrl, showSnackbar) {
             busyRef.current = false;
         }
     }, []);
+    const onNodeUnreachable = useCallback((url, reason) => leaveNode(url, reason, false), [leaveNode]);
+
+    const connectedUrl = (fallbackNode && fallbackNode.url) || configuredNodeUrl;
+    useEffect(() => {
+        let live = true;
+        let looking = false;
+        let timer = 0;
+        let silent = 0;
+        let clearedAt = 0; // when the node was last seen following the chain
+        const look = async () => {
+            clearTimeout(timer);
+            if (looking || document.hidden) return; // onVisible takes it up again
+            looking = true;
+            const state = await api.node_state(connectedUrl).catch(() => "unknown");
+            silent = state === "silent" ? silent + 1 : 0;
+            if (live && state === "behind") await leaveNode(connectedUrl, "behind", true);
+            if (live && silent === 2) await leaveNode(connectedUrl, "no answer", false);
+            looking = false;
+            if (!live) return;
+            if (state === "follows") clearedAt = Date.now();
+            timer = setTimeout(look, silent === 1 ? NODE_SECOND_LOOK_MS
+                : state === "follows" || silent > 1 ? NODE_LOOK_EVERY_MS : NODE_LOOK_AGAIN_MS);
+            if (silent > 1) silent = 0;
+        };
+        const onVisible = () => {
+            if (Date.now() - clearedAt > NODE_LOOK_AGAIN_MS) look();
+        };
+        timer = setTimeout(look, NODE_FIRST_LOOK_MS);
+        document.addEventListener("visibilitychange", onVisible);
+        return () => {
+            live = false;
+            clearTimeout(timer);
+            document.removeEventListener("visibilitychange", onVisible);
+        };
+    }, [connectedUrl, leaveNode]);
 
     // "Retry configured node" (Settings dialog): drop the fallback so
     // usePixaAPI reconnects to the configured endpoint. If it is still down,
     // the watch reports it again and the failover runs again.
     const retry = useCallback(() => {
-        deadNodesRef.current = new Set();
+        failedNodesRef.current = new Map();
         setFallbackNode(null);
     }, []);
 
