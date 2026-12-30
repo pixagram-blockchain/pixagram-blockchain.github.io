@@ -2590,6 +2590,9 @@ function useShareArtwork(settingsRef, busy) {
 // the list is cleared and all are probed again. One failover at a time; a
 // report while one is running is dropped (the connection it came from is
 // being torn down anyway).
+const NODE_HEAD_FIRST_LOOK_MS = 5 * 1000;
+const NODE_HEAD_LOOK_EVERY_MS = 10 * 60 * 1000;
+
 function useNodeFailover(configuredNodeUrl, showSnackbar) {
     const [fallbackNode, setFallbackNode] = useState(null); // { url, from, latencyMs, reason }
     const deadNodesRef = useRef(new Set());
@@ -2622,10 +2625,13 @@ function useNodeFailover(configuredNodeUrl, showSnackbar) {
                 exclude = [dead];
             }
 
-            showSnackbarRef.current(
-                t("components.index.endpoint_unreachable_searching", { url: dead }),
-                3500
-            );
+            // A node that has only stopped following the chain does answer.
+            if (reason !== "behind") {
+                showSnackbarRef.current(
+                    t("components.index.endpoint_unreachable_searching", { url: dead }),
+                    3500
+                );
+            }
 
             const { best } = await api.pick_fastest_working_node(null, exclude);
             if (!best) {
@@ -2653,6 +2659,23 @@ function useNodeFailover(configuredNodeUrl, showSnackbar) {
             busyRef.current = false;
         }
     }, []);
+
+    // A node that isn't upgraded for a hardfork stops there but keeps
+    // answering, so nothing above notices. Its head block is looked at soon
+    // after each connection and every ten minutes while the page is visible;
+    // one that has stopped following the chain is swapped like a dead one.
+    const connectedUrl = (fallbackNode && fallbackNode.url) || configuredNodeUrl;
+    useEffect(() => {
+        let live = true;
+        const look = async () => {
+            if (document.hidden || busyRef.current) return;
+            const stopped = await api.node_stopped_following(connectedUrl).catch(() => false);
+            if (live && stopped) onNodeUnreachable(connectedUrl, "behind");
+        };
+        const first = setTimeout(look, NODE_HEAD_FIRST_LOOK_MS);
+        const every = setInterval(look, NODE_HEAD_LOOK_EVERY_MS);
+        return () => { live = false; clearTimeout(first); clearInterval(every); };
+    }, [connectedUrl, onNodeUnreachable]);
 
     // "Retry configured node" (Settings dialog): drop the fallback so
     // usePixaAPI reconnects to the configured endpoint. If it is still down,

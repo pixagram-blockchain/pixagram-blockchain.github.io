@@ -5,6 +5,7 @@ import { LacertaDB } from "@pixagram/lacerta-db";
 // locked. Applied to every bag this module hands out — never to the stored
 // document, which the Play app shares with Chrome (see utils/store.js).
 import { applyStorePolicy, withoutStoreLockedKeys } from "./store";
+import { followingNodes, highestHead, isBehind, isRecent } from "./nodeHealth";
 
 // ── ONE LacertaDB instance, ONE database ─────────────────────────────────────
 // Constructed HERE because this module lives in the main bundle and runs at
@@ -378,7 +379,7 @@ export const NODE_PROBE_TIMEOUT_MS = 4000;
 
 /**
  * Probe one endpoint with condenser_api.get_dynamic_global_properties.
- * @returns {Promise<{url: string, ok: boolean, latencyMs?: number, headBlock?: number, reason?: string}>}
+ * @returns {Promise<{url: string, ok: boolean, latencyMs?: number, headBlock?: number, headTime?: string, reason?: string}>}
  */
 export const probe_node_rpc = async (url, timeout = NODE_PROBE_TIMEOUT_MS) => {
     const normalized = normalize_node_url(url);
@@ -399,7 +400,7 @@ export const probe_node_rpc = async (url, timeout = NODE_PROBE_TIMEOUT_MS) => {
         const body = await res.json();
         const head = body && body.result && Number(body.result.head_block_number);
         if (!Number.isFinite(head) || head <= 0) return { url: normalized, ok: false, reason: "not a chain node" };
-        return { url: normalized, ok: true, latencyMs: Math.round(now() - start), headBlock: head };
+        return { url: normalized, ok: true, latencyMs: Math.round(now() - start), headBlock: head, headTime: body.result.time };
     } catch (e) {
         const aborted = e && e.name === "AbortError";
         return { url: normalized, ok: false, reason: aborted ? "timeout" : ((e && e.message) || "unreachable") };
@@ -411,7 +412,8 @@ export const probe_node_rpc = async (url, timeout = NODE_PROBE_TIMEOUT_MS) => {
 /**
  * The fastest WORKING node among `urls` (defaults to every DEFAULT_NODES
  * entry), excluding anything in `exclude`. Mainnet nodes beat testnet ones
- * regardless of latency, like the boot race.
+ * regardless of latency, like the boot race. A node that answers but no
+ * longer follows the chain (utils/nodeHealth) doesn't count as working.
  * @returns {Promise<{best: (object|null), results: object[]}>} `best` is a
  *   probe_node_rpc result, or null when nothing answered.
  */
@@ -426,9 +428,27 @@ export const pick_fastest_working_node = async (urls = null, exclude = []) => {
     const alive = results.filter((r) => r.ok);
     if (alive.length === 0) return { best: null, results };
     const mainnet = alive.filter((r) => networkOf.get(r.url) !== "testnet");
-    const pool = mainnet.length > 0 ? mainnet : alive;
+    const pool = followingNodes(mainnet.length > 0 ? mainnet : alive);
     pool.sort((a, b) => a.latencyMs - b.latencyMs);
     return { best: pool[0], results };
+};
+
+/**
+ * True when `url` is one of the app's mainnet nodes and answers, but has
+ * stopped following the chain while another node goes on. Normally one
+ * request: only a head block that isn't recent makes the others be asked.
+ * Never true for a node the user typed in, which may be another network, for
+ * one that doesn't answer (the failover sees that itself), or when every node
+ * stands still.
+ */
+export const node_stopped_following = async (url) => {
+    const normalized = normalize_node_url(url);
+    const mainnet = (DEFAULT_NODES || []).filter((n) => n.network === "mainnet").map((n) => normalize_node_url(n.url));
+    if (!normalized || !mainnet.includes(normalized)) return false;
+    const own = await probe_node_rpc(normalized);
+    if (!own.ok || isRecent(own.headTime)) return false;
+    const others = await Promise.all(mainnet.filter((u) => u !== normalized).map((u) => probe_node_rpc(u)));
+    return isBehind(own, highestHead(others));
 };
 
 // ── Automatic node selection (boot race) ────────────────────────────────────
@@ -436,7 +456,8 @@ export const pick_fastest_working_node = async (urls = null, exclude = []) => {
 // nobody's choice (api_node_source === "default"): every DEFAULT_NODES entry
 // is timed and the fastest reachable one wins, mainnet always beating
 // testnet regardless of latency (a new visitor must not land on the testnet
-// because it answered first). The winner is PERSISTED with source "auto",
+// because it answered first), and a node that no longer follows the chain
+// never winning. The winner is PERSISTED with source "auto",
 // so it is what the Settings dialog shows as selected and it is not raced
 // again on later boots — the app then connects straight to it through the
 // boot hint. A pick made in the dialog is terminal for this: the winner is
@@ -460,8 +481,13 @@ const _select_fastest_node_url = async () => {
         if (reachable.length === 0) return null;
         const mainnet = reachable.filter((r) => r.network !== "testnet");
         const pool = mainnet.length > 0 ? mainnet : reachable;
-        pool.sort((a, b) => a.elapsed - b.elapsed);
-        return pool[0].url;
+        // The winner is kept for good, so a node that answers the ping but
+        // has stopped following the chain must not win. When no node answers
+        // the question, the ping alone decides, as before.
+        const following = followingNodes(await Promise.all(pool.map((r) => probe_node_rpc(r.url)))).map((r) => r.url);
+        const field = following.length > 0 ? pool.filter((r) => following.includes(r.url)) : pool;
+        field.sort((a, b) => a.elapsed - b.elapsed);
+        return field[0].url;
     } catch (_) {
         return null;
     }
