@@ -117,6 +117,7 @@ try {
             });
         }
     }
+    if (api.is_retired_node_url(BOOT_API_NODE_URL_HINT)) BOOT_API_NODE_URL_HINT = null;
 } catch (e) { /* private mode / storage disabled */ }
 
 // ─── Constants ────────────────────────────────────────────────────────────────

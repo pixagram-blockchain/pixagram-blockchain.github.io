@@ -1,4 +1,4 @@
-import { CURRENCY_COUNTRIES, DEFAULT_NODES, CUSTOM_API_NODE_ID } from "./constants";
+import { CURRENCY_COUNTRIES, DEFAULT_NODES, RETIRED_NODE_HOSTS, CUSTOM_API_NODE_ID } from "./constants";
 import get_browser_locales from "./locales";
 import { LacertaDB } from "@pixagram/lacerta-db";
 // Store builds (Google Play / App Store) run with the mature-content settings
@@ -193,8 +193,15 @@ export const DEFAULT_API_NODE_URL = (() => {
     return normalize_node_url(listed ? listed.url : fallback) || fallback;
 })();
 
+/** True when `value` is an endpoint on a host the app no longer connects to. */
+export const is_retired_node_url = (value) => {
+    const url = normalize_node_url(value);
+    return !!url && RETIRED_NODE_HOSTS.includes(new URL(url).hostname);
+};
+
 /**
- * Endpoint URL for a settings-shaped object of ANY vintage:
+ * Endpoint URL for a settings-shaped object of ANY vintage. An endpoint on a
+ * retired host counts as nothing usable:
  *   1. `api_node_url`                          — current shape, wins when valid
  *   2. `api_node` + `api_node_custom_url`      — legacy id shape, mapped once
  *   3. DEFAULT_API_NODE_URL                    — nothing usable
@@ -202,12 +209,12 @@ export const DEFAULT_API_NODE_URL = (() => {
 export const resolve_api_node_url = (bag) => {
     if (!bag) return DEFAULT_API_NODE_URL;
     const direct = normalize_node_url(bag.api_node_url);
-    if (direct) return direct;
+    if (direct) return is_retired_node_url(direct) ? DEFAULT_API_NODE_URL : direct;
     const legacyId = bag.api_node;
     if (legacyId) {
         if (legacyId === CUSTOM_API_NODE_ID) {
             const custom = normalize_node_url(bag.api_node_custom_url);
-            if (custom) return custom;
+            if (custom && !is_retired_node_url(custom)) return custom;
         } else {
             const node = (DEFAULT_NODES || []).find((n) => n.id === legacyId);
             const url = node ? normalize_node_url(node.url) : null;
@@ -232,7 +239,10 @@ const _normalize_bag = (bag) => {
     if (!bag) return bag;
     const out = Object.assign({}, bag);
     out.api_node_url = resolve_api_node_url(bag);
-    if (bag.api_node_source !== undefined) {
+    if (is_retired_node_url(bag.api_node_url)) {
+        // Nobody's choice any more: the boot race picks a node again.
+        out.api_node_source = API_NODE_SOURCE.DEFAULT;
+    } else if (bag.api_node_source !== undefined) {
         out.api_node_source = _valid_source(bag.api_node_source);
     } else if (bag.api_node_url !== undefined || bag.api_node !== undefined) {
         out.api_node_source = API_NODE_SOURCE.USER;
@@ -246,7 +256,7 @@ const _normalize_bag = (bag) => {
 
 // A set_settings patch in the current shape. A patch that names the node in
 // the legacy way (an old caller sending `api_node`) resolves like a legacy
-// document; an invalid `api_node_url` keeps the base bag's endpoint rather
+// document; an invalid or retired `api_node_url` keeps the base bag's endpoint rather
 // than persisting garbage. A node patch that doesn't say who chose it is a
 // user choice — set_settings is the dialog's write path, and marking it
 // "user" here is exactly what makes that choice final for the boot race.
@@ -259,7 +269,7 @@ const _normalize_patch = (info, base) => {
         const url = patch.api_node_url !== undefined
             ? normalize_node_url(patch.api_node_url)
             : resolve_api_node_url({ api_node: patch.api_node, api_node_custom_url: patch.api_node_custom_url });
-        patch.api_node_url = url || resolve_api_node_url(base);
+        patch.api_node_url = url && !is_retired_node_url(url) ? url : resolve_api_node_url(base);
         patch.api_node_source = patch.api_node_source !== undefined
             ? _valid_source(patch.api_node_source)
             : API_NODE_SOURCE.USER;
