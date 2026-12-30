@@ -21,7 +21,7 @@
     "@noble/ciphers": "^2.1.1",
     "@noble/hashes": "^2.0.1",
     "@pdf-lib/fontkit": "~1.0.0",
-    "@pixagram/dpixa": "~1.8.0",
+    "@pixagram/dpixa": "~1.10.0",
     "@pixagram/eve": "~0.1.0",
     "@pixagram/heic": "~0.1.1",
     "@pixagram/lacerta-db": "~0.18.0",
