@@ -449,7 +449,7 @@ const SettingsDialog = (props) => {
         // accepts is exactly what gets persisted (and rejected URLs — no
         // scheme, unsupported scheme, garbage — never reach the store).
         const url = api.normalize_node_url(draft);
-        if (!url) {
+        if (!url || api.is_retired_node_url(url)) {
             setCustomUrlError(true);
             return;
         }

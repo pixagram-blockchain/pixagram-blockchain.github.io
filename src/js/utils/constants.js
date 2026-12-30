@@ -161,16 +161,6 @@ export const DEFAULT_NODES = [
         network: "mainnet",
     },
     {
-        id: "me-central",
-        name: "Matus (Dubai)",
-        brand: "Matus",
-        region: "AE",
-        city: "dubai",
-        url: "https://pixa-dubai.xyz",
-        location: [25.2048, 55.2708], // Dubai, UAE
-        network: "mainnet",
-    },
-    {
         id: "eu-central-2",
         name: "Whale (Frankfurt)",
         brand: "Whale",
@@ -181,6 +171,11 @@ export const DEFAULT_NODES = [
         network: "mainnet",
     },
 ];
+
+// Hosts the app no longer connects to. Taking a node off the list above is not
+// enough: a node once picked stays in the settings of whoever uses it
+// (utils/settings), so an endpoint on one of these hosts reads as "none chosen".
+export const RETIRED_NODE_HOSTS = ["pixa-dubai.xyz"];
 
 // Sentinel `api_node` value meaning "use the user-supplied URL in
 // settings.api_node_custom_url" instead of one of the entries above. Kept
