@@ -98,7 +98,7 @@ const tr = (key, fallback, params) => {
 // The app renders BEFORE the async settings load completes, which means
 // usePixaAPI kicks off its first connection while `_api_node_url` is still
 // unknown. Without a hint that first init would always target the default
-// node, then tear down and reconnect the moment settings land for anyone who
+// node, then change to another one the moment settings land for anyone who
 // picked a different one. This synchronous localStorage read lets the very
 // first init aim at the saved endpoint. Post-hydration, normalizeSettings
 // always yields a truthy `_api_node_url`, so the hint only ever applies
@@ -1790,11 +1790,13 @@ function usePortalsOverlay(meta, route, history, ready) {
 // §9 — usePixaAPI: API lifecycle
 // ═════════════════════════════════════════════════════════════════════════════
 
-// `onNodeUnreachable(url, reason)` is called when the node this connection was
-// built for stops answering — the proxy's `node_unreachable` event (three
-// consecutive transport failures), or an initialize() that never came up.
+// `onNodeUnreachable(url, reason)` is called when the node of this connection
+// stops answering — the proxy's `node_unreachable` event (three consecutive
+// transport failures).
 // Read through a ref so a new callback identity never re-runs the effect.
 const REMOUNT_LOOK_EVERY_MS = 1000;
+const INIT_ATTEMPTS = 3;
+const INIT_RETRY_MS = 3000;
 
 function usePixaAPI(apiRef, settingsRef, openDialog, showSnackbar, nodeUrl, onNodeUnreachable) {
     const [apiReady, setApiReady] = useState(false);
@@ -1810,8 +1812,7 @@ function usePixaAPI(apiRef, settingsRef, openDialog, showSnackbar, nodeUrl, onNo
     // initialize() resolves means the remount never sees a null api, and
     // not bumping on the first connection keeps boot at a single mount.
     // A remount also throws away what is being drawn or typed on the page, so
-    // it waits until that is finished (utils/openWork). An editor that is
-    // open meanwhile gets the new instance through its `api` prop.
+    // it waits until that is finished (utils/openWork).
     const [apiGeneration, setApiGeneration] = useState(0);
     // What restoreSession() found, once it has answered: { account } — the
     // restored account's name, null for none — and null until then. Read by
@@ -1821,14 +1822,30 @@ function usePixaAPI(apiRef, settingsRef, openDialog, showSnackbar, nodeUrl, onNo
     const connectionsRef = useRef(0);
     const handlersRef = useRef([]); // tracks { event, fn } for cleanup
 
+    const remountTimerRef = useRef(0);
+    const remountWhenIdle = useCallback(() => {
+        clearTimeout(remountTimerRef.current);
+        if (has_open_work()) remountTimerRef.current = setTimeout(remountWhenIdle, REMOUNT_LOOK_EVERY_MS);
+        else setApiGeneration((g) => g + 1);
+    }, []);
+
+    // The app's own nodes serve one chain: between them the instance stays
+    // and only its node changes (moveToNode, below), so an open log-in, a
+    // session without a stored key or a transaction on its way survive. Only
+    // a node the user typed in, which may be of another network, gets an
+    // instance of its own.
+    const network = api.is_app_node(nodeUrl) ? "app" : nodeUrl;
+    const nodeUrlRef = useRef(nodeUrl);
+    nodeUrlRef.current = nodeUrl;
+    // Counts the attempts to bring an instance up. After the last one, a node
+    // picked in Settings starts another.
+    const [attempt, setAttempt] = useState(0);
+    const gaveUpRef = useRef(false);
+
     useEffect(() => {
         let cancelled = false;
-        let remountTimer = 0;
-        const remountWhenIdle = () => {
-            if (cancelled) return;
-            if (has_open_work()) remountTimer = setTimeout(remountWhenIdle, REMOUNT_LOOK_EVERY_MS);
-            else setApiGeneration((g) => g + 1);
-        };
+        let retryTimer = 0;
+        gaveUpRef.current = false;
 
         JSLoader(() => import("../utils/api/pixaproxyapi.js")).then(({ PixaProxyAPI }) => {
             if (cancelled) return;
@@ -1847,7 +1864,7 @@ function usePixaAPI(apiRef, settingsRef, openDialog, showSnackbar, nodeUrl, onNo
 
             (async () => {
                 try {
-                    await pixaAPI.initialize({ nodes: [nodeUrl] });
+                    await pixaAPI.initialize({ nodes: [nodeUrlRef.current] });
                     if (cancelled) return;
                     connectionsRef.current += 1;
                     setApiReady(true);
@@ -2010,10 +2027,10 @@ function usePixaAPI(apiRef, settingsRef, openDialog, showSnackbar, nodeUrl, onNo
 
                     // The node stopped answering mid-session (pixaproxyapi
                     // _installNodeWatch). The failover decides what to do;
-                    // this instance is torn down by the nodeUrl change.
+                    // this instance moves with the nodeUrl change.
                     on("node_unreachable", (data) => {
                         const handler = onNodeUnreachableRef.current;
-                        if (typeof handler === "function") handler((data && data.url) || nodeUrl, data && data.reason);
+                        if (typeof handler === "function") handler((data && data.url) || nodeUrlRef.current, data && data.reason);
                     });
 
                     if (cancelled) return;
@@ -2043,16 +2060,14 @@ function usePixaAPI(apiRef, settingsRef, openDialog, showSnackbar, nodeUrl, onNo
                 } catch (e) {
                     if (cancelled) return;
                     console.error("API Init failed", e);
-                    // A node that never comes up is the same case as one that
-                    // died mid-session: hand it to the failover first. Only
-                    // when nothing is listening — or the browser itself is
-                    // offline, where no node would do better — is it reported
-                    // as a plain initialization failure.
-                    const handler = onNodeUnreachableRef.current;
+                    // initialize() asks no node, so another node wouldn't
+                    // help: a module or the database didn't load. Twice more,
+                    // then it is reported.
                     const browserOnline = typeof navigator === "undefined" || navigator.onLine !== false;
-                    if (typeof handler === "function" && browserOnline) {
-                        handler(nodeUrl, (e && e.message) || "init failed");
+                    if (attempt < INIT_ATTEMPTS - 1 && browserOnline) {
+                        retryTimer = setTimeout(() => setAttempt(attempt + 1), INIT_RETRY_MS);
                     } else {
+                        gaveUpRef.current = true;
                         showSnackbar(t("components.index.failed_to_initialize_blockchain_connection"), 5000);
                     }
                 }
@@ -2061,15 +2076,14 @@ function usePixaAPI(apiRef, settingsRef, openDialog, showSnackbar, nodeUrl, onNo
 
         return () => {
             cancelled = true;
-            clearTimeout(remountTimer);
+            clearTimeout(retryTimer);
+            clearTimeout(remountTimerRef.current);
             setApiReady(false);
             setRestored(null);
             // Detach all registered event listeners from the outgoing instance,
             // then retire it. This cleanup runs both on unmount AND right
-            // before a re-init when `nodeUrl` changes below — that's what makes
-            // switching the API node in Settings actually swap the live
-            // connection, instead of only taking effect on the next full page
-            // load. release() stops the instance's background work
+            // before a re-init when `network` or `attempt` changes below.
+            // release() stops the instance's background work
             // (connectivity heartbeat, offline broadcast drain, key cache)
             // WITHOUT ending the user's session — disconnect() would, it is
             // the logout path — and keeps the client object so a consumer
@@ -2086,7 +2100,20 @@ function usePixaAPI(apiRef, settingsRef, openDialog, showSnackbar, nodeUrl, onNo
                 try { api.release(); } catch (e) { /* retired instance — nothing to recover */ }
             }
         };
-    }, [nodeUrl]); // Re-instantiate whenever the resolved node URL changes
+    }, [network, attempt]);
+
+    // Another of the app's own nodes: the instance moves there. The page is
+    // remounted for what the node before had shown: a chain that stands
+    // still, or gaps where a component had stopped waiting for an answer.
+    const lastNodeUrlRef = useRef(nodeUrl);
+    useEffect(() => {
+        const before = lastNodeUrlRef.current;
+        lastNodeUrlRef.current = nodeUrl;
+        const pixaAPI = apiRef.current;
+        if (before === nodeUrl || !pixaAPI || !pixaAPI.moveToNode(nodeUrl)) return;
+        if (gaveUpRef.current) setAttempt((a) => a + 1);
+        else if (connectionsRef.current > 0) remountWhenIdle();
+    }, [nodeUrl, remountWhenIdle]);
 
     return { apiReady, apiGeneration, restored };
 }
@@ -2307,7 +2334,7 @@ function writeSignedInHint(signedIn) {
 
 const SIGN_IN_EVENTS = Object.freeze(["session_created", "session_restored", "session_resumed", "account_switched", "pin_unlocked"]);
 
-function useSignedOut(apiRef, apiReady, apiGeneration, restored) {
+function useSignedOut(apiRef, apiReady, restored) {
     const [signedOut, setSignedOut] = useState(readSignedOutHint);
     const [known, setKnown] = useState(false);
 
@@ -2350,8 +2377,9 @@ function useSignedOut(apiRef, apiReady, apiGeneration, restored) {
             SIGN_IN_EVENTS.forEach((ev) => api.eventEmitter.off(ev, onSignedIn));
             api.eventEmitter.off("session_ended", onEnded);
         };
-        // apiGeneration: a node switch retires the emitter subscribed above.
-    }, [apiRef, apiReady, apiGeneration, restored]);
+        // `restored` is that of the instance: a new one comes with its own, a
+        // move to another node (apiGeneration) keeps both.
+    }, [apiRef, apiReady, restored]);
 
     return { signedOut, known };
 }
@@ -2583,12 +2611,12 @@ function useShareArtwork(settingsRef, busy) {
 // §9g — useNodeFailover: an endpoint that stops answering is swapped in memory
 // ═════════════════════════════════════════════════════════════════════════════
 // The configured endpoint is what settings say (or the boot hint before they
-// are known). When it stops answering — usePixaAPI reports it, either from
-// the proxy's `node_unreachable` event or from an initialize() that failed —
+// are known). When it stops answering — usePixaAPI reports it from the
+// proxy's `node_unreachable` event, or the look further down finds out —
 // every other DEFAULT_NODES entry is probed with a real JSON-RPC call
 // (utils/settings pick_fastest_working_node) and the fastest WORKING one
-// becomes the fallback: a snackbar says so, and usePixaAPI reconnects to it
-// because the URL it is keyed on changes.
+// becomes the fallback: a snackbar says so, and usePixaAPI moves its
+// instance there because the URL it is given changes.
 //
 // The fallback lives here, in React state, and nowhere else. Nothing is
 // written to the settings store: a reload tries the configured endpoint
@@ -2601,7 +2629,7 @@ function useShareArtwork(settingsRef, busy) {
 //
 // A node that stopped answering is left alone for a minute, unless no other
 // node is left. One failover at a time; a report while one is running is
-// dropped (the connection it came from is being torn down anyway).
+// dropped (the app is leaving that node anyway).
 //
 // The connection doesn't notice everything. A node that isn't upgraded for a
 // hardfork stops there but keeps answering, and a request to a node that is
@@ -2615,12 +2643,16 @@ const FAILED_NODE_REST_MS = 60 * 1000;
 const NODE_FIRST_LOOK_MS = 1500;
 const NODE_LOOK_EVERY_MS = 2 * 60 * 1000;
 const NODE_LOOK_AGAIN_MS = 30 * 1000;
+const NODE_SEARCH_NOTICE_MS = 1500;
 const NODE_SECOND_LOOK_MS = 3 * 1000; // at a node that didn't answer the first one
 
 function useNodeFailover(configuredNodeUrl, showSnackbar) {
     const [fallbackNode, setFallbackNode] = useState(null); // { url, from, latencyMs, reason }
     const failedNodesRef = useRef(new Map()); // url → when it stopped answering
     const busyRef = useRef(false);
+    // Moves when the user decides (another node, "Retry"): a switch that was
+    // on its way then is no longer wanted.
+    const turnRef = useRef(0);
     const configuredRef = useRef(configuredNodeUrl);
     configuredRef.current = configuredNodeUrl;
     const showSnackbarRef = useRef(showSnackbar);
@@ -2629,6 +2661,7 @@ function useNodeFailover(configuredNodeUrl, showSnackbar) {
     // The configured endpoint moved (a pick in the dialog, "Keep this node",
     // settings hydrating): the fallback belonged to the previous one.
     useEffect(() => {
+        turnRef.current++;
         setFallbackNode(null);
         failedNodesRef.current = new Map();
     }, [configuredNodeUrl]);
@@ -2640,24 +2673,32 @@ function useNodeFailover(configuredNodeUrl, showSnackbar) {
         try {
             const left = api.normalize_node_url(url) || url;
             const configured = configuredRef.current;
+            const turn = turnRef.current;
+            const outdated = () => turnRef.current !== turn || configuredRef.current !== configured;
             const now = Date.now();
+            let notice = 0;
             if (!answers) {
                 failedNodesRef.current.set(left, now);
-                showSnackbarRef.current(
+                // Mostly the answer is there before anybody could read this.
+                notice = setTimeout(() => showSnackbarRef.current(
                     t("components.index.endpoint_unreachable_searching", { url: left }),
                     3500
-                );
+                ), NODE_SEARCH_NOTICE_MS);
             }
             const failed = Array.from(failedNodesRef.current)
                 .filter(([, at]) => now - at < FAILED_NODE_REST_MS)
                 .map(([failedUrl]) => failedUrl);
 
             const best = await api.pick_fastest_working_node(left, { failed, answers });
-            // Another endpoint was configured while the nodes were asked:
-            // the app is already on its way there.
-            if (configuredRef.current !== configured) return;
+            clearTimeout(notice);
+            if (outdated()) return;
             if (!best) {
                 if (!answers) showSnackbarRef.current(t("components.index.no_endpoint_reachable"), 6000);
+                return;
+            }
+            // It answers again: the line was down, not the node.
+            if (api.same_node_url(best.url, left)) {
+                failedNodesRef.current.delete(left);
                 return;
             }
             // Same node as configured (the configured one came back while we
@@ -2668,7 +2709,7 @@ function useNodeFailover(configuredNodeUrl, showSnackbar) {
             }
             if (answers && api.same_node_url(left, configured)) {
                 const replaced = await api.replace_stopped_node(configured, best.url);
-                if (replaced || configuredRef.current !== configured) return;
+                if (replaced || outdated()) return;
             }
             setFallbackNode({
                 url: best.url,
@@ -2691,14 +2732,17 @@ function useNodeFailover(configuredNodeUrl, showSnackbar) {
     useEffect(() => {
         let live = true;
         let looking = false;
+        let cutOff = false; // the page was hidden while the node was asked
         let timer = 0;
         let silent = 0;
         let clearedAt = 0; // when the node was last seen following the chain
         const look = async () => {
             clearTimeout(timer);
-            if (looking || document.hidden) return; // onVisible takes it up again
+            if (looking || document.hidden) return; // onVisibility takes it up again
             looking = true;
-            const state = await api.node_state(connectedUrl).catch(() => "unknown");
+            cutOff = false;
+            const seen = await api.node_state(connectedUrl).catch(() => "unknown");
+            const state = cutOff && seen === "silent" ? "unknown" : seen;
             silent = state === "silent" ? silent + 1 : 0;
             if (live && state === "behind") await leaveNode(connectedUrl, "behind", true);
             if (live && silent === 2) await leaveNode(connectedUrl, "no answer", false);
@@ -2709,15 +2753,18 @@ function useNodeFailover(configuredNodeUrl, showSnackbar) {
                 : state === "follows" || silent > 1 ? NODE_LOOK_EVERY_MS : NODE_LOOK_AGAIN_MS);
             if (silent > 1) silent = 0;
         };
-        const onVisible = () => {
+        const onVisibility = () => {
+            // A phone that was locked: no answer then says nothing about the node.
+            silent = 0;
+            cutOff = true;
             if (Date.now() - clearedAt > NODE_LOOK_AGAIN_MS) look();
         };
         timer = setTimeout(look, NODE_FIRST_LOOK_MS);
-        document.addEventListener("visibilitychange", onVisible);
+        document.addEventListener("visibilitychange", onVisibility);
         return () => {
             live = false;
             clearTimeout(timer);
-            document.removeEventListener("visibilitychange", onVisible);
+            document.removeEventListener("visibilitychange", onVisibility);
         };
     }, [connectedUrl, leaveNode]);
 
@@ -2725,6 +2772,7 @@ function useNodeFailover(configuredNodeUrl, showSnackbar) {
     // usePixaAPI reconnects to the configured endpoint. If it is still down,
     // the watch reports it again and the failover runs again.
     const retry = useCallback(() => {
+        turnRef.current++;
         failedNodesRef.current = new Map();
         setFallbackNode(null);
     }, []);
@@ -3596,7 +3644,7 @@ function Index({ classes, history, settings: rawSettings }) {
     const menuAvatar = useSessionAvatar(apiRef, apiReady, apiGeneration);
 
     // ── Logged out? → the landing page's Browse button (§9d) ─────────────
-    const { signedOut, known: signedOutKnown } = useSignedOut(apiRef, apiReady, apiGeneration, restored);
+    const { signedOut, known: signedOutKnown } = useSignedOut(apiRef, apiReady, restored);
 
     // ── Live settings stream ─────────────────────────────────────────────
     // utils/settings emits every resolved bag (init / get / set). Feeding it

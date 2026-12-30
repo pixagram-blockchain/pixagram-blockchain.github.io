@@ -440,6 +440,12 @@ export const pick_fastest_working_node = async (leaving, { failed = [], answers 
         || await ask(nodes.filter((n) => n.network === "testnet"));
 };
 
+const _mainnet_node_urls = () =>
+    (DEFAULT_NODES || []).filter((n) => n.network === "mainnet").map((n) => normalize_node_url(n.url));
+
+/** True for one of the app's own mainnet nodes: they all serve the same chain. */
+export const is_app_node = (url) => _mainnet_node_urls().includes(normalize_node_url(url));
+
 /**
  * How is the node at `url`, one of the app's mainnet nodes?
  *
@@ -456,8 +462,8 @@ export const pick_fastest_working_node = async (leaving, { failed = [], answers 
  */
 export const node_state = async (url) => {
     const normalized = normalize_node_url(url);
-    const mainnet = (DEFAULT_NODES || []).filter((n) => n.network === "mainnet").map((n) => normalize_node_url(n.url));
-    if (!normalized || !mainnet.includes(normalized)) return "follows";
+    if (!is_app_node(normalized)) return "follows";
+    const mainnet = _mainnet_node_urls();
     const own = await probe_node_rpc(normalized);
     if (!own.ok) return typeof navigator !== "undefined" && navigator.onLine === false ? "unknown" : "silent";
     if (isRecent(own.headTime)) return "follows";

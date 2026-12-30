@@ -3955,7 +3955,9 @@ export default {
             "over_the_weekly_conversion_limit": "Das ist mehr, als du mit deinem PXP in sieben Tagen umwandeln kannst. Der Umwandlungsdialog zeigt, was noch übrig ist.",
             "the_pxs_supply_would_reach_its_limit": "Das PXS-Angebot liegt nahe an seiner Grenze: Die Chain kann derzeit nicht so viel neues PXS erzeugen.",
             "your_pxp_has_to_be_worth_more": "Dein PXP muss mehr wert sein als das gesamte PXS, das du hältst, das neue PXS eingeschlossen.",
-            "the_amount_is_too_small_to_convert": "Der Betrag ist zu klein zum Umwandeln."
+            "the_amount_is_too_small_to_convert": "Der Betrag ist zu klein zum Umwandeln.",
+            "it_may_have_gone_through": "Das Netzwerk hat das nicht bestätigt, es kann aber durchgegangen sein. Sieh in deinem Verlauf nach, bevor du es noch einmal sendest.",
+            "it_did_not_go_through": "Das ist nicht rechtzeitig durchgegangen und wird es auch nicht mehr. Du kannst es noch einmal senden."
         },
         "pixa_wallet_swap_dialog": {
             "error_the_amount_is_above_your_balance": "FEHLER: Der Betrag übersteigt dein Guthaben.",

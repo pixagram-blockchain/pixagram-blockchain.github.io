@@ -3956,7 +3956,9 @@ export default {
             "over_the_weekly_conversion_limit": "Ini melebihi jumlah yang bisa Anda konversi dalam tujuh hari berdasarkan PXP Anda. Dialog konversi menunjukkan berapa yang tersisa.",
             "the_pxs_supply_would_reach_its_limit": "Pasokan PXS sudah dekat dengan batasnya: saat ini blockchain tidak bisa membuat PXS baru sebanyak itu.",
             "your_pxp_has_to_be_worth_more": "PXP Anda harus bernilai lebih tinggi daripada semua PXS yang Anda miliki, termasuk PXS yang baru.",
-            "the_amount_is_too_small_to_convert": "Jumlahnya terlalu kecil untuk dikonversi."
+            "the_amount_is_too_small_to_convert": "Jumlahnya terlalu kecil untuk dikonversi.",
+            "it_may_have_gone_through": "Jaringan belum mengonfirmasi ini, tetapi mungkin sudah berhasil. Periksa riwayat Anda sebelum mengirimnya lagi.",
+            "it_did_not_go_through": "Ini tidak berhasil tepat waktu dan tidak akan diproses lagi. Anda dapat mengirimnya lagi."
         },
         "pixa_wallet_swap_dialog": {
             "error_the_amount_is_above_your_balance": "KESALAHAN: jumlahnya melebihi saldo Anda.",

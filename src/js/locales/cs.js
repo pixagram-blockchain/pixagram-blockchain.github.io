@@ -3955,7 +3955,9 @@ export default {
             "over_the_weekly_conversion_limit": "To je víc, než kolik můžete podle svého PXP zkonvertovat za sedm dní. Okno konverze ukazuje, kolik zbývá.",
             "the_pxs_supply_would_reach_its_limit": "Nabídka PXS je blízko svého limitu: chain teď nemůže vytvořit tolik nových PXS.",
             "your_pxp_has_to_be_worth_more": "Hodnota vašeho PXP musí být vyšší než hodnota všech PXS, které máte, včetně nových.",
-            "the_amount_is_too_small_to_convert": "Částka je na konverzi příliš malá."
+            "the_amount_is_too_small_to_convert": "Částka je na konverzi příliš malá.",
+            "it_may_have_gone_through": "Síť to nepotvrdila, ale mohlo to projít. Než to odešlete znovu, podívejte se do své historie.",
+            "it_did_not_go_through": "Neprošlo to včas a už ani neprojde. Můžete to odeslat znovu."
         },
         "pixa_wallet_swap_dialog": {
             "error_the_amount_is_above_your_balance": "CHYBA: Částka převyšuje váš zůstatek.",

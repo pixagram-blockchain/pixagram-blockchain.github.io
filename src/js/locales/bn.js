@@ -3956,7 +3956,9 @@ export default {
             "over_the_weekly_conversion_limit": "আপনার PXP অনুযায়ী 7 দিনে যতটা রূপান্তর করা যায়, এটি তার চেয়ে বেশি। কতটা বাকি আছে, তা রূপান্তরের ডায়ালগে দেখা যায়।",
             "the_pxs_supply_would_reach_its_limit": "PXS সরবরাহ তার সীমার কাছাকাছি: চেইন এই মুহূর্তে এত পরিমাণ নতুন PXS তৈরি করতে পারে না।",
             "your_pxp_has_to_be_worth_more": "আপনার PXP-এর মূল্য আপনার সব PXS-এর মোট মূল্যের চেয়ে বেশি হতে হবে, নতুন PXS সহ।",
-            "the_amount_is_too_small_to_convert": "পরিমাণটি রূপান্তর করার জন্য খুব কম।"
+            "the_amount_is_too_small_to_convert": "পরিমাণটি রূপান্তর করার জন্য খুব কম।",
+            "it_may_have_gone_through": "নেটওয়ার্ক এটি নিশ্চিত করেনি, তবে এটি সম্পন্ন হয়ে থাকতে পারে। আবার পাঠানোর আগে আপনার ইতিহাস দেখে নিন।",
+            "it_did_not_go_through": "এটি সময়মতো সম্পন্ন হয়নি এবং আর হবেও না। আপনি এটি আবার পাঠাতে পারেন।"
         },
         "pixa_wallet_swap_dialog": {
             "error_the_amount_is_above_your_balance": "ত্রুটি: পরিমাণ আপনার ব্যালান্সের বেশি।",

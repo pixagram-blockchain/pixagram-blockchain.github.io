@@ -61,11 +61,14 @@ const fastest = (results) =>
  * `answers` says why the app leaves. When the node still answers (it only
  * stopped following the chain), nothing but a node that does follow it is
  * worth a switch. When it doesn't, any answer is better than none: a failed
- * node that is back, then one that has stopped.
+ * node that is back, then one that has stopped. But if `leaving` answers now
+ * and follows the chain, it was the line that was down: `leaving` itself.
  */
 export const chooseNode = (results, { leaving, failed = [], answers = false, now = Date.now() } = {}) => {
     const others = (list) => list.filter((r) => r.url !== leaving);
     const fresh = (list) => list.filter((r) => !failed.includes(r.url));
+    const own = (results || []).find((r) => r && r.url === leaving);
+    if (!answers && followingNodes(results, now).includes(own)) return own;
     const following = others(followingNodes(results, now));
     const first = fastest(fresh(following));
     if (first || answers) return first;

@@ -3954,7 +3954,9 @@ export default {
             "over_the_weekly_conversion_limit": "Ez több, mint amennyit a PXP-d alapján hét nap alatt átválthatsz. Az átváltási ablak mutatja, mennyi maradt.",
             "the_pxs_supply_would_reach_its_limit": "A PXS-kínálat közel van a korlátjához: a lánc jelenleg nem tud ennyi új PXS-t létrehozni.",
             "your_pxp_has_to_be_worth_more": "A PXP-dnek többet kell érnie, mint az összes PXS-ednek, az új PXS-t is beleértve.",
-            "the_amount_is_too_small_to_convert": "Az összeg túl kicsi az átváltáshoz."
+            "the_amount_is_too_small_to_convert": "Az összeg túl kicsi az átváltáshoz.",
+            "it_may_have_gone_through": "A hálózat ezt nem erősítette meg, de lehet, hogy végbement. Nézd meg az előzményeidet, mielőtt újra elküldöd.",
+            "it_did_not_go_through": "Ez nem ment végbe időben, és már nem is fog. Újra elküldheted."
         },
         "pixa_wallet_swap_dialog": {
             "error_the_amount_is_above_your_balance": "HIBA: Az összeg meghaladja az egyenlegedet.",

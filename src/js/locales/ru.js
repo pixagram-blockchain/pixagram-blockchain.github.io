@@ -3958,7 +3958,9 @@ export default {
             "over_the_weekly_conversion_limit": "Это больше, чем ваш PXP позволяет конвертировать за семь дней. Окно конвертации показывает, сколько осталось.",
             "the_pxs_supply_would_reach_its_limit": "Предложение PXS близко к своему лимиту: блокчейн сейчас не может создать столько новых PXS.",
             "your_pxp_has_to_be_worth_more": "Ваш PXP должен стоить больше, чем все ваши PXS вместе с новыми.",
-            "the_amount_is_too_small_to_convert": "Сумма слишком мала для конвертации."
+            "the_amount_is_too_small_to_convert": "Сумма слишком мала для конвертации.",
+            "it_may_have_gone_through": "Сеть это не подтвердила, но операция могла пройти. Проверьте историю, прежде чем отправлять ещё раз.",
+            "it_did_not_go_through": "Операция не прошла вовремя и уже не пройдёт. Вы можете отправить её ещё раз."
         },
         "pixa_wallet_swap_dialog": {
             "error_the_amount_is_above_your_balance": "ОШИБКА: сумма превышает ваш баланс.",

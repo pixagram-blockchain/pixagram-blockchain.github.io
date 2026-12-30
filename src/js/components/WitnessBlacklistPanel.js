@@ -7,7 +7,7 @@ import Checkbox from "@material-ui/core/Checkbox";
 import TextField from "@material-ui/core/TextField";
 import CircularProgress from "@material-ui/core/CircularProgress";
 
-import { t, tk, tx, getLocaleCode } from "../utils/text";
+import { t, errorText, tk, tx, getLocaleCode } from "../utils/text";
 import { withLanguage } from "../utils/withLanguage";
 
 // ──────────────────────────────────────────────────────────────
@@ -308,10 +308,7 @@ class WitnessBlacklistPanel extends React.PureComponent {
         }
         this.setState({ _broadcasting: true, _message: "" });
         try {
-            await api.broadcast.witnessBlacklists(account, changes).catch((e) => {
-                // The node has this very transaction already: only its first answer got lost.
-                if (!/duplicate transaction/i.test(e?.message)) throw e;
-            });
+            await api.broadcast.witnessBlacklists(account, changes);
             if (!this._mounted) return;
             this.setState((state) => ({
                 _broadcasting: false,
@@ -326,7 +323,7 @@ class WitnessBlacklistPanel extends React.PureComponent {
             this.setState({
                 _broadcasting: false,
                 // The prompt for the key was closed: nothing to say.
-                _message: e?.code === "KEY_NOT_FOUND" ? "" : e?.message || tk("components.gdvmwitnesses.broadcast_failed")
+                _message: e?.code === "KEY_NOT_FOUND" ? "" : errorText(e) || tk("components.gdvmwitnesses.broadcast_failed")
             });
         }
         // After an error as well: a transaction without any answer may still be in a block.
