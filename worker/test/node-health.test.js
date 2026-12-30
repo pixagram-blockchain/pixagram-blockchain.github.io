@@ -13,7 +13,7 @@ import { pathToFileURL } from "node:url";
 const dir = mkdtempSync(join(tmpdir(), "node-health-"));
 const copy = join(dir, "nodeHealth.mjs");
 copyFileSync(new URL("../../src/js/utils/nodeHealth.js", import.meta.url), copy);
-const { MAX_BLOCKS_BEHIND, followingNodes, highestHead, isBehind, isRecent } = await import(pathToFileURL(copy).href);
+const { MAX_BLOCKS_BEHIND, chooseNode, followingNodes, highestHead, isBehind, isRecent } = await import(pathToFileURL(copy).href);
 test.after(() => rmSync(dir, { recursive: true, force: true }));
 
 const node = (url, headBlock) => ({ url, ok: true, headBlock });
@@ -50,4 +50,44 @@ test("the time of a head block is read as UTC", () => {
     assert.equal(isRecent("2026-12-31T12:00:00", now), false);
     assert.equal(isRecent("2026-12-31T12:30:00", now), false);
     for (const bad of [undefined, null, "", "soon", 5]) assert.equal(isRecent(bad, now), false);
+});
+
+const NOW = Date.UTC(2026, 11, 31, 14, 0, 0);
+const MOVING = "2026-12-31T13:59:57", STOPPED = "2026-12-31T12:00:00";
+const at = (url, headTime, latencyMs, headBlock = headTime === MOVING ? 3_392_400 : 3_390_000) =>
+    ({ url, ok: true, headBlock, headTime, latencyMs });
+const choose = (results, options) => {
+    const best = chooseNode(results, { now: NOW, ...options });
+    return best && best.url;
+};
+
+test("the time decides before the height: an absurd height rules nobody out", () => {
+    const results = [at("a", MOVING, 1), at("boaster", MOVING, 9, 99_999_999), at("old", STOPPED, 1, 99_999_999)];
+    assert.deepEqual(followingNodes(results, NOW).map((r) => r.url), ["a", "boaster"]);
+});
+
+test("a stopped node is left for the fastest one that follows the chain", () => {
+    const results = [at("left", STOPPED, 1), at("stopped", STOPPED, 2), at("far", MOVING, 90), at("near", MOVING, 40)];
+    assert.equal(choose(results, { leaving: "left", answers: true }), "near");
+    assert.equal(choose(results, { leaving: "left", failed: ["near"], answers: true }), "far");
+});
+
+test("no tour through the stopped nodes when the only good one failed a moment ago", () => {
+    const results = [at("good", MOVING, 50), at("s1", STOPPED, 1), at("s2", STOPPED, 2)];
+    assert.equal(choose(results, { leaving: "s1", failed: ["good"], answers: true }), null);
+    assert.equal(choose(results, { leaving: "s1", answers: true }), "good");
+});
+
+test("away from a dead node any answer is better than none", () => {
+    const dead = { url: "dead", ok: false, reason: "timeout" };
+    assert.equal(choose([dead, at("back", MOVING, 50), at("s1", STOPPED, 1)], { leaving: "dead", failed: ["dead", "back"] }), "back");
+    assert.equal(choose([dead, at("s1", STOPPED, 1)], { leaving: "dead", failed: ["dead"] }), "s1");
+    assert.equal(choose([dead, at("s1", STOPPED, 1)], { leaving: "dead", failed: ["dead", "s1"] }), "s1");
+    assert.equal(choose([dead], { leaving: "dead", failed: ["dead"] }), null);
+});
+
+test("with a wrong clock on the device the height decides", () => {
+    const now = NOW + 86_400_000;
+    const results = [at("left", STOPPED, 1), at("good", MOVING, 50)];
+    assert.equal(choose(results, { leaving: "left", answers: true, now }), "good");
 });

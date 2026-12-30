@@ -5,7 +5,7 @@ import { LacertaDB } from "@pixagram/lacerta-db";
 // locked. Applied to every bag this module hands out — never to the stored
 // document, which the Play app shares with Chrome (see utils/store.js).
 import { applyStorePolicy, withoutStoreLockedKeys } from "./store";
-import { followingNodes, highestHead, isBehind, isRecent } from "./nodeHealth";
+import { chooseNode, followingNodes, highestHead, isBehind, isRecent, recentNodes } from "./nodeHealth";
 
 // ── ONE LacertaDB instance, ONE database ─────────────────────────────────────
 // Constructed HERE because this module lives in the main bundle and runs at
@@ -410,45 +410,50 @@ export const probe_node_rpc = async (url, timeout = NODE_PROBE_TIMEOUT_MS) => {
 };
 
 /**
- * The fastest WORKING node among `urls` (defaults to every DEFAULT_NODES
- * entry), excluding anything in `exclude`. Mainnet nodes beat testnet ones
- * regardless of latency, like the boot race. A node that answers but no
- * longer follows the chain (utils/nodeHealth) doesn't count as working.
- * @returns {Promise<{best: (object|null), results: object[]}>} `best` is a
- *   probe_node_rpc result, or null when nothing answered.
+ * The DEFAULT_NODES entry to go to from the node `leaving`: the fastest one
+ * that follows the chain (utils/nodeHealth chooseNode). Every node is asked,
+ * also the ones that won't be chosen, because the others are measured by
+ * them. Mainnet nodes beat testnet ones regardless of latency, like the boot
+ * race.
+ * @param {string} leaving
+ * @param {{failed?: string[], answers?: boolean}} options - nodes that failed a
+ *   moment ago; whether `leaving` still answers
+ * @returns {Promise<object|null>} a probe_node_rpc result, or null
  */
-export const pick_fastest_working_node = async (urls = null, exclude = []) => {
-    const excluded = new Set((exclude || []).map(normalize_node_url).filter(Boolean));
-    const networkOf = new Map((DEFAULT_NODES || []).map((n) => [normalize_node_url(n.url), n.network]));
-    const candidates = (urls || (DEFAULT_NODES || []).map((n) => n.url))
-        .map(normalize_node_url)
-        .filter((u) => u && !excluded.has(u));
-    if (candidates.length === 0) return { best: null, results: [] };
-    const results = await Promise.all(candidates.map((u) => probe_node_rpc(u)));
-    const alive = results.filter((r) => r.ok);
-    if (alive.length === 0) return { best: null, results };
-    const mainnet = alive.filter((r) => networkOf.get(r.url) !== "testnet");
-    const pool = followingNodes(mainnet.length > 0 ? mainnet : alive);
-    pool.sort((a, b) => a.latencyMs - b.latencyMs);
-    return { best: pool[0], results };
+export const pick_fastest_working_node = async (leaving, { failed = [], answers = false } = {}) => {
+    const ask = async (nodes) => {
+        const results = await Promise.all(nodes.map((n) => probe_node_rpc(n.url)));
+        return chooseNode(results, { leaving: normalize_node_url(leaving), failed, answers });
+    };
+    const nodes = DEFAULT_NODES || [];
+    return await ask(nodes.filter((n) => n.network !== "testnet"))
+        || await ask(nodes.filter((n) => n.network === "testnet"));
 };
 
 /**
- * True when `url` is one of the app's mainnet nodes and answers, but has
- * stopped following the chain while another node goes on. Normally one
- * request: only a head block that isn't recent makes the others be asked.
- * Never true for a node the user typed in, which may be another network, for
- * one that doesn't answer (the failover sees that itself), or when every node
- * stands still.
+ * How is the node at `url`, one of the app's mainnet nodes?
+ *
+ *   "follows" — it answers and follows the chain; also said when every node
+ *               stands still, and of a node the user typed in, which may be
+ *               another network
+ *   "behind"  — it answers, but has stopped following the chain while others go on
+ *   "silent"  — it doesn't answer
+ *   "unknown" — can't be told now: the browser is offline, or there is
+ *               nothing to compare with
+ *
+ * Normally one request: only a head block that isn't recent makes the other
+ * nodes be asked.
  */
-export const node_stopped_following = async (url) => {
+export const node_state = async (url) => {
     const normalized = normalize_node_url(url);
     const mainnet = (DEFAULT_NODES || []).filter((n) => n.network === "mainnet").map((n) => normalize_node_url(n.url));
-    if (!normalized || !mainnet.includes(normalized)) return false;
+    if (!normalized || !mainnet.includes(normalized)) return "follows";
     const own = await probe_node_rpc(normalized);
-    if (!own.ok || isRecent(own.headTime)) return false;
+    if (!own.ok) return typeof navigator !== "undefined" && navigator.onLine === false ? "unknown" : "silent";
+    if (isRecent(own.headTime)) return "follows";
     const others = await Promise.all(mainnet.filter((u) => u !== normalized).map((u) => probe_node_rpc(u)));
-    return isBehind(own, highestHead(others));
+    if (!others.some((r) => r.ok)) return "unknown";
+    return isBehind(own, highestHead(followingNodes(others))) ? "behind" : "follows";
 };
 
 // ── Automatic node selection (boot race) ────────────────────────────────────
@@ -456,8 +461,9 @@ export const node_stopped_following = async (url) => {
 // nobody's choice (api_node_source === "default"): every DEFAULT_NODES entry
 // is timed and the fastest reachable one wins, mainnet always beating
 // testnet regardless of latency (a new visitor must not land on the testnet
-// because it answered first), and a node that no longer follows the chain
-// never winning. The winner is PERSISTED with source "auto",
+// because it answered first), and only a node whose head block is recent can
+// win: without one the race stays open until the next boot. The winner is
+// PERSISTED with source "auto",
 // so it is what the Settings dialog shows as selected and it is not raced
 // again on later boots — the app then connects straight to it through the
 // boot hint. A pick made in the dialog is terminal for this: the winner is
@@ -482,39 +488,62 @@ const _select_fastest_node_url = async () => {
         const mainnet = reachable.filter((r) => r.network !== "testnet");
         const pool = mainnet.length > 0 ? mainnet : reachable;
         // The winner is kept for good, so a node that answers the ping but
-        // has stopped following the chain must not win. When no node answers
-        // the question, the ping alone decides, as before.
-        const following = followingNodes(await Promise.all(pool.map((r) => probe_node_rpc(r.url)))).map((r) => r.url);
-        const field = following.length > 0 ? pool.filter((r) => following.includes(r.url)) : pool;
+        // has stopped following the chain must not win — nor one that nothing
+        // is known about, because the only node that goes on may be the one
+        // that didn't answer.
+        const recent = recentNodes(await Promise.all(pool.map((r) => probe_node_rpc(r.url)))).map((r) => r.url);
+        const field = pool.filter((r) => recent.includes(r.url));
         field.sort((a, b) => a.elapsed - b.elapsed);
-        return field[0].url;
+        return field.length > 0 ? field[0].url : null;
     } catch (_) {
         return null;
     }
 };
 
+// Makes `url` the stored endpoint, with source "auto", if the stored document
+// still carries `startingUrl` and a source among `sources`. Answers whether
+// it did.
+const _settle_node = async (startingUrl, url, sources) => {
+    // Fresh read: the dialog (this tab or another) may have written since.
+    let stored = null;
+    try { stored = await settingsDB.quickStore.get("main_settings"); } catch (_) { stored = null; }
+    if (!stored) return false; // no document to settle — next boot's first-run path recreates one
+    const current = _normalize_bag(stored);
+    if (!sources.includes(current.api_node_source)) return false;       // someone chose meanwhile
+    if (!same_node_url(current.api_node_url, startingUrl)) return false; // node moved meanwhile
+
+    const updated = _merge_object(current, {
+        api_node_url: url,
+        api_node_source: API_NODE_SOURCE.AUTO,
+        lastModified: Date.now()
+    });
+    await settingsDB.quickStore.update("main_settings", updated);
+    _emit(_merge_object(_get_default_settings(), updated));
+    return true;
+};
+
 const _auto_select_node = async (startingUrl) => {
     try {
         const winner = await _select_fastest_node_url();
-        if (!winner) return; // nothing reachable — stays "default", retried next boot
-
-        // Fresh read: the dialog (this tab or another) may have written since.
-        let stored = null;
-        try { stored = await settingsDB.quickStore.get("main_settings"); } catch (_) { stored = null; }
-        if (!stored) return; // no document to settle — next boot's first-run path recreates one
-        const current = _normalize_bag(stored);
-        if (current.api_node_source !== API_NODE_SOURCE.DEFAULT) return; // someone chose meanwhile
-        if (!same_node_url(current.api_node_url, startingUrl)) return;   // node moved meanwhile
-
-        const updated = _merge_object(current, {
-            api_node_url: winner,
-            api_node_source: API_NODE_SOURCE.AUTO,
-            lastModified: Date.now()
-        });
-        await settingsDB.quickStore.update("main_settings", updated);
-        _emit(_merge_object(_get_default_settings(), updated));
+        if (!winner) return; // no node to settle on — stays "default", retried next boot
+        await _settle_node(startingUrl, winner, [API_NODE_SOURCE.DEFAULT]);
     } catch (e) {
         console.warn('[settings] Automatic node selection failed (will retry next boot):', e && e.message ? e.message : e);
+    }
+};
+
+/**
+ * The stored node `stoppedUrl` no longer follows the chain: store `url` in its
+ * place, unless the user picked the stopped one. Without this, everyone the
+ * boot race once sent there would start on it, and leave it, on every load.
+ * @returns {Promise<boolean>} whether the stored endpoint changed
+ */
+export const replace_stopped_node = async (stoppedUrl, url) => {
+    try {
+        return await _settle_node(stoppedUrl, url, [API_NODE_SOURCE.AUTO, API_NODE_SOURCE.DEFAULT]);
+    } catch (e) {
+        console.warn('[settings] Could not replace the stopped node:', e && e.message ? e.message : e);
+        return false;
     }
 };
 
