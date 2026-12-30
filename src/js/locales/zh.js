@@ -3956,7 +3956,9 @@ export default {
             "over_the_weekly_conversion_limit": "这超过了你的 PXP 允许你在 7 天内转换的数量。转换对话框会显示剩余额度。",
             "the_pxs_supply_would_reach_its_limit": "PXS 供应量已接近上限：链目前无法创建这么多新的 PXS。",
             "your_pxp_has_to_be_worth_more": "你的 PXP 的价值必须高于你持有的全部 PXS（包括新的 PXS）的价值。",
-            "the_amount_is_too_small_to_convert": "金额太小，无法转换。"
+            "the_amount_is_too_small_to_convert": "金额太小，无法转换。",
+            "it_may_have_gone_through": "网络没有确认这笔操作，但它可能已经完成。再次发送之前，请先查看你的历史记录。",
+            "it_did_not_go_through": "这笔操作没有及时完成，之后也不会再完成。你可以再次发送。"
         },
         "pixa_wallet_swap_dialog": {
             "error_the_amount_is_above_your_balance": "错误：金额超过你的余额。",

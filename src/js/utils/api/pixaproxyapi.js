@@ -757,6 +757,7 @@ import JSLoader from '../JSLoader';
 import { DPF_TREASURY_ACCOUNT, REWARD_BENEFICIARY } from '../constants';
 import { CONVERSION_LIMITS_HARDFORK, conversionLimitsOf } from '../market';
 import { explainRefusal } from '../chainRefusals';
+import { findInBlocks, saysDuplicate, saysTooLate } from '../sentTransaction';
 import { getRewardSnapshot, getRewardSnapshotSync, votingBars } from '../voteValue';
 import EventEmitter from 'events';
 import { CryptoUtils } from './crypto-utils.js';
@@ -1494,6 +1495,10 @@ export class PixaProxyAPI {
         // coordination between the settings layer and this API.
         this.lacerta = lacerta;
         this.settingsDb = null;
+        // The node this API talks to, and who waits for an answer from it
+        // (see moveToNode).
+        this._nodeUrl = null;
+        this._nodeMoveListeners = new Set();
 
         /** @type {SecureVault} Argon2id + ChaCha20-Poly1305 vault (v3, key-committing) */
         this.vault = null;
@@ -1639,8 +1644,11 @@ export class PixaProxyAPI {
      *     expireTime). Callers, _send() and the BroadcastQueue already treat
      *     a throw as a failed broadcast; the queue re-signs a fresh tx on
      *     retry, so it never re-posts the same txid;
-     *   - node-side rejections (auth, RC, duplicate, expiration checks on
-     *     accept) throw exactly as before — they happen before the wait.
+     *   - node-side rejections (auth, RC, expiration checks on accept) throw
+     *     exactly as before — they happen before the wait. "Duplicate" is the
+     *     exception: the node has the tx already, so _callOnCurrentNode()
+     *     looks for it in the blocks. It resolves as above, or throws
+     *     PixaAPIError('TX_EXPIRED'), or 'TX_UNKNOWN' when it can't be told.
      *
      * The original fire-and-forget send() stays reachable as
      * `client.broadcast.sendAsync()` for callers that explicitly want
@@ -1655,7 +1663,8 @@ export class PixaProxyAPI {
      * expiry path — raise it to 90s before enabling this in production. A
      * proxy-side 504 is retried by dpixa's retryingFetch with the SAME signed
      * tx; hived then throws "Transaction is a duplicate" and, as a side
-     * effect, erases the still-waiting first request's callback.
+     * effect, erases the still-waiting first request's callback
+     * (see _callOnCurrentNode for what follows).
      *
      * @param {import('@pixagram/dpixa').Client} client
      * @private
@@ -1700,47 +1709,139 @@ export class PixaProxyAPI {
      * `node_unreachable` { url, reason } exactly once for this client;
      * pages/Index.js listens and fails over to the fastest working
      * DEFAULT_NODES entry — in memory only, the saved setting is untouched —
-     * which tears this instance down and brings a new one up. Any answer
-     * from the node, including a JSON-RPC error, resets the counter.
+     * by moveToNode(). Any answer from the node, including a JSON-RPC error,
+     * resets the counter. (A browser never gets there with a node that is off:
+     * dpixa repeats such a request without an end. pages/Index.js looks at
+     * the node itself for that case.)
      *
      * Not emitted while the browser itself reports offline: with no network
      * at all, every node would "fail" and the offline queue is the right
      * answer, not a node switch. Idempotent per client.
      *
      * @param {import('@pixagram/dpixa').Client} client
-     * @param {string} nodeUrl — the endpoint this client was built for
      * @private
      */
-    _installNodeWatch(client, nodeUrl) {
+    _installNodeWatch(client) {
         if (!client || client.__pixaNodeWatch || typeof client.call !== 'function') return;
 
+        // With one node, moveToNode() alone decides where requests go. dpixa
+        // also writes the address a request ended on, and an answer that the
+        // node before still gave would lead back to it.
+        if (Array.isArray(client.address) && client.address.length === 1) {
+            Object.defineProperty(client, 'currentAddress', {
+                configurable: true,
+                enumerable: true,
+                get: () => client.address[0],
+                set: () => {},
+            });
+        }
+
         const originalCall = client.call.bind(client);
-        let failures = 0;
-        let reported = false;
+        this._nodeFailures = 0;
+        this._nodeReported = false;
 
         client.call = async (...args) => {
             try {
-                const result = await originalCall(...args);
-                failures = 0;
+                const result = await this._callOnCurrentNode(originalCall, args);
+                this._nodeFailures = 0;
                 return result;
             } catch (e) {
                 if (isTransportError(e)) {
-                    failures++;
+                    this._nodeFailures++;
                     const browserOnline = typeof navigator === 'undefined' || navigator.onLine !== false;
-                    if (!reported && browserOnline && failures >= NODE_UNREACHABLE_THRESHOLD && !this._released) {
-                        reported = true;
-                        console.warn(`[PixaProxyAPI] Node ${nodeUrl} unreachable (${failures} consecutive transport failures):`, e.message);
+                    if (!this._nodeReported && browserOnline && this._nodeFailures >= NODE_UNREACHABLE_THRESHOLD && !this._released) {
+                        this._nodeReported = true;
+                        console.warn(`[PixaProxyAPI] Node ${this._nodeUrl} unreachable (${this._nodeFailures} consecutive transport failures):`, e.message);
                         try {
-                            this.eventEmitter.emit('node_unreachable', { url: nodeUrl, reason: e.message || 'unreachable' });
+                            this.eventEmitter.emit('node_unreachable', { url: this._nodeUrl, reason: e.message || 'unreachable' });
                         } catch (_) { /* listener error — never mask the RPC failure */ }
                     }
                 } else {
-                    failures = 0;
+                    this._nodeFailures = 0;
                 }
                 throw e;
             }
         };
         client.__pixaNodeWatch = true;
+    }
+
+    /**
+     * Send a request, and send it again if moveToNode() is called before the
+     * answer is there: a node that is off never answers, and one that stopped
+     * at a hardfork never puts a transaction in a block.
+     *
+     * A transaction goes out again as it was signed, so it can't take effect
+     * twice. But a refusal then doesn't say that it failed: the first attempt
+     * may be in a block. Whoever reads "failed" sends the money once more, so
+     * the blocks are asked (_findSent). dpixa repeats a request by itself too,
+     * after a broken line or a proxy's 504, hence not only after a move.
+     * @private
+     */
+    async _callOnCurrentNode(originalCall, args) {
+        const started = Date.now();
+        let resent = false;
+        for (;;) {
+            let onMove;
+            const moved = new Promise((resolve) => { onMove = () => resolve(true); });
+            this._nodeMoveListeners.add(onMove);
+            const sent = originalCall(...args);
+            try {
+                if (!await Promise.race([moved, sent.then(() => false, () => false)])) return await sent;
+            } catch (e) {
+                const sentBefore = saysDuplicate(e?.message)
+                    || ((resent || Date.now() - started > 10000) && saysTooLate(e?.message));
+                if (sentBefore && String(args[1]).startsWith('broadcast_transaction')) {
+                    return await this._findSent(args[2]?.[0]?.trx || args[2]?.[0]);
+                }
+                throw e;
+            } finally {
+                this._nodeMoveListeners.delete(onMove);
+            }
+            resent = true;
+        }
+    }
+
+    /**
+     * What a refused transaction came to (see utils/sentTransaction.js).
+     * @returns {Promise<object>} the node's answer for one that is in a block
+     * @throws {PixaAPIError} TX_EXPIRED when it is in none and can't get into
+     *   one any more, TX_UNKNOWN when that can't be told
+     * @private
+     */
+    async _findSent(transaction) {
+        const id = cryptoUtils.generateTrxId(transaction);
+        const found = await findInBlocks(
+            (method, params) => this.client.call('condenser_api', method, params), transaction, id);
+        if (found) return found;
+        const [message, code, key] = found === null
+            ? [`Transaction ${id} expired before being included in a block`, 'TX_EXPIRED', 'it_did_not_go_through']
+            : [`It is not known whether transaction ${id} is in a block`, 'TX_UNKNOWN', 'it_may_have_gone_through'];
+        throw Object.assign(new PixaAPIError(message, code, { id }), { errorKey: `components.chain_refusals.${key}` });
+    }
+
+    /**
+     * Go on with another node of the same chain, in place: the session, the
+     * keys, the listeners and everything that holds this instance (an open
+     * log-in, a drawing about to be published) stay as they are. Requests
+     * still waiting for the old node are sent to the new one.
+     *
+     * Not for a node of another network: that takes a new instance.
+     *
+     * @param {string} url
+     * @returns {boolean} false when the API was on that node already
+     */
+    moveToNode(url) {
+        if (!url || url === this._nodeUrl) return false;
+        this._nodeUrl = url;
+        this._nodeFailures = 0;
+        this._nodeReported = false;
+        // Changed in place: a request that dpixa is repeating holds this
+        // array, and goes on with what is in it then.
+        if (this.client && Array.isArray(this.client.address)) {
+            this.client.address.splice(0, this.client.address.length, url);
+        }
+        for (const onMove of Array.from(this._nodeMoveListeners)) onMove();
+        return true;
     }
 
     updateConfig(newConfig) {
@@ -1760,6 +1861,7 @@ export class PixaProxyAPI {
     }
 
     async initialize(config = {}) {
+        if (config.nodes) this._nodeUrl = null; // this call names the node
         try {
             if (config.sessionTimeout) this.config.SESSION_TIMEOUT = config.sessionTimeout;
             if (config.pinTimeout) this.config.PIN_TIMEOUT = config.pinTimeout;
@@ -1880,7 +1982,9 @@ export class PixaProxyAPI {
             }
 
             // ── Sync: Client + API groups (no I/O — microseconds) ──
-            const nodes = config.nodes || this.config.DEFAULT_NODES;
+            // moveToNode() may have been called while the modules loaded.
+            const nodes = [].concat(this._nodeUrl || config.nodes || this.config.DEFAULT_NODES);
+            this._nodeUrl = nodes[0];
             const clientOptions = {};
 
             if (config.chainId || this.config.CHAIN_ID) {
@@ -1897,16 +2001,13 @@ export class PixaProxyAPI {
             }
 
             // Initialize single unified client
-            this.client = new Client(
-                Array.isArray(nodes) ? nodes : [nodes],
-                clientOptions
-            );
+            this.client = new Client(nodes, clientOptions);
 
             // v4.5.0: every broadcast resolves on inclusion in a block, not on
             // mempool acceptance. See _installSynchronousSend() for the contract.
             this._installSynchronousSend(this.client);
             // Dead-node detection → `node_unreachable` (see _installNodeWatch).
-            this._installNodeWatch(this.client, Array.isArray(nodes) ? nodes[0] : nodes);
+            this._installNodeWatch(this.client);
 
             // Initialize all API groups
             this.database = new DatabaseAPI(this);

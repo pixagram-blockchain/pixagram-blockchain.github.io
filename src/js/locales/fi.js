@@ -3954,7 +3954,9 @@ export default {
             "over_the_weekly_conversion_limit": "Tämä on enemmän kuin voit PXP:lläsi muuntaa seitsemässä päivässä. Muuntoikkuna näyttää, paljonko on jäljellä.",
             "the_pxs_supply_would_reach_its_limit": "PXS-tarjonta on lähellä rajaansa: ketju ei voi juuri nyt luoda näin paljon uutta PXS:ää.",
             "your_pxp_has_to_be_worth_more": "PXP:si arvon on oltava suurempi kuin kaiken hallussasi olevan PXS:n arvon, uusi PXS mukaan lukien.",
-            "the_amount_is_too_small_to_convert": "Määrä on liian pieni muunnettavaksi."
+            "the_amount_is_too_small_to_convert": "Määrä on liian pieni muunnettavaksi.",
+            "it_may_have_gone_through": "Verkko ei vahvistanut tätä, mutta se on voinut mennä läpi. Tarkista historiasi ennen kuin lähetät sen uudelleen.",
+            "it_did_not_go_through": "Tämä ei mennyt läpi ajoissa eikä mene enää. Voit lähettää sen uudelleen."
         },
         "pixa_wallet_swap_dialog": {
             "error_the_amount_is_above_your_balance": "VIRHE: Määrä ylittää saldosi.",

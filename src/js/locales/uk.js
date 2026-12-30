@@ -3957,7 +3957,9 @@ export default {
             "over_the_weekly_conversion_limit": "Це більше, ніж ваш PXP дозволяє конвертувати за сім днів. Вікно конвертації показує, скільки залишилося.",
             "the_pxs_supply_would_reach_its_limit": "Пропозиція PXS близька до свого ліміту: ланцюг зараз не може створити стільки нових PXS.",
             "your_pxp_has_to_be_worth_more": "Ваш PXP має коштувати більше, ніж усі ваші PXS разом із новими.",
-            "the_amount_is_too_small_to_convert": "Сума замала для конвертації."
+            "the_amount_is_too_small_to_convert": "Сума замала для конвертації.",
+            "it_may_have_gone_through": "Мережа цього не підтвердила, але операція могла пройти. Перевірте історію, перш ніж надсилати ще раз.",
+            "it_did_not_go_through": "Операція не пройшла вчасно й уже не пройде. Ви можете надіслати її ще раз."
         },
         "pixa_wallet_swap_dialog": {
             "error_the_amount_is_above_your_balance": "ПОМИЛКА: Сума перевищує ваш баланс.",

@@ -3958,7 +3958,9 @@ export default {
             "over_the_weekly_conversion_limit": "To je viac, než koľko môžete podľa svojho PXP skonvertovať za sedem dní. Okno konverzie ukazuje, koľko zostáva.",
             "the_pxs_supply_would_reach_its_limit": "Ponuka PXS je blízko svojho limitu: reťazec teraz nemôže vytvoriť toľko nových PXS.",
             "your_pxp_has_to_be_worth_more": "Hodnota vášho PXP musí byť vyššia než hodnota všetkých PXS, ktoré máte, vrátane nových.",
-            "the_amount_is_too_small_to_convert": "Suma je na konverziu príliš malá."
+            "the_amount_is_too_small_to_convert": "Suma je na konverziu príliš malá.",
+            "it_may_have_gone_through": "Sieť to nepotvrdila, ale mohlo to prejsť. Skôr než to odošlete znova, pozrite si svoju históriu.",
+            "it_did_not_go_through": "Neprešlo to včas a už ani neprejde. Môžete to odoslať znova."
         },
         "pixa_wallet_swap_dialog": {
             "error_the_amount_is_above_your_balance": "CHYBA: Suma prevyšuje váš zostatok.",

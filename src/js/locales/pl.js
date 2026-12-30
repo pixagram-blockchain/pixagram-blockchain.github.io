@@ -3957,7 +3957,9 @@ export default {
             "over_the_weekly_conversion_limit": "To więcej, niż Twoje PXP pozwala skonwertować w ciągu siedmiu dni. Okno konwersji pokazuje, ile zostało.",
             "the_pxs_supply_would_reach_its_limit": "Podaż PXS jest blisko swojego limitu: łańcuch nie może teraz utworzyć tylu nowych PXS.",
             "your_pxp_has_to_be_worth_more": "Twoje PXP musi być warte więcej niż wszystkie PXS, które masz, łącznie z nowymi.",
-            "the_amount_is_too_small_to_convert": "Kwota jest zbyt mała do konwersji."
+            "the_amount_is_too_small_to_convert": "Kwota jest zbyt mała do konwersji.",
+            "it_may_have_gone_through": "Sieć tego nie potwierdziła, ale mogło się udać. Sprawdź swoją historię, zanim wyślesz to ponownie.",
+            "it_did_not_go_through": "Nie udało się to na czas i już się nie wykona. Możesz wysłać to ponownie."
         },
         "pixa_wallet_swap_dialog": {
             "error_the_amount_is_above_your_balance": "BŁĄD: kwota przekracza Twoje saldo.",

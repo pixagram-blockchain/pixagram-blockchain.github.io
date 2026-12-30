@@ -423,8 +423,9 @@ const SettingsDialog = (props) => {
 
     // The one node write. Persisting `api_node_url` is what swaps the live
     // connection: utils/settings emits the new bag, Index re-derives the
-    // endpoint from it and usePixaAPI tears the old PixaProxyAPI down and
-    // brings a new one up on this URL — every consumer is remounted onto it.
+    // endpoint from it and usePixaAPI moves its PixaProxyAPI there (or, for
+    // a node of the user's own, brings a new one up on it) and remounts every
+    // consumer.
     const _apply_api_node_url = useCallback((url) => {
         actions.trigger_sfx("ui_lock");
         setSettings(prev => ({ ...prev, _api_node_url: url }));

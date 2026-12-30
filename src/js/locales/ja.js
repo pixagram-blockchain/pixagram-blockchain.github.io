@@ -3956,7 +3956,9 @@ export default {
             "over_the_weekly_conversion_limit": "7日間に変換できるのは PXP に応じた量までで、この金額はそれを超えています。残りの枠は変換ダイアログで確認できます。",
             "the_pxs_supply_would_reach_its_limit": "PXS の供給量が上限に近づいているため、現在、チェーンはこれほど多くの新しい PXS を発行できません。",
             "your_pxp_has_to_be_worth_more": "PXP の価値は、新しい PXS も含めて、保有するすべての PXS の価値を上回っている必要があります。",
-            "the_amount_is_too_small_to_convert": "金額が小さすぎるため、変換できません。"
+            "the_amount_is_too_small_to_convert": "金額が小さすぎるため、変換できません。",
+            "it_may_have_gone_through": "ネットワークで確認できませんでしたが、処理が完了している可能性があります。もう一度送信する前に履歴を確認してください。",
+            "it_did_not_go_through": "時間内に処理されず、今後も処理されることはありません。もう一度送信できます。"
         },
         "pixa_wallet_swap_dialog": {
             "error_the_amount_is_above_your_balance": "エラー：金額が残高を超えています。",

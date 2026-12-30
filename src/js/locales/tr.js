@@ -3958,7 +3958,9 @@ export default {
             "over_the_weekly_conversion_limit": "Bu, elindeki PXP'nin yedi günde dönüştürmene izin verdiğinden daha fazla. Ne kadar kaldığını dönüştürme penceresi gösterir.",
             "the_pxs_supply_would_reach_its_limit": "PXS arzı sınırına yakın: zincir şu anda bu kadar çok yeni PXS oluşturamaz.",
             "your_pxp_has_to_be_worth_more": "Elindeki PXP'nin değeri, yeni PXS dâhil sahip olduğun tüm PXS'in değerinden yüksek olmalı.",
-            "the_amount_is_too_small_to_convert": "Tutar dönüştürmek için çok küçük."
+            "the_amount_is_too_small_to_convert": "Tutar dönüştürmek için çok küçük.",
+            "it_may_have_gone_through": "Ağ bunu onaylamadı, ama işlem gerçekleşmiş olabilir. Yeniden göndermeden önce geçmişine bak.",
+            "it_did_not_go_through": "Bu işlem zamanında gerçekleşmedi ve artık gerçekleşmeyecek. Yeniden gönderebilirsin."
         },
         "pixa_wallet_swap_dialog": {
             "error_the_amount_is_above_your_balance": "HATA: Tutar bakiyeni aşıyor.",

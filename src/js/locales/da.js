@@ -3954,7 +3954,9 @@ export default {
             "over_the_weekly_conversion_limit": "Det er mere, end din PXP lader dig konvertere på syv dage. Konverteringsdialogen viser, hvad der er tilbage.",
             "the_pxs_supply_would_reach_its_limit": "PXS-udbuddet er tæt på sin grænse: chainen kan ikke skabe så meget ny PXS lige nu.",
             "your_pxp_has_to_be_worth_more": "Din PXP skal være mere værd end al den PXS, du har, inklusive den nye PXS.",
-            "the_amount_is_too_small_to_convert": "Beløbet er for lille til at blive konverteret."
+            "the_amount_is_too_small_to_convert": "Beløbet er for lille til at blive konverteret.",
+            "it_may_have_gone_through": "Netværket har ikke bekræftet dette, men det kan være gået igennem. Tjek din historik, før du sender det igen.",
+            "it_did_not_go_through": "Det gik ikke igennem i tide og gør det heller ikke længere. Du kan sende det igen."
         },
         "pixa_wallet_swap_dialog": {
             "error_the_amount_is_above_your_balance": "FEJL: Beløbet overstiger din saldo.",

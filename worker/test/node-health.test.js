@@ -86,6 +86,12 @@ test("away from a dead node any answer is better than none", () => {
     assert.equal(choose([dead], { leaving: "dead", failed: ["dead"] }), null);
 });
 
+test("a node that answers again and follows the chain is not left", () => {
+    const back = at("left", MOVING, 200), stopped = at("left", STOPPED, 200);
+    assert.equal(choose([back, at("near", MOVING, 40)], { leaving: "left", failed: ["left"] }), "left");
+    assert.equal(choose([stopped, at("near", MOVING, 40)], { leaving: "left", failed: ["left"] }), "near");
+});
+
 test("with a wrong clock on the device the height decides", () => {
     const now = NOW + 86_400_000;
     const results = [at("left", STOPPED, 1), at("good", MOVING, 50)];

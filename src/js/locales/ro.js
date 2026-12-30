@@ -3957,7 +3957,9 @@ export default {
             "over_the_weekly_conversion_limit": "Este mai mult decât îți permite PXP-ul tău să convertești în șapte zile. Fereastra de dialog pentru conversie arată cât a mai rămas.",
             "the_pxs_supply_would_reach_its_limit": "Oferta de PXS este aproape de limita ei: lanțul nu poate crea acum atât de mult PXS nou.",
             "your_pxp_has_to_be_worth_more": "PXP-ul tău trebuie să valoreze mai mult decât tot PXS-ul pe care îl ai, inclusiv cel nou.",
-            "the_amount_is_too_small_to_convert": "Suma este prea mică pentru a fi convertită."
+            "the_amount_is_too_small_to_convert": "Suma este prea mică pentru a fi convertită.",
+            "it_may_have_gone_through": "Rețeaua nu a confirmat, dar este posibil să fi reușit. Verifică istoricul înainte de a trimite din nou.",
+            "it_did_not_go_through": "Nu a reușit la timp și nici nu va mai reuși. Poți trimite din nou."
         },
         "pixa_wallet_swap_dialog": {
             "error_the_amount_is_above_your_balance": "EROARE: Suma depășește soldul tău.",

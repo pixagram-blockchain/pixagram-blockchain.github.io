@@ -3956,7 +3956,9 @@ export default {
             "over_the_weekly_conversion_limit": "आपके PXP के हिसाब से 7 दिनों में जितना रूपांतरित किया जा सकता है, यह उससे अधिक है। कितना बचा है, यह रूपांतरण संवाद में दिखता है।",
             "the_pxs_supply_would_reach_its_limit": "PXS की आपूर्ति अपनी सीमा के निकट है: चेन अभी इतनी मात्रा में नया PXS नहीं बना सकती।",
             "your_pxp_has_to_be_worth_more": "आपके PXP का मूल्य आपके सारे PXS (नए PXS सहित) के मूल्य से अधिक होना चाहिए।",
-            "the_amount_is_too_small_to_convert": "रूपांतरण के लिए राशि बहुत कम है।"
+            "the_amount_is_too_small_to_convert": "रूपांतरण के लिए राशि बहुत कम है।",
+            "it_may_have_gone_through": "नेटवर्क ने इसकी पुष्टि नहीं की, लेकिन हो सकता है कि यह पूरा हो गया हो। दोबारा भेजने से पहले अपना इतिहास देख लें।",
+            "it_did_not_go_through": "यह समय पर पूरा नहीं हुआ और अब होगा भी नहीं। आप इसे दोबारा भेज सकते हैं।"
         },
         "pixa_wallet_swap_dialog": {
             "error_the_amount_is_above_your_balance": "त्रुटि: राशि आपके शेष से अधिक है।",

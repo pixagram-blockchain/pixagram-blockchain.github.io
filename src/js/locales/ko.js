@@ -3956,7 +3956,9 @@ export default {
             "over_the_weekly_conversion_limit": "보유한 PXP로 7일 동안 전환할 수 있는 양을 넘었습니다. 남은 양은 전환 창에서 확인할 수 있습니다.",
             "the_pxs_supply_would_reach_its_limit": "PXS 공급량이 한도에 가까워 지금은 체인이 이만큼의 새 PXS를 만들 수 없습니다.",
             "your_pxp_has_to_be_worth_more": "PXP의 가치는 새 PXS를 포함해 보유한 모든 PXS의 가치보다 커야 합니다.",
-            "the_amount_is_too_small_to_convert": "금액이 너무 작아 전환할 수 없습니다."
+            "the_amount_is_too_small_to_convert": "금액이 너무 작아 전환할 수 없습니다.",
+            "it_may_have_gone_through": "네트워크에서 확인되지 않았지만 이미 처리되었을 수 있습니다. 다시 보내기 전에 내역을 확인하세요.",
+            "it_did_not_go_through": "제시간에 처리되지 않았으며 앞으로도 처리되지 않습니다. 다시 보낼 수 있습니다."
         },
         "pixa_wallet_swap_dialog": {
             "error_the_amount_is_above_your_balance": "오류: 금액이 잔액을 초과합니다.",
