@@ -18,6 +18,7 @@ import GrainRounded from "@material-ui/icons/GrainRounded";
 import ScheduleRounded from "@material-ui/icons/ScheduleRounded";
 import RestaurantRounded from "@material-ui/icons/RestaurantRounded";
 import CompareArrowsRounded from "@material-ui/icons/CompareArrowsRounded";
+import SwapHorizRounded from "@material-ui/icons/SwapHorizRounded";
 import AccountBalanceRounded from "@material-ui/icons/AccountBalanceRounded";
 import GavelRounded from "@material-ui/icons/GavelRounded";
 import ArrowForwardRounded from "@material-ui/icons/ArrowForwardRounded";
@@ -39,6 +40,8 @@ import { T } from "../utils/T";
 import { t } from "../utils/text";
 
 import { withLanguage } from "../utils/withLanguage";
+import { ConversionRules, RestrictionRules } from "./CurrencyRules";
+import { taperText } from "../utils/conversionTexts";
 // Heading font stack. Body copy inherits the app's normative font.
 const TITLE_FONT = '"Industry Book", "Normative Pro", sans-serif';
 
@@ -426,8 +429,9 @@ class PixaWalletSupraInfoDialog extends React.Component {
     render() {
         const FIAT_CREATURE = buildFiatCreature();
         const SUPRA_CREATURE = buildSupraCreature();
-        const {classes, open} = this.props;
+        const {classes, open, globalProps} = this.props;
         const active = "consciousness";
+        const taper = taperText(globalProps);
 
         const card = (
             <Card elevation={4} className={classes.dialogCard}>
@@ -693,15 +697,30 @@ class PixaWalletSupraInfoDialog extends React.Component {
                                     "components.pixa_wallet_supra_info_dialog.the_haircut_across_the_bodys_strength_shaded"
                                 )}
                             </Typography>
+                            <Typography component={"p"} className={classes.chartLabel}>{t("components.pixa_wallet_supra_info_dialog.on_the_chain_the_haircut_starts")}</Typography>
                         </div>
                     </div>
                     </Fade>
 
-                    {/* ───── 06 · Beside fiat ───── */}
+                    {/* ───── 06 · Converting ───── */}
                     <Fade appear in={!!open} timeout={500} style={{transitionDelay: "1400ms"}}>
                     <div className={classes.section}>
                         <div className={classes.sectionHeader}>
                             <span className={classes.chapterNum}>06</span>
+                            <span className={classes.sectionIcon}><SwapHorizRounded/></span>
+                            <Typography component={"h3"} className={classes.sectionTitle}>{t("components.conversion_rules.converting_between_pxa_and_pxs")}</Typography>
+                        </div>
+                        <Typography component={"p"} className={classes.sectionSubtitle}>{t("components.pixa_wallet_supra_info_dialog.the_haircut_decides_what_it_delivers")}</Typography>
+                        <ConversionRules globalProps={globalProps}/>
+                        {taper && (<Typography component={"p"} className={classes.chartLabel}>{taper}</Typography>)}
+                    </div>
+                    </Fade>
+
+                    {/* ───── 07 · Beside fiat ───── */}
+                    <Fade appear in={!!open} timeout={500} style={{transitionDelay: "1600ms"}}>
+                    <div className={classes.section}>
+                        <div className={classes.sectionHeader}>
+                            <span className={classes.chapterNum}>07</span>
                             <span className={classes.sectionIcon}><CompareArrowsRounded/></span>
                             <Typography component={"h3"} className={classes.sectionTitle}>{t("components.pixa_wallet_supra_info_dialog.beside_fiat_never_within_it")}</Typography>
                         </div>
@@ -753,11 +772,11 @@ class PixaWalletSupraInfoDialog extends React.Component {
                     </div>
                     </Fade>
 
-                    {/* ───── 07 · Not a stablecoin ───── */}
-                    <Fade appear in={!!open} timeout={500} style={{transitionDelay: "1600ms"}}>
+                    {/* ───── 08 · Not a stablecoin ───── */}
+                    <Fade appear in={!!open} timeout={500} style={{transitionDelay: "1800ms"}}>
                     <div className={classes.section}>
                         <div className={classes.sectionHeader}>
-                            <span className={classes.chapterNum}>07</span>
+                            <span className={classes.chapterNum}>08</span>
                             <span className={classes.sectionIcon}><RestaurantRounded/></span>
                             <Typography component={"h3"} className={classes.sectionTitle}>{t("components.pixa_wallet_supra_info_dialog.why_this_is_not_a_stablecoin")}</Typography>
                         </div>
@@ -787,11 +806,11 @@ class PixaWalletSupraInfoDialog extends React.Component {
                     </div>
                     </Fade>
 
-                    {/* ───── 08 · The serious bit ───── */}
-                    <Fade appear in={!!open} timeout={500} style={{transitionDelay: "1800ms"}}>
+                    {/* ───── 09 · The serious bit ───── */}
+                    <Fade appear in={!!open} timeout={500} style={{transitionDelay: "2000ms"}}>
                     <div className={classes.section}>
                         <div className={classes.sectionHeader}>
-                            <span className={classes.chapterNum}>08</span>
+                            <span className={classes.chapterNum}>09</span>
                             <span className={classes.sectionIcon}><GavelRounded/></span>
                             <Typography component={"h3"} className={classes.sectionTitle}>{t("words.the_serious_bit")}</Typography>
                         </div>
@@ -819,10 +838,11 @@ class PixaWalletSupraInfoDialog extends React.Component {
                                 {t("components.pixa_wallet_supra_info_dialog.no_monetary_mechanism_removes_risk_a_stablecoin_concentrates")}
                             </Typography>
                         </div>
+                        <RestrictionRules/>
                     </div>
                     </Fade>
 
-                    <Fade appear in={!!open} timeout={500} style={{transitionDelay: "2000ms"}}>
+                    <Fade appear in={!!open} timeout={500} style={{transitionDelay: "2200ms"}}>
                     <div className={classes.footnote}>
                         {t(
                             "components.pixa_wallet_supra_info_dialog.the_oracle_senses_the_atlas_bears_the"

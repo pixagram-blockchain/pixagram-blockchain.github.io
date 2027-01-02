@@ -1478,9 +1478,9 @@ export default {
             "marketplace_unit_royalties": "Jednostka rynku i tantiemy",
             "pixel_art_nfts_are_priced_and_traded_in": "NFT z pixel artem są wyceniane i handlowane w PXA, a tantiemy twórców wracają w PXA przy każdej odsprzedaży.",
             "the_gateway_to_pxp": "Brama do PXP",
-            "power_up_and_pxa_freezes_one_for_one": "Power up i PXA zamarza jeden do jednego w PXP — natychmiast — dając głos i przepustowość bez opłat.",
+            "power_up_and_pxa_freezes_one_for_one": "Power up i PXA zamarza jeden do jednego w PXP — natychmiast — dając głos, przepustowość bez opłat i pulę na konwersje.",
             "where_the_supra_lands": "Gdzie ląduje Supra",
-            "when_a_supra_settles_the_body_is_delivered": "Gdy supra się rozlicza, ciało jest dostarczane jako PXA w chwili wykonania. PXA to miejsce, w którym świadomość znajduje spoczynek.",
+            "when_a_supra_settles_the_body_is_delivered": "Gdy supra się rozlicza, ~3,5 dnia po Twoim zleceniu, ciało jest dostarczane jako PXA — nigdy więcej, niż Twoje PXS były warte w chwili zlecenia. PXA to miejsce, w którym świadomość znajduje spoczynek.",
             "pay_for_the_work": "Zapłata za pracę",
             "protocol_emission_reaches_authors_curators_and_witnesses_as": "Emisja protokołu trafia do autorów, kuratorów i witnessów jako PXA — sieć płaci za pracę, która daje ciału jego siłę.",
             "it_is_earned_through_protocol_emission_not": "Zarabia się je poprzez emisję protokołu, nie jest emitowane ani sprzedawane przez firmę. Posiadanie go nie jest udziałem, depozytem ani obietnicą zysku; nie daje prawa do przychodów ani aktywów żadnego podmiotu. Nie jest reklamowane jako token płatniczy. Ponieważ PXA to po prostu PXP w fazie płynnej, to samo rozumowanie FINMA o tokenach użytkowych, które obejmuje PXP (Nutzungs-Token, 27 marca 2025, ref. G01518211), obejmuje i jego — pełny zapis znajdziesz w karcie PXP.",
@@ -1501,7 +1501,8 @@ export default {
             "power_up_and_pxa_0_freezes_0": "Power up i PXA <0>zamarza</0> w PXP, jeden do jednego, natychmiast. Power down i PXP <1>topnieje</1> z powrotem w PXA w trzynastotygodniowym uwalnianiu. Ta sama substancja, dwie fazy — razem są <2>Atlasem</2>, ciałem, które dźwiga ciężar supry.",
             "no_company_prints_pxa_the_protocol_0": "Żadna firma nie drukuje PXA. Protokół <0>emituje je według stałego, powoli malejącego harmonogramu</0> i kieruje do ludzi, których praca daje ciału siłę: twórcy i kuratorzy biorą <1>największą część</1> każdego bloku, a reszta opłaca witnessów prowadzących łańcuch oraz Decentralised Pixa Fund. Samo posiadanie nie przynosi niczego — <2>nagrody pochodzą wyłącznie z wykonywanej pracy</2>.",
             "the_fixed_shares_of_new_emission_within": "Stałe udziały nowej emisji. W ramach treści twórcy biorą 60%, a kuratorzy 40% — kto zarabia, zależy od głosów.",
-            "pxa_is_the_liquid_equivalent_of_pxp": "PXA to płynny odpowiednik PXP — nie ma osobnej klasyfikacji ani roszczenia wobec Pixagram SA."
+            "pxa_is_the_liquid_equivalent_of_pxp": "PXA to płynny odpowiednik PXP — nie ma osobnej klasyfikacji ani roszczenia wobec Pixagram SA.",
+            "creating_pxs_burns_pxa": "Konwersje też zmieniają podaż PXA: utworzenie PXS spala PXA, a konwersja PXS z powrotem tworzy nowe PXA. Aby ani jedno, ani drugie nie działo się w pośpiechu, łańcuch ogranicza obie operacje zależnie od tego, ile PXP ma konto."
         },
         "pixa_wallet_power_info_dialog": {
             "your_voice": "Twój głos",
@@ -1536,11 +1537,14 @@ export default {
             "pxp_is_the_body_0_at_rest": "PXP to ciało <0>w spoczynku</0> — <1>ciężar</1> i <2>głos</2>.",
             "pixa_is_one_living_being_and_pxa": "Pixa to jedna żywa istota, a PXA i PXP są jej <0>ciałem</0> — <1>Atlasem</1>, jedną substancją w dwóch fazach. PXP to <2> faza stała</2>: PXA zamrożone 1:1, by dać istocie <3> ciężar</3> (governance) i przepustowość bez opłat. To także balast, który nakierowuje <4>umysł</4> — witnessów wybiera stakowane PXP, więc umysł jest czymś, co ciało tworzy o sobie samym. Stop je z powrotem do płynnego PXA, kiedy zechcesz, w trzynastotygodniowym uwalnianiu, którego żadna strona nie może zmienić.",
             "pxp_is_pxa_0_frozen_solid_0": "PXP to PXA <0>zamrożone na stałe</0> — stakowane jeden do jednego, by dać ciału ciężar i głos. <1>Stop</1> je, a wróci do płynnego PXA w trzynastotygodniowym uwalnianiu. Ta sama substancja, dwie fazy; razem są <2>Atlasem</2>.",
-            "staking_is_not_idle_it_buys_four": "Stakowanie nie jest bezczynnością. Kupuje cztery rzeczy — a jedna z nich po cichu nakierowuje umysł.",
+            "staking_is_not_idle_it_buys_four": "Stakowanie nie jest bezczynnością. Kupuje pięć rzeczy — a jedna z nich po cichu nakierowuje umysł.",
             "unstaking_is_gradual_and_fixed_power_down": "Unstakowanie jest stopniowe i stałe. Power down i Twoje PXP topnieje z powrotem do płynnego PXA w <0> trzynastu równych cotygodniowych transzach</0> — około dziewięćdziesięciu jeden dni. Tempo wyznacza protokół; żadna strona nie może go przyspieszyć ani spowolnić.",
             "each_week_another_equal_slice_melts_back": "Co tydzień kolejna równa część topnieje z powrotem do płynnego PXA, więc Twoje saldo staje się wydawalne w stałej, przewidywalnej wspinaczce do 100%. Ilustracja harmonogramu, nie dane na żywo.",
             "pxp_is_a_nutzungs_token_a_utility": "PXP to Nutzungs-Token — token użytkowy — według odczytu FINMA z 27 marca 2025 (ref. G01518211).",
-            "it_confers_protocol_functionality_governance_and": "Daje funkcjonalność protokołu — governance i przepustowość bez opłat — a nie roszczenie do zysków czy aktywów Pixagram SA. Udział w governance nie jest inwestycją; stakowanie, by pomagać w działaniu protokołu, nie jest zbiorowym programem inwestycyjnym. Co kluczowe, trzymanie PXP nie przynosi <0>żadnych odsetek</0>: zwroty pochodzą wyłącznie z aktywnego udziału — publikowania, głosowania, kuratorowania — nigdy z pasywnego zysku. Nie jest środkiem płatniczym ani depozytem — nie ma emitenta zobowiązanego do zwrotu, a CISA nie ma zastosowania."
+            "it_confers_protocol_functionality_governance_and": "Daje funkcjonalność protokołu — governance i przepustowość bez opłat — a nie roszczenie do zysków czy aktywów Pixagram SA. Udział w governance nie jest inwestycją; stakowanie, by pomagać w działaniu protokołu, nie jest zbiorowym programem inwestycyjnym. Co kluczowe, trzymanie PXP nie przynosi <0>żadnych odsetek</0>: zwroty pochodzą wyłącznie z aktywnego udziału — publikowania, głosowania, kuratorowania — nigdy z pasywnego zysku. Nie jest środkiem płatniczym ani depozytem — nie ma emitenta zobowiązanego do zwrotu, a CISA nie ma zastosowania.",
+            "room_to_convert": "Pula na konwersje",
+            "the_more_pxp_you_hold": "Im więcej masz PXP, tym więcej możesz co tydzień konwertować między PXA a PXS. Nowe PXP liczy się od razu.",
+            "your_pxp_decides_how_much": "Twoje PXP decyduje, ile możesz skonwertować w ciągu siedmiu dni: w stronę PXS dwa razy więcej niż z powrotem."
         },
         "pixa_wallet_supra_info_dialog": {
             "mental_abstract": "Mentalny · abstrakcyjny",
@@ -1563,13 +1567,13 @@ export default {
             "a_median_across_the_twenty_one_witnesses_rejects": "Mediana z dwudziestu jeden witnessów odrzuca skorumpowanego raportera; mediana z 84-godzinnego okna — trzy i pół dnia, próbkowane co godzinę — odrzuca chwilowy skok. Drogi w korupcji, powolny w manipulacji: odporny z konstrukcji, nie z zaufania. Bez banku centralnego, bez koszyka MFW, bez feedu BIS.",
             "settlement": "Rozliczenie",
             "reading_haircut": "odczyt × haircut",
-            "when_you_settle_the_atlas_is_delivered": "Gdy się rozliczasz, Atlas jest dostarczany jako PXA w chwili wykonania — odczyt nazwany przez Oracle, pomnożony przez obowiązujący haircut. Żadna strona nie interweniuje; żaden człowiek nie podpisuje.",
+            "when_you_settle_the_atlas_is_delivered": "Gdy się rozliczasz, Atlas jest dostarczany jako PXA ~3,5 dnia później — odczyt nazwany wtedy przez Oracle, pomnożony przez obowiązujący haircut, i nigdy więcej PXA, niż Twoje PXS były warte w chwili zlecenia. Protokół sam dokonuje rozliczenia; żaden człowiek nie podpisuje.",
             "tired_body": "Zmęczone ciało",
             "below_3": "poniżej 3×",
             "below_the_floor_the_haircut_falls_linearly_toward": "Poniżej progu haircut opada liniowo ku zeru. Rozliczenie dostarcza ściśle mniej niż odczyt — dusza sygnalizuje, zgodnie z prawdą, że ciało jest zmęczone. Szczerość, nie stabilizacja.",
             "viable_corridor": "Korytarz żywotności",
             "3_10": "3× – 10×",
-            "reserves_sit_at_three_to_ten_times": "Rezerwy utrzymują się na poziomie od trzech do dziesięciu razy ciężaru, który nazywa umysł. Haircut równa się jeden. Odczyt jest honorowany w całości w chwili wykonania.",
+            "reserves_sit_at_three_to_ten_times": "Rezerwy utrzymują się na poziomie od trzech do dziesięciu razy ciężaru, który nazywa umysł. Haircut równa się jeden. Odczyt jest honorowany w całości, ale najwyżej do wartości, jaką Twoje PXS miały w chwili zlecenia.",
             "deep_capacity": "Głęboka pojemność",
             "above_10": "powyżej 10×",
             "the_body_simply_has_more_capacity_than": "Ciało ma po prostu więcej pojemności, niż potrzebuje; rozliczenie trwa bez zmian. Sam korytarz można zmienić w drodze konsensusu.",
@@ -1609,7 +1613,7 @@ export default {
             "10_capacity": "10× pojemność",
             "delivered": "Dostarczone",
             "held_back_by_haircut": "Zatrzymane przez haircut",
-            "when_you_settle_the_body_is_delivered": "Gdy się rozliczasz, ciało jest dostarczane jako PXA w chwili wykonania — kwota równa ciężarowi implikowanemu przez oracle, pomnożonemu przez haircut. Dlatego „instrument bazowy” to złe słowo: instrument bazowy zakłada dwa osobne aktywa — rzecz i derywat na niej. Ale supra i atlas nie są dwiema rzeczami. Są jednym ciałem widzianym w dwóch rejestrach — ciało jest tym, czym jest; supra jest tym, co umysł mówi, że to ciało ma projektować. Świadomość nie jest czymś, co ciało posiada. Jest ciałem, przebudzonym.",
+            "when_you_settle_the_body_is_delivered": "Gdy się rozliczasz, ciało jest dostarczane jako PXA w chwili wykonania — kwota równa ciężarowi implikowanemu przez oracle, pomnożonemu przez haircut, i nigdy większa, niż była w chwili zlecenia. Dlatego „instrument bazowy” to złe słowo: instrument bazowy zakłada dwa osobne aktywa — rzecz i derywat na niej. Ale supra i atlas nie są dwiema rzeczami. Są jednym ciałem widzianym w dwóch rejestrach — ciało jest tym, czym jest; supra jest tym, co umysł mówi, że to ciało ma projektować. Świadomość nie jest czymś, co ciało posiada. Jest ciałem, przebudzonym.",
             "no_monetary_mechanism_removes_risk_a_stablecoin_concentrates": "Żaden mechanizm monetarny nie usuwa ryzyka. Moneta z rezerwą fiat koncentruje je w integralności tej rezerwy i wypłacalności emitenta. Supra przenosi to ryzyko na zmienność gospodarki twórczej — wariancję Atlasa — oraz integralność konsensusu — rzetelność kompasu witnessów — a następnie zarządza nim jawnie poprzez nadzabezpieczenie i niebroniący haircut, zamiast maskować je za bronioną liczbą.",
             "body_at_the_weight": "Ciało na {{label}} ciężaru",
             "pixa_supra_pxs": "Pixa Supra · PXS",
@@ -1649,7 +1653,9 @@ export default {
             "fiat_is_itself_a_living_being_its": "Fiat sam jest żywą istotą — z własnym umysłem, ciałem i duszą. Supra także, i jest to inne stworzenie, o osobnych organach, na własnym metabolizmie. Moneta z rezerwą fiat jest <0> ściśle sprzężona</0> z fiat: dzieli ciało fiat (roszczenie do rezerwy) i umysł fiat (jednostkę fiat), więc gdy chwieje się baza fiat, chwieje się i ona. Supra jest <1>odsprzężona</1> — bez wspólnego odniesienia, bez wspólnego zabezpieczenia, bez transferu wartości.",
             "two_grammars_that_dont_translate_the_words": "Dwie gramatyki, które się nie przekładają. Słowa po lewej importują ramę monet z rezerwą fiat; słowa po prawej są jedynymi, które opisują suprę bez zniekształcania jej. To najpewniejszy test: jeśli pasuje gramatyka z prawej, a ta z lewej nie może — to supracoin.",
             "pxs_is_a_supracoin_a_category_of": "PXS to supracoin odnoszony do Big Maca — kategoria sama w sobie, obok istniejących.",
-            "oriented_to_an_ideal_of_purchasing_power": "Zorientowany na ideał siły nabywczej, poza kontrolą jakiegokolwiek pojedynczego podmiotu; bazą zabezpieczenia jest <0> PXA + PXP</0>, utrzymywana mechanizmem protokołu na poziomie od trzech do dziesięciu razy ciężaru i zmienialna wyłącznie konsensusem sieci; oracle to zdecentralizowana krata, wolna od banku centralnego czy władzy klasy BIS; cena płynie swobodnie, przez nikogo nie broniona, nie dodając podaży do żadnego obiegu fiat. PXS <1>nie ma emitenta ani alokacji dla założycieli</1> — poza 245 098 PXS zasianymi jednorazowo w chwili genesis w pozbawionym kluczy Decentralised Pixa Fund, istnieje tylko wtedy, gdy PXA jest konwertowane przez protokół, nigdy nie jest emitowany dowolnie ani wykupywany po wartości nominalnej i nie płaci odsetek. Nic nie odwołuje się do systemu bankowego, więc z konstrukcji nie niesie ryzyka bankowego."
+            "oriented_to_an_ideal_of_purchasing_power": "Zorientowany na ideał siły nabywczej, poza kontrolą jakiegokolwiek pojedynczego podmiotu; bazą zabezpieczenia jest <0> PXA + PXP</0>, utrzymywana mechanizmem protokołu na poziomie od trzech do dziesięciu razy ciężaru i zmienialna wyłącznie konsensusem sieci; oracle to zdecentralizowana krata, wolna od banku centralnego czy władzy klasy BIS; cena płynie swobodnie, przez nikogo nie broniona, nie dodając podaży do żadnego obiegu fiat. PXS <1>nie ma emitenta ani alokacji dla założycieli</1> — poza 245 098 PXS zasianymi jednorazowo w chwili genesis w pozbawionym kluczy Decentralised Pixa Fund, istnieje tylko wtedy, gdy PXA jest konwertowane przez protokół, nigdy nie jest emitowany dowolnie ani wykupywany po wartości nominalnej i nie płaci odsetek. Nic nie odwołuje się do systemu bankowego, więc z konstrukcji nie niesie ryzyka bankowego.",
+            "the_haircut_decides_what_it_delivers": "Haircut decyduje o tym, ile dostarcza konwersja. Twoje PXP decyduje o tym, ile w ogóle możesz skonwertować, w obu kierunkach.",
+            "on_the_chain_the_haircut_starts": "To są wartości projektowe. W działającym łańcuchu haircut włącza się przy około 2,3×, czyli przy wskaźniku zadłużenia 30%."
         },
         "pixa_wallet_keys_dialog": {
             "copy_to_clipboard": "Kopiuj do schowka",
@@ -3949,7 +3955,22 @@ export default {
         "conversion_rules": {
             "each_account_converts_by_its_pxp": "W ciągu siedmiu dni konto może utworzyć PXS odpowiadające {{created}} wartości swojego PXP albo skonwertować PXS odpowiadające {{converted}} tej wartości. Konwersja PXS nigdy nie wypłaca więcej PXA, niż PXS były warte w chwili jej rozpoczęcia: jeśli cena PXA spadnie, niewykorzystane PXS wrócą.",
             "between_start_and_limit": "Między {{start}} a {{limit}} część nagród za treści wypłacana w PXS jest tym mniejsza, im bliżej limitu jest podaż. Wypłaty dla propozycji maleją w ten sam sposób i ustają przy {{limit}}.",
-            "still_waiting_at_the_hardfork": "Konwersja PXS, która w chwili startu hardforka {{hardfork}} ({{date}}) nadal czeka, nie jest wypłacana w PXA: PXS wracają po upływie jej ~3,5 dnia."
+            "still_waiting_at_the_hardfork": "Konwersja PXS, która w chwili startu hardforka {{hardfork}} ({{date}}) nadal czeka, nie jest wypłacana w PXA: PXS wracają po upływie jej ~3,5 dnia.",
+            "converting_between_pxa_and_pxs": "Konwersja między PXA a PXS",
+            "limit_for_new_pxs": "Limit na siedem dni dla nowych PXS, jako część wartości Twojego PXP",
+            "limit_for_converted_pxs": "Limit na siedem dni dla skonwertowanych PXS, jako część wartości Twojego PXP",
+            "closed_right_now": "Teraz zamknięte",
+            "half_is_converted_at_once": "Połowa PXA zostaje od razu skonwertowana, pomniejszona o 5% opłaty. Druga połowa pozostaje zablokowana jako zabezpieczenie i wraca po ~3,5 dnia, skorygowana według ceny w chwili zwrotu.",
+            "own_pxp_worth_more_than_your_pxs": "Twoje własne PXP, wraz z tym, które delegujesz innym, musi być warte więcej niż wszystkie PXS, które masz, łącznie z nowymi.",
+            "only_below_the_debt_limit": "Możliwe tylko wtedy, gdy wskaźnik zadłużenia jest poniżej {{limit}}. To udział krążących PXS w wartości wszystkich PXA, PXP i PXS.",
+            "the_pxa_arrives_later": "Bez opłat. PXA dotrą po ~3,5 dnia, po cenie medianowej witnessów z tamtej chwili. Gdy wskaźnik zadłużenia przekracza 30%, haircut ją obniża.",
+            "never_more_than_when_you_asked": "Nigdy nie dostaniesz więcej PXA, niż Twoje PXS były warte w chwili rozpoczęcia konwersji. Jeśli cena PXA w międzyczasie spadnie, niewykorzystane PXS wrócą.",
+            "both_ways_share_one_limit": "Oba kierunki mają jeden wspólny limit: konwersja PXS na PXA zużywa go dwa razy szybciej. Wykorzystana część odnawia się po siedmiu-ośmiu dniach.",
+            "the_pxp_that_counts": "Przy tym limicie liczy się Twoje własne PXP i PXP delegowane do Ciebie, ale nie PXP, które delegujesz innym, ani najbliższa wypłata z Twojego power down. Nowe PXP liczy się od razu.",
+            "without_pxp_you_can_still": "Ze wszystkiego, co możesz robić z PXS, tylko konwersja wymaga PXP. Bez PXP nadal możesz otrzymywać, trzymać i wysyłać PXS oraz wymieniać je na PXA na własnym rynku łańcucha.",
+            "witnesses_can_restrict_an_account": "17 z 21 witnessów może nałożyć ograniczenia na konto.",
+            "each_witness_publishes_two_lists": "Każdy witness publikuje dwie listy, które każdy może przeczytać. Dopóki 17 witnessów wskazuje konto na pierwszej liście, żadne środki nie mogą go opuścić: niemożliwe są przelewy, konwersje, zlecenia na rynku i handel NFT. Dopóki 17 witnessów wskazuje je na drugiej liście, konto nie może głosować.",
+            "nobody_can_take_what_it_holds": "Nikt nie może zabrać tego, co jest na koncie. Konto nadal może otrzymywać środki, odbierać swoje nagrody oraz robić power up i power down na własną rzecz. Ograniczenie kończy się, gdy liczba witnessów wskazujących konto spadnie poniżej 17, najpóźniej siedem dni potem."
         },
         "chain_refusals": {
             "restricted_no_value_can_leave": "@{{account}} jest na czarnej liście przelewów prowadzonej przez witnessów: żadne środki nie mogą opuścić konta.",

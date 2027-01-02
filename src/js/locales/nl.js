@@ -1475,9 +1475,9 @@ export default {
             "marketplace_unit_royalties": "Marktplaatseenheid & royalty’s",
             "pixel_art_nfts_are_priced_and_traded_in": "Pixelart-NFT’s worden geprijsd en verhandeld in PXA, en makersroyalty’s stromen bij elke doorverkoop terug in PXA.",
             "the_gateway_to_pxp": "De poort naar PXP",
-            "power_up_and_pxa_freezes_one_for_one": "Power up en PXA bevriest één-op-één tot PXP — meteen — voor een stem en kosteloze bandbreedte.",
+            "power_up_and_pxa_freezes_one_for_one": "Power up en PXA bevriest één-op-één tot PXP — meteen — voor een stem, kosteloze bandbreedte en ruimte om te converteren.",
             "where_the_supra_lands": "Waar de Supra landt",
-            "when_a_supra_settles_the_body_is_delivered": "Wanneer een supra wordt afgewikkeld, wordt het lichaam geleverd als PXA op het moment van uitvoering. PXA is waar het bewustzijn tot rust komt.",
+            "when_a_supra_settles_the_body_is_delivered": "Wanneer een supra wordt afgewikkeld, ~3,5 dag na je aanvraag, wordt het lichaam geleverd als PXA — nooit meer dan je PXS bij je aanvraag waard was. PXA is waar het bewustzijn tot rust komt.",
             "pay_for_the_work": "Betalen voor het werk",
             "protocol_emission_reaches_authors_curators_and_witnesses_as": "Protocolemissie bereikt auteurs, curatoren en witnesses als PXA — het netwerk dat betaalt voor het werk dat het lichaam zijn kracht geeft.",
             "it_is_earned_through_protocol_emission_not": "Het wordt verdiend via protocolemissie, niet uitgegeven of verkocht door een bedrijf. Het bezitten ervan is geen aandeel, geen deposito en geen winstbelofte; het geeft geen recht op de inkomsten of activa van welke entiteit dan ook. Het wordt niet aangeprezen als betaaltoken. Omdat PXA eenvoudigweg PXP in zijn vloeibare fase is, geldt dezelfde FINMA-redenering voor utility-tokens die PXP dekt (Nutzungs-Token, 27 maart 2025, ref. G01518211) ook hier — zie het PXP-blad voor het volledige dossier.",
@@ -1498,7 +1498,8 @@ export default {
             "power_up_and_pxa_0_freezes_0": "Power up en PXA <0>bevriest</0> tot PXP, één-op-één, meteen. Power down en PXP <1>smelt</1> in een release van dertien weken weer terug tot PXA. Zelfde substantie, twee fasen — samen zijn ze de <2>Atlas</2>, het lichaam dat het gewicht van de supra draagt.",
             "no_company_prints_pxa_the_protocol_0": "Geen bedrijf drukt PXA. Het protocol <0>munt het volgens een vast, langzaam dalend schema</0> en leidt het naar de mensen wier werk het lichaam zijn kracht geeft: makers en curatoren nemen het <1>grootste deel</1> van elk blok, en de rest betaalt de witnesses die de chain draaien en het Decentralised Pixa Fund. Alleen bezitten levert niets op — <2>beloningen komen alleen uit het werk zelf</2>.",
             "the_fixed_shares_of_new_emission_within": "De vaste aandelen van nieuwe emissie. Binnen content nemen makers 60% en curatoren 40% — wie verdient, hangt af van de stemmen.",
-            "pxa_is_the_liquid_equivalent_of_pxp": "PXA is het vloeibare equivalent van PXP — het draagt geen aparte classificatie en geen aanspraak op Pixagram SA."
+            "pxa_is_the_liquid_equivalent_of_pxp": "PXA is het vloeibare equivalent van PXP — het draagt geen aparte classificatie en geen aanspraak op Pixagram SA.",
+            "creating_pxs_burns_pxa": "Ook conversies veranderen het PXA-aanbod: wie PXS aanmaakt, verbrandt PXA, en wie PXS terugconverteert, maakt nieuwe PXA aan. Om te voorkomen dat dit overhaast gebeurt, begrenst de chain beide op basis van de PXP die een account heeft."
         },
         "pixa_wallet_power_info_dialog": {
             "your_voice": "Jouw stem",
@@ -1533,11 +1534,14 @@ export default {
             "pxp_is_the_body_0_at_rest": "PXP is het lichaam, <0>in rust</0> — het <1>gewicht</1>, en de <2>stem</2>.",
             "pixa_is_one_living_being_and_pxa": "Pixa is één levend wezen, en PXA & PXP zijn zijn <0>lichaam</0> — de <1>Atlas</1>, één substantie in twee fasen. PXP is de <2> vaste fase</2>: PXA 1:1 bevroren om het wezen <3> gewicht</3> (governance) en kosteloze bandbreedte te geven. Het is ook de ballast die de <4>geest</4> richt — witnesses worden gekozen door gestaked PXP, dus de geest is iets wat het lichaam over zichzelf maakt. Smelt het terug naar vloeibaar PXA wanneer je maar wilt, in een release van dertien weken die geen enkele partij kan wijzigen.",
             "pxp_is_pxa_0_frozen_solid_0": "PXP is PXA, <0>hard bevroren</0> — 1:1 gestaked om het lichaam gewicht en een stem te geven. <1>Smelt</1> het en het keert in een release van dertien weken terug naar vloeibaar PXA. Zelfde substantie, twee fasen; samen zijn ze de <2>Atlas</2>.",
-            "staking_is_not_idle_it_buys_four": "Staken is niet passief. Het koopt vier dingen — en één daarvan richt in stilte de geest.",
+            "staking_is_not_idle_it_buys_four": "Staken is niet passief. Het koopt vijf dingen — en één daarvan richt in stilte de geest.",
             "unstaking_is_gradual_and_fixed_power_down": "Unstaken is geleidelijk en vast. Power down en je PXP smelt terug naar vloeibaar PXA in <0> dertien gelijke wekelijkse tranches</0> — ongeveer eenennegentig dagen. Het tempo wordt door het protocol bepaald; geen enkele partij kan het versnellen of vertragen.",
             "each_week_another_equal_slice_melts_back": "Elke week smelt er weer een gelijk deel terug naar vloeibaar PXA, zodat je saldo in een gestage, voorspelbare klim naar 100% besteedbaar wordt. Illustratief voor het schema, niet live.",
             "pxp_is_a_nutzungs_token_a_utility": "PXP is een Nutzungs-Token — een utility-token — volgens de lezing van de FINMA van 27 maart 2025 (ref. G01518211).",
-            "it_confers_protocol_functionality_governance_and": "Het verleent protocolfunctionaliteit — governance en kosteloze bandbreedte — geen aanspraak op de inkomsten of activa van Pixagram SA. Deelnemen aan governance is geen belegging; staken om het protocol mee te laten draaien is geen collectieve belegging. Cruciaal: PXP aanhouden levert <0>geen rente</0> op: rendement komt alleen uit actieve deelname — posten, stemmen, cureren — nooit uit passieve opbrengst. Het is geen betaalmiddel en geen deposito — er is geen uitgever die terugbetaling verschuldigd is, en de CISA is niet van toepassing."
+            "it_confers_protocol_functionality_governance_and": "Het verleent protocolfunctionaliteit — governance en kosteloze bandbreedte — geen aanspraak op de inkomsten of activa van Pixagram SA. Deelnemen aan governance is geen belegging; staken om het protocol mee te laten draaien is geen collectieve belegging. Cruciaal: PXP aanhouden levert <0>geen rente</0> op: rendement komt alleen uit actieve deelname — posten, stemmen, cureren — nooit uit passieve opbrengst. Het is geen betaalmiddel en geen deposito — er is geen uitgever die terugbetaling verschuldigd is, en de CISA is niet van toepassing.",
+            "room_to_convert": "Ruimte om te converteren",
+            "the_more_pxp_you_hold": "Hoe meer PXP je hebt, hoe meer je elke week tussen PXA en PXS kunt converteren. Nieuwe PXP telt meteen mee.",
+            "your_pxp_decides_how_much": "Je PXP bepaalt hoeveel je per zeven dagen kunt converteren: van PXA naar PXS twee keer zoveel als andersom."
         },
         "pixa_wallet_supra_info_dialog": {
             "mental_abstract": "Mentaal · abstract",
@@ -1560,13 +1564,13 @@ export default {
             "a_median_across_the_twenty_one_witnesses_rejects": "Een mediaan over de eenentwintig witnesses verwerpt een corrupte rapporteur; een mediaan over een venster van 84 uur — drieënhalve dag, elk uur bemonsterd — verwerpt een kortstondige piek. Duur om te corrumperen, traag om te manipuleren: robuust door constructie, niet door vertrouwen. Geen centrale bank, geen IMF-mandje, geen BIS-feed.",
             "settlement": "Afwikkeling",
             "reading_haircut": "meting × haircut",
-            "when_you_settle_the_atlas_is_delivered": "Wanneer je afwikkelt, wordt de Atlas geleverd als PXA op het moment van uitvoering — de meting die de Oracle benoemde, vermenigvuldigd met de geldende haircut. Geen partij grijpt in; geen mens tekent.",
+            "when_you_settle_the_atlas_is_delivered": "Wanneer je afwikkelt, wordt de Atlas ~3,5 dag later geleverd als PXA — de meting die de Oracle dan benoemt, vermenigvuldigd met de geldende haircut, en nooit meer PXA dan je PXS bij je aanvraag waard was. Het protocol wikkelt zelfstandig af; geen mens tekent.",
             "tired_body": "Vermoeid lichaam",
             "below_3": "onder 3×",
             "below_the_floor_the_haircut_falls_linearly_toward": "Onder de vloer daalt de haircut lineair richting nul. De afwikkeling levert strikt minder dan de meting — de ziel die naar waarheid signaleert dat het lichaam moe is. Eerlijkheid, geen stabilisatie.",
             "viable_corridor": "Levensvatbare corridor",
             "3_10": "3× – 10×",
-            "reserves_sit_at_three_to_ten_times": "De reserves liggen op drie tot tien keer het gewicht dat de geest benoemt. De haircut is gelijk aan één. De meting wordt op het moment van uitvoering volledig gehonoreerd.",
+            "reserves_sit_at_three_to_ten_times": "De reserves liggen op drie tot tien keer het gewicht dat de geest benoemt. De haircut is gelijk aan één. De meting wordt volledig gehonoreerd, tot hooguit wat je PXS bij je aanvraag waard was.",
             "deep_capacity": "Diepe capaciteit",
             "above_10": "boven 10×",
             "the_body_simply_has_more_capacity_than": "Het lichaam heeft eenvoudigweg meer capaciteit dan het nodig heeft; de afwikkeling gaat onveranderd door. De corridor zelf is aanpasbaar via consensus.",
@@ -1606,7 +1610,7 @@ export default {
             "10_capacity": "10× capaciteit",
             "delivered": "Geleverd",
             "held_back_by_haircut": "Ingehouden door de haircut",
-            "when_you_settle_the_body_is_delivered": "Wanneer je afwikkelt, wordt het lichaam geleverd als PXA op het moment van uitvoering — een bedrag gelijk aan het door de oracle geïmpliceerde gewicht, vermenigvuldigd met de haircut. Daarom is ‘onderliggende waarde’ het verkeerde woord: een onderliggende waarde impliceert twee aparte activa, een ding en een derivaat erop. Maar de supra en de atlas zijn niet twee dingen. Ze zijn één lichaam gezien in twee registers — het lichaam is wat het is; de supra is wat de geest zegt dat dat lichaam moet projecteren. Het bewustzijn is niet iets wat het lichaam bezit. Het is het lichaam, ontwaakt.",
+            "when_you_settle_the_body_is_delivered": "Wanneer je afwikkelt, wordt het lichaam geleverd als PXA op het moment van uitvoering — een bedrag gelijk aan het door de oracle geïmpliceerde gewicht, vermenigvuldigd met de haircut, en nooit meer dan het bij je aanvraag was. Daarom is ‘onderliggende waarde’ het verkeerde woord: een onderliggende waarde impliceert twee aparte activa, een ding en een derivaat erop. Maar de supra en de atlas zijn niet twee dingen. Ze zijn één lichaam gezien in twee registers — het lichaam is wat het is; de supra is wat de geest zegt dat dat lichaam moet projecteren. Het bewustzijn is niet iets wat het lichaam bezit. Het is het lichaam, ontwaakt.",
             "no_monetary_mechanism_removes_risk_a_stablecoin_concentrates": "Geen enkel monetair mechanisme neemt risico weg. Een coin met fiat-reserve concentreert het in de integriteit van die reserve en de solvabiliteit van een uitgever. De supra verplaatst dat risico naar de volatiliteit van de creatieve economie — de variantie van de Atlas — en naar de integriteit van de consensus — de deugdelijkheid van het witness-kompas — en beheert het vervolgens in de openbaarheid via overcollateralisatie en een niet-verdedigende haircut, in plaats van het te verhullen achter een verdedigd getal.",
             "body_at_the_weight": "Lichaam op {{label}} het gewicht",
             "pixa_supra_pxs": "Pixa Supra · PXS",
@@ -1646,7 +1650,9 @@ export default {
             "fiat_is_itself_a_living_being_its": "Fiat is zelf een levend wezen — met een eigen geest, lichaam en ziel. De supra ook, en het is een ander schepsel, met aparte organen, op een eigen metabolisme. Een coin met fiat-reserve is <0> strak gekoppeld</0> aan fiat: hij deelt het lichaam van fiat (een reservevordering) en de geest van fiat (een fiat-eenheid), dus als de basis van fiat wankelt, wankelt hij mee. De supra is <1>ontkoppeld</1> — geen gedeelde referentie, geen gedeeld onderpand, geen waardeoverdracht.",
             "two_grammars_that_dont_translate_the_words": "Twee grammatica’s die zich niet laten vertalen. De woorden links importeren het kader van coins met fiat-reserve; de woorden rechts zijn de enige die de supra beschrijven zonder hem te vervormen. Dat is de zekerste test: als de rechtergrammatica past en de linker niet, is het een supracoin.",
             "pxs_is_a_supracoin_a_category_of": "PXS is een supracoin met Big Mac-referentie — een categorie op zich, naast de bestaande.",
-            "oriented_to_an_ideal_of_purchasing_power": "Georiënteerd op een ideaal van koopkracht, onder controle van geen enkele afzonderlijke entiteit; de onderpandbasis is <0> PXA + PXP</0>, door het protocolmechanisme op drie tot tien keer het gewicht gehouden en alleen door netwerkconsensus te wijzigen; de oracle is een gedecentraliseerd raster, vrij van elke centrale bank of autoriteit van BIS-klasse; de prijs beweegt vrij, door geen enkele partij verdedigd, en voegt geen aanbod toe aan welke fiat-float dan ook. PXS heeft <1>geen uitgever en geen toewijzing aan oprichters</1> — afgezien van de 245.098 PXS die bij genesis eenmalig in het sleutelloze Decentralized Pixa Fund zijn gezaaid, bestaat het alleen wanneer PXA via het protocol wordt geconverteerd, wordt nooit naar willekeur gemunt of a pari ingewisseld, en betaalt geen rente. Niets verwijst naar het bankwezen, dus het draagt door constructie geen bankrisico."
+            "oriented_to_an_ideal_of_purchasing_power": "Georiënteerd op een ideaal van koopkracht, onder controle van geen enkele afzonderlijke entiteit; de onderpandbasis is <0> PXA + PXP</0>, door het protocolmechanisme op drie tot tien keer het gewicht gehouden en alleen door netwerkconsensus te wijzigen; de oracle is een gedecentraliseerd raster, vrij van elke centrale bank of autoriteit van BIS-klasse; de prijs beweegt vrij, door geen enkele partij verdedigd, en voegt geen aanbod toe aan welke fiat-float dan ook. PXS heeft <1>geen uitgever en geen toewijzing aan oprichters</1> — afgezien van de 245.098 PXS die bij genesis eenmalig in het sleutelloze Decentralized Pixa Fund zijn gezaaid, bestaat het alleen wanneer PXA via het protocol wordt geconverteerd, wordt nooit naar willekeur gemunt of a pari ingewisseld, en betaalt geen rente. Niets verwijst naar het bankwezen, dus het draagt door constructie geen bankrisico.",
+            "the_haircut_decides_what_it_delivers": "De haircut bepaalt wat een conversie oplevert. Je PXP bepaalt hoeveel je überhaupt kunt converteren, in beide richtingen.",
+            "on_the_chain_the_haircut_starts": "Dit zijn de cijfers van het ontwerp. Op de chain zelf begint de haircut bij ongeveer 2,3×, een schuldratio van 30%."
         },
         "pixa_wallet_keys_dialog": {
             "copy_to_clipboard": "Naar klembord kopiëren",
@@ -3946,7 +3952,22 @@ export default {
         "conversion_rules": {
             "each_account_converts_by_its_pxp": "Per zeven dagen kan een account PXS aanmaken ter waarde van {{created}} van zijn PXP, of PXS converteren ter waarde van {{converted}} daarvan. Een conversie van PXS betaalt nooit meer PXA uit dan de PXS bij het begin waard was: als de prijs van PXA daalt, komt de overgebleven PXS terug.",
             "between_start_and_limit": "Tussen {{start}} en {{limit}} geldt: hoe dichter het aanbod bij de limiet ligt, hoe kleiner het deel van de contentbeloningen dat in PXS wordt uitbetaald. De betalingen aan voorstellen nemen op dezelfde manier af en stoppen bij {{limit}}.",
-            "still_waiting_at_the_hardfork": "Een conversie van PXS die nog wacht wanneer hardfork {{hardfork}} begint ({{date}}), wordt niet in PXA uitbetaald: de PXS komt terug aan het einde van de ~3,5 dag."
+            "still_waiting_at_the_hardfork": "Een conversie van PXS die nog wacht wanneer hardfork {{hardfork}} begint ({{date}}), wordt niet in PXA uitbetaald: de PXS komt terug aan het einde van de ~3,5 dag.",
+            "converting_between_pxa_and_pxs": "Converteren tussen PXA en PXS",
+            "limit_for_new_pxs": "Limiet voor nieuwe PXS per zeven dagen, als deel van de waarde van je PXP",
+            "limit_for_converted_pxs": "Limiet voor geconverteerde PXS per zeven dagen, als deel van de waarde van je PXP",
+            "closed_right_now": "Nu gesloten",
+            "half_is_converted_at_once": "De helft van de PXA wordt meteen geconverteerd, min 5% kosten. De andere helft blijft als onderpand vergrendeld en komt na ~3,5 dag terug, aangepast aan de prijs van dat moment.",
+            "own_pxp_worth_more_than_your_pxs": "Je eigen PXP, inclusief wat je aan anderen delegeert, moet meer waard zijn dan alle PXS die je hebt, de nieuwe PXS meegerekend.",
+            "only_below_the_debt_limit": "Alleen mogelijk zolang de schuldratio onder {{limit}} ligt. Dat is de PXS in omloop, als deel van de waarde van alle PXA, PXP en PXS.",
+            "the_pxa_arrives_later": "Geen kosten. De PXA komt na ~3,5 dag binnen, tegen de mediaanprijs van de witnesses op dat moment. Boven een schuldratio van 30% verlaagt de haircut het bedrag.",
+            "never_more_than_when_you_asked": "Je krijgt nooit meer PXA dan je PXS bij je aanvraag waard was. Als de prijs van PXA intussen daalt, komt de overgebleven PXS terug.",
+            "both_ways_share_one_limit": "Beide richtingen delen één limiet: PXS naar PXA converteren verbruikt die twee keer zo snel. Wat je hebt verbruikt, komt na zeven tot acht dagen weer vrij.",
+            "the_pxp_that_counts": "Voor deze limiet tellen je eigen PXP en de PXP die aan jou is gedelegeerd mee, maar de PXP die je aan anderen delegeert en de volgende uitbetaling van je power down niet. Nieuwe PXP telt meteen mee.",
+            "without_pxp_you_can_still": "Van alles wat je met PXS kunt doen, heb je alleen voor converteren PXP nodig. Ook zonder PXP kun je PXS ontvangen, aanhouden en versturen, en op de eigen markt van de chain verhandelen voor PXA.",
+            "witnesses_can_restrict_an_account": "17 van de 21 witnesses kunnen een account beperken.",
+            "each_witness_publishes_two_lists": "Elke witness publiceert twee lijsten die iedereen kan lezen. Zolang 17 van hen een account op de eerste lijst noemen, kan er geen waarde het account verlaten: geen overboekingen, conversies, marktorders of NFT-handel. Zolang 17 het op de tweede lijst noemen, kan het niet stemmen.",
+            "nobody_can_take_what_it_holds": "Niemand kan wegnemen wat het account heeft. Het kan nog steeds ontvangen, zijn beloningen claimen en voor zichzelf een power up of power down doen. Zodra minder dan 17 witnesses het account noemen, eindigt de beperking uiterlijk zeven dagen later."
         },
         "chain_refusals": {
             "restricted_no_value_can_leave": "@{{account}} staat op de zwarte lijst van de witnesses voor overboekingen: er kan geen waarde het account verlaten.",

@@ -1475,9 +1475,9 @@ export default {
             "marketplace_unit_royalties": "Piactéri egység és jogdíjak",
             "pixel_art_nfts_are_priced_and_traded_in": "A pixelart NFT-k árazása és kereskedése PXA-ban történik, és az alkotói jogdíjak minden továbbértékesítéskor PXA-ban áramlanak vissza.",
             "the_gateway_to_pxp": "A kapu a PXP-hez",
-            "power_up_and_pxa_freezes_one_for_one": "Tégy power upot, és a PXA egy az egyben PXP-vé fagy — azonnal —, hogy hangot és díjmentes sávszélességet nyerj.",
+            "power_up_and_pxa_freezes_one_for_one": "Tégy power upot, és a PXA egy az egyben PXP-vé fagy — azonnal —, hogy hangot, díjmentes sávszélességet és átváltási keretet nyerj.",
             "where_the_supra_lands": "Ahol a supra landol",
-            "when_a_supra_settles_the_body_is_delivered": "Amikor egy supra elszámolódik, a test PXA-ként kerül átadásra a végrehajtás pillanatában. A PXA az, ahol a tudat nyugalomra lel.",
+            "when_a_supra_settles_the_body_is_delivered": "Amikor egy supra elszámolódik, ~3,5 nappal a kérésed után, a test PXA-ként kerül átadásra — soha nem több, mint amennyit a PXS-ed a kéréskor ért. A PXA az, ahol a tudat nyugalomra lel.",
             "pay_for_the_work": "Fizetség a munkáért",
             "protocol_emission_reaches_authors_curators_and_witnesses_as": "A protokoll kibocsátása PXA-ként éri el a szerzőket, kurátorokat és witnesseket — a hálózat fizet a munkáért, amely a testnek az erejét adja.",
             "it_is_earned_through_protocol_emission_not": "A protokoll kibocsátásán keresztül kereshető meg, nem egy vállalat bocsátja ki vagy adja el. Birtoklása nem részesedés, nem betét és nem profitígéret; nem biztosít jogot semmilyen szervezet bevételeire vagy eszközeire. Nem fizetési tokenként hirdetik. Mivel a PXA egyszerűen a PXP a folyékony fázisában, ugyanaz a FINMA utility-token értelmezés, amely a PXP-t lefedi (Nutzungs-Token, 2025. március 27., hiv. G01518211), erre is vonatkozik — a teljes anyagért lásd a PXP-lapot.",
@@ -1498,7 +1498,8 @@ export default {
             "power_up_and_pxa_0_freezes_0": "Tégy power upot, és a PXA <0>megfagy</0> PXP-vé, egy az egyben, azonnal. Tégy power downt, és a PXP tizenhárom hetes kibocsátással <1>visszaolvad</1> PXA-vá. Ugyanaz az anyag, két fázis — együtt ők az <2>Atlas</2>, a test, amely a supra súlyát hordozza.",
             "no_company_prints_pxa_the_protocol_0": "Egyetlen vállalat sem nyomtat PXA-t. A protokoll <0>rögzített, lassan csökkenő ütemterv szerint veri</0>, és azokhoz irányítja, akiknek a munkája a testnek az erejét adja: az alkotók és kurátorok kapják minden blokk <1>legnagyobb részét</1>, a maradék a láncot működtető witnesseket és a Decentralizált Pixa Alapot fizeti. A puszta birtoklás semmit sem keres — <2>jutalom csak a munka elvégzéséből származik</2>.",
             "the_fixed_shares_of_new_emission_within": "Az új kibocsátás rögzített részarányai. A tartalmon belül az alkotók 60%-ot, a kurátorok 40%-ot kapnak — hogy ki keres, azt a szavazatok döntik el.",
-            "pxa_is_the_liquid_equivalent_of_pxp": "A PXA a PXP likvid megfelelője — nincs külön besorolása, és nincs követelése a Pixagram SA-val szemben."
+            "pxa_is_the_liquid_equivalent_of_pxp": "A PXA a PXP likvid megfelelője — nincs külön besorolása, és nincs követelése a Pixagram SA-val szemben.",
+            "creating_pxs_burns_pxa": "Az átváltások is módosítják a PXA-kínálatot: a PXS létrehozása PXA-t éget el, a PXS visszaváltása pedig új PXA-t hoz létre. Hogy egyik se történjen elsietve, a lánc mindkettőt a fiókban lévő PXP alapján korlátozza."
         },
         "pixa_wallet_power_info_dialog": {
             "your_voice": "A hangod",
@@ -1533,11 +1534,14 @@ export default {
             "pxp_is_the_body_0_at_rest": "A PXP a test, <0>nyugalomban</0> — a <1>súly</1> és a <2>hang</2>.",
             "pixa_is_one_living_being_and_pxa": "A Pixa egyetlen élőlény, és a PXA & PXP a <0>teste</0> — az <1>Atlas</1>, egy anyag két fázisban. A PXP a <2> szilárd fázis</2>: PXA 1:1 arányban megfagyasztva, hogy a lénynek <3> súlyt</3> (kormányzást) és díjmentes sávszélességet adjon. Egyben a ballaszt is, amely az <4>elmét</4> irányba állítja — a witnesseket a stake-elt PXP választja, így az elme olyasmi, amit a test önmagáról alkot. Olvaszd vissza folyékony PXA-vá, amikor csak akarod, egy tizenhárom hetes kibocsátással, amelyet egyetlen fél sem módosíthat.",
             "pxp_is_pxa_0_frozen_solid_0": "A PXP <0>szilárdra fagyott</0> PXA — egy az egyben stake-elve, hogy a testnek súlyt és hangot adjon. <1>Olvaszd fel</1>, és tizenhárom hetes kibocsátással visszatér folyékony PXA-vá. Ugyanaz az anyag, két fázis; együtt ők az <2>Atlas</2>.",
-            "staking_is_not_idle_it_buys_four": "A stake-elés nem tétlenség. Négy dolgot vásárol — és az egyik csendben az elmét állítja irányba.",
+            "staking_is_not_idle_it_buys_four": "A stake-elés nem tétlenség. Öt dolgot vásárol — és az egyik csendben az elmét állítja irányba.",
             "unstaking_is_gradual_and_fixed_power_down": "A stake feloldása fokozatos és rögzített. Tégy power downt, és a PXP-d <0> tizenhárom egyenlő heti részletben</0> olvad vissza folyékony PXA-vá — körülbelül kilencvenegy nap alatt. Az ütemet a protokoll szabja meg; egyetlen fél sem gyorsíthatja vagy lassíthatja.",
             "each_week_another_equal_slice_melts_back": "Minden héten újabb egyenlő szelet olvad vissza folyékony PXA-vá, így az egyenleged egyenletes, kiszámítható emelkedéssel válik elkölthetővé a 100% felé. Az ütemtervet szemlélteti, nem élő.",
             "pxp_is_a_nutzungs_token_a_utility": "A PXP Nutzungs-Token — utility token — a FINMA 2025. március 27-i értelmezése szerint (hiv. G01518211).",
-            "it_confers_protocol_functionality_governance_and": "Protokollfunkciókat biztosít — kormányzást és díjmentes sávszélességet —, nem követelést a Pixagram SA bevételeire vagy eszközeire. A kormányzásban való részvétel nem befektetés; a stake-elés a protokoll működtetésének segítésére nem kollektív befektetési konstrukció. Döntő, hogy a PXP tartása <0>nem fizet kamatot</0>: a hozam kizárólag aktív részvételből származik — publikálásból, szavazásból, kurálásból —, soha nem passzív hozamból. Nem fizetőeszköz és nem betét — nincs visszafizetésre kötelezett kibocsátó, és a CISA nem alkalmazandó."
+            "it_confers_protocol_functionality_governance_and": "Protokollfunkciókat biztosít — kormányzást és díjmentes sávszélességet —, nem követelést a Pixagram SA bevételeire vagy eszközeire. A kormányzásban való részvétel nem befektetés; a stake-elés a protokoll működtetésének segítésére nem kollektív befektetési konstrukció. Döntő, hogy a PXP tartása <0>nem fizet kamatot</0>: a hozam kizárólag aktív részvételből származik — publikálásból, szavazásból, kurálásból —, soha nem passzív hozamból. Nem fizetőeszköz és nem betét — nincs visszafizetésre kötelezett kibocsátó, és a CISA nem alkalmazandó.",
+            "room_to_convert": "Átváltási keret",
+            "the_more_pxp_you_hold": "Minél több PXP-d van, annál többet válthatsz át hetente a PXA és a PXS között. Az új PXP azonnal beleszámít.",
+            "your_pxp_decides_how_much": "A PXP-d dönti el, mennyit válthatsz át hét nap alatt: PXA-ról PXS-re kétszer annyit, mint visszafelé."
         },
         "pixa_wallet_supra_info_dialog": {
             "mental_abstract": "Mentális · absztrakt",
@@ -1560,13 +1564,13 @@ export default {
             "a_median_across_the_twenty_one_witnesses_rejects": "A huszonegy witness közötti medián elutasítja a korrupt jelentőt; a 84 órás időablak — három és fél nap, óránkénti mintavétellel — mediánja elutasítja a pillanatnyi kiugrást. Drága korrumpálni, lassú manipulálni: konstrukció szerint robusztus, nem bizalom alapján. Nincs jegybank, nincs IMF-kosár, nincs BIS-feed.",
             "settlement": "Elszámolás",
             "reading_haircut": "leolvasás × értékvágás",
-            "when_you_settle_the_atlas_is_delivered": "Amikor elszámolsz, az Atlas PXA-ként kerül átadásra a végrehajtás pillanatában — az Oracle által megnevezett leolvasás, szorozva az érvényes értékvágással. Egyetlen fél sem avatkozik be; egyetlen ember sem ír alá.",
+            "when_you_settle_the_atlas_is_delivered": "Amikor elszámolsz, az Atlas ~3,5 nap múlva kerül átadásra PXA-ként — az Oracle által akkor megnevezett leolvasás, szorozva az érvényes értékvágással, és soha nem több PXA, mint amennyit a PXS-ed a kéréskor ért. A protokoll magától számol el; egyetlen ember sem ír alá.",
             "tired_body": "Fáradt test",
             "below_3": "3× alatt",
             "below_the_floor_the_haircut_falls_linearly_toward": "A padló alatt az értékvágás lineárisan csökken a nulla felé. Az elszámolás szigorúan kevesebbet ad át, mint a leolvasás — a lélek őszintén jelzi, hogy a test fáradt. Őszinteség, nem stabilizálás.",
             "viable_corridor": "Életképes folyosó",
             "3_10": "3× – 10×",
-            "reserves_sit_at_three_to_ten_times": "A tartalékok az elme által megnevezett súly három–tízszeresén állnak. Az értékvágás egyenlő eggyel. A leolvasás a végrehajtás pillanatában teljes egészében tiszteletben tartatik.",
+            "reserves_sit_at_three_to_ten_times": "A tartalékok az elme által megnevezett súly három–tízszeresén állnak. Az értékvágás egyenlő eggyel. A leolvasás teljes egészében tiszteletben tartatik, de legfeljebb annyi erejéig, amennyit a PXS-ed a kéréskor ért.",
             "deep_capacity": "Mély kapacitás",
             "above_10": "10× felett",
             "the_body_simply_has_more_capacity_than": "A testnek egyszerűen több kapacitása van, mint amennyire szüksége van; az elszámolás változatlanul folytatódik. Maga a folyosó konszenzussal módosítható.",
@@ -1606,7 +1610,7 @@ export default {
             "10_capacity": "10× kapacitás",
             "delivered": "Átadva",
             "held_back_by_haircut": "Az értékvágás által visszatartva",
-            "when_you_settle_the_body_is_delivered": "Amikor elszámolsz, a test PXA-ként kerül átadásra a végrehajtás pillanatában — az orákulum által implikált súly és az értékvágás szorzatával egyenlő összeg. Ezért rossz szó a „mögöttes eszköz”: a mögöttes eszköz két külön eszközt feltételez, egy dolgot és egy rá épülő származtatott terméket. De a supra és az atlas nem két dolog. Egyetlen test, két regiszterben nézve — a test az, ami; a supra az, amit az elme szerint a testnek ki kell vetítenie. A tudat nem olyasmi, amit a test birtokol. A tudat maga a test, ébren.",
+            "when_you_settle_the_body_is_delivered": "Amikor elszámolsz, a test PXA-ként kerül átadásra a végrehajtás pillanatában — az orákulum által implikált súly és az értékvágás szorzatával egyenlő összeg, és soha nem több, mint amennyi a kéréskor volt. Ezért rossz szó a „mögöttes eszköz”: a mögöttes eszköz két külön eszközt feltételez, egy dolgot és egy rá épülő származtatott terméket. De a supra és az atlas nem két dolog. Egyetlen test, két regiszterben nézve — a test az, ami; a supra az, amit az elme szerint a testnek ki kell vetítenie. A tudat nem olyasmi, amit a test birtokol. A tudat maga a test, ébren.",
             "no_monetary_mechanism_removes_risk_a_stablecoin_concentrates": "Egyetlen monetáris mechanizmus sem szünteti meg a kockázatot. Egy fiat-tartalékú érme e tartalék integritásába és a kibocsátó fizetőképességébe sűríti. A supra ezt a kockázatot a kreatív gazdaság volatilitására — az Atlas varianciájára — és a konszenzus integritására — a witness-iránytű megbízhatóságára — helyezi át, majd nyíltan kezeli túlfedezettséggel és nem védekező értékvágással, ahelyett, hogy egy védett szám mögé rejtené.",
             "body_at_the_weight": "Test a súly {{label}} szintjén",
             "pixa_supra_pxs": "Pixa Supra · PXS",
@@ -1646,7 +1650,9 @@ export default {
             "fiat_is_itself_a_living_being_its": "A fiat maga is élőlény — saját elmével, testtel és lélekkel. A supra is az, és más teremtmény, külön szervekkel, saját anyagcserével. Egy fiat-tartalékú érme <0> szorosan csatolt</0> a fiathoz: osztozik a fiat testén (tartalékkövetelés) és a fiat elméjén (fiat-egység), így amikor a fiat alapja meginog, ő is meginog. A supra <1>lecsatolt</1> — nincs közös referencia, nincs közös fedezet, nincs értékátvitel.",
             "two_grammars_that_dont_translate_the_words": "Két nyelvtan, amely nem fordítható egymásra. A bal oldali szavak a fiat-tartalékú érmék keretét importálják; a jobb oldaliak az egyetlenek, amelyek torzítás nélkül írják le a suprát. Ez a legbiztosabb teszt: ha a jobb oldali nyelvtan illik, a bal pedig nem, akkor supracoinról van szó.",
             "pxs_is_a_supracoin_a_category_of": "A PXS Big Mac-referenciájú supracoin — saját kategória a meglévők mellett.",
-            "oriented_to_an_ideal_of_purchasing_power": "A vásárlóerő eszményéhez igazodik, egyetlen szervezet ellenőrzése alatt sem áll; a fedezeti bázis a <0> PXA + PXP</0>, amelyet a protokollmechanizmus a súly három–tízszeresén tart, és csak hálózati konszenzussal módosítható; az orákulum decentralizált rács, mentes minden jegybanktól és BIS-osztályú hatóságtól; az ár szabadon lebeg, senki sem védi, és nem ad kínálatot semmilyen fiat-állományhoz. A PXS-nek <1>nincs kibocsátója és nincs alapítói allokációja</1> — azon a 245 098 PXS-en túl, amelyet a genezisnél egyszer vetettek el a kulcs nélküli Decentralizált Pixa Alapba, csak akkor jön létre, amikor PXA-t konvertálnak a protokollon keresztül, soha nem verik tetszés szerint és nem váltják vissza névértéken, és nem fizet kamatot. Semmi sem hivatkozik a bankrendszerre, így konstrukciójánál fogva nem hordoz banki kockázatot."
+            "oriented_to_an_ideal_of_purchasing_power": "A vásárlóerő eszményéhez igazodik, egyetlen szervezet ellenőrzése alatt sem áll; a fedezeti bázis a <0> PXA + PXP</0>, amelyet a protokollmechanizmus a súly három–tízszeresén tart, és csak hálózati konszenzussal módosítható; az orákulum decentralizált rács, mentes minden jegybanktól és BIS-osztályú hatóságtól; az ár szabadon lebeg, senki sem védi, és nem ad kínálatot semmilyen fiat-állományhoz. A PXS-nek <1>nincs kibocsátója és nincs alapítói allokációja</1> — azon a 245 098 PXS-en túl, amelyet a genezisnél egyszer vetettek el a kulcs nélküli Decentralizált Pixa Alapba, csak akkor jön létre, amikor PXA-t konvertálnak a protokollon keresztül, soha nem verik tetszés szerint és nem váltják vissza névértéken, és nem fizet kamatot. Semmi sem hivatkozik a bankrendszerre, így konstrukciójánál fogva nem hordoz banki kockázatot.",
+            "the_haircut_decides_what_it_delivers": "Az értékvágás dönti el, mennyit ad egy átváltás. A PXP-d dönti el, mennyit válthatsz át egyáltalán, mindkét irányban.",
+            "on_the_chain_the_haircut_starts": "Ezek a rendszer tervezési értékei. Magán a láncon az értékvágás körülbelül 2,3× alatt kezdődik, vagyis 30% feletti adósságaránynál."
         },
         "pixa_wallet_keys_dialog": {
             "copy_to_clipboard": "Másolás a vágólapra",
@@ -3946,7 +3952,22 @@ export default {
         "conversion_rules": {
             "each_account_converts_by_its_pxp": "Egy fiók hét nap alatt a PXP-je értékének {{created}}-át kitevő PXS-t hozhat létre, vagy annak {{converted}}-át kitevő PXS-t válthat át. Egy PXS-átváltás soha nem fizet több PXA-t, mint amennyit a PXS az induláskor ért: ha a PXA ára esik, a megmaradt PXS visszatér.",
             "between_start_and_limit": "{{start}} és {{limit}} között minél közelebb van a kínálat a korláthoz, annál kisebb a tartalmi jutalmak PXS-ben fizetett része. A javaslatoknak járó kifizetések ugyanígy csökkennek, és {{limit}} elérésekor leállnak.",
-            "still_waiting_at_the_hardfork": "Ha egy PXS-átváltás a {{hardfork}}. hardfork indulásakor ({{date}}) még várakozik, nem PXA-ban fizetődik ki: a PXS az átváltás ~3,5 napjának végén tér vissza."
+            "still_waiting_at_the_hardfork": "Ha egy PXS-átváltás a {{hardfork}}. hardfork indulásakor ({{date}}) még várakozik, nem PXA-ban fizetődik ki: a PXS az átváltás ~3,5 napjának végén tér vissza.",
+            "converting_between_pxa_and_pxs": "Átváltás a PXA és a PXS között",
+            "limit_for_new_pxs": "Hétnapos keret az új PXS-re, a PXP-d értékének arányában",
+            "limit_for_converted_pxs": "Hétnapos keret az átváltandó PXS-re, a PXP-d értékének arányában",
+            "closed_right_now": "Jelenleg zárva",
+            "half_is_converted_at_once": "A PXA fele azonnal átváltódik, 5% díj levonásával. A másik fele fedezetként zárolva marad, és ~3,5 nap múlva tér vissza, az akkor érvényes árhoz igazítva.",
+            "own_pxp_worth_more_than_your_pxs": "A saját PXP-dnek, a másoknak delegálttal együtt, többet kell érnie, mint az összes PXS-ednek, az új PXS-t is beleértve.",
+            "only_below_the_debt_limit": "Csak addig lehetséges, amíg az adósságarány {{limit}} alatt van. Ez a forgalomban lévő PXS aránya az összes PXA, PXP és PXS értékéhez képest.",
+            "the_pxa_arrives_later": "Nincs díj. A PXA ~3,5 nap múlva érkezik, a witnessek akkor érvényes medián árán. 30% feletti adósságaránynál az értékvágás csökkenti az összeget.",
+            "never_more_than_when_you_asked": "Soha nem kapsz több PXA-t, mint amennyit a PXS-ed a kéréskor ért. Ha a PXA ára közben esik, a megmaradt PXS visszatér.",
+            "both_ways_share_one_limit": "A két iránynak közös kerete van: a PXS átváltása PXA-ra kétszer olyan gyorsan fogyasztja. Amit felhasználtál, hét-nyolc nap múlva szabadul fel újra.",
+            "the_pxp_that_counts": "Ebbe a keretbe a saját PXP-d és a neked delegált PXP számít bele, a másoknak delegált PXP-d és a power downod következő kifizetése viszont nem. Az új PXP azonnal beleszámít.",
+            "without_pxp_you_can_still": "Mindabból, amit a PXS-sel tehetsz, csak az átváltáshoz kell PXP. PXP nélkül is fogadhatsz, tarthatsz és küldhetsz PXS-t, és a lánc saját piacán PXA-ra cserélheted.",
+            "witnesses_can_restrict_an_account": "A 21 witness közül 17 korlátozhat egy fiókot.",
+            "each_witness_publishes_two_lists": "Minden witness két listát tesz közzé, amelyeket bárki elolvashat. Amíg közülük 17 az első listán megnevez egy fiókot, semmilyen érték nem hagyhatja el: nincs átutalás, átváltás, piaci megbízás vagy NFT-kereskedés. Amíg 17 a második listán nevezi meg, a fiók nem szavazhat.",
+            "nobody_can_take_what_it_holds": "Senki sem veheti el, ami a fiókban van. A fiók továbbra is fogadhat, igényelheti a jutalmait, és saját magának power upot vagy power downt tehet. Ha 17-nél kevesebb witness nevezi meg a fiókot, a korlátozás legkésőbb hét nappal később megszűnik."
         },
         "chain_refusals": {
             "restricted_no_value_can_leave": "@{{account}} a witnessek átutalási feketelistáján van: semmilyen érték nem hagyhatja el a fiókot.",

@@ -1476,9 +1476,9 @@ export default {
             "marketplace_unit_royalties": "市场计价单位与版税",
             "pixel_art_nfts_are_priced_and_traded_in": "像素画 NFT 以 PXA 计价并交易，创作者版税在每一次转售时以 PXA 回流。",
             "the_gateway_to_pxp": "通往 PXP 的门",
-            "power_up_and_pxa_freezes_one_for_one": "执行充能，PXA 便一比一冻结为 PXP —— 即刻生效 —— 换来声音与免手续费的带宽。",
+            "power_up_and_pxa_freezes_one_for_one": "执行充能，PXA 便一比一冻结为 PXP —— 即刻生效 —— 换来声音、免手续费的带宽与转换额度。",
             "where_the_supra_lands": "Supra 落地之处",
-            "when_a_supra_settles_the_body_is_delivered": "当一笔 supra 结算时，身体在执行的那一刻以 PXA 交付。PXA 正是意识安歇之处。",
+            "when_a_supra_settles_the_body_is_delivered": "当一笔 supra 结算时，身体在你发起请求约 3.5 天后以 PXA 交付 —— 绝不超过你发起请求时你的 PXS 所值的数量。PXA 正是意识安歇之处。",
             "pay_for_the_work": "为劳动付酬",
             "protocol_emission_reaches_authors_curators_and_witnesses_as": "协议发行以 PXA 抵达作者、策展人与 witness —— 网络为那些赋予身体力量的劳动付酬。",
             "it_is_earned_through_protocol_emission_not": "它通过协议发行赚得，并非由某家公司发行或出售。持有它不是股权、不是存款，也不是利润承诺；它不赋予对任何主体收益或资产的权利。它也未被宣传为支付型代币。由于 PXA 不过是 PXP 的流动相，适用于 PXP 的同一套 FINMA 实用型代币论证（Nutzungs-Token，2025 年 3 月 27 日，ref. G01518211）同样适用于它 —— 完整记录见 PXP 页。",
@@ -1499,7 +1499,8 @@ export default {
             "power_up_and_pxa_0_freezes_0": "充能，PXA 便一比一、即时<0>凝固</0>为 PXP。释能，PXP 便经十三周的释放<1>重新化为液态</1>的 PXA。同一种物质，两种相态 —— 二者合在一起就是<2>阿特拉斯</2>，承载 supra 重量的身体。",
             "no_company_prints_pxa_the_protocol_0": "没有公司印制 PXA。协议<0>按固定且缓慢递减的时间表铸造它</0>，并把它送到那些以劳动赋予身体力量的人手中：创作者与策展人取得每个区块<1>最大的份额</1>，其余部分支付给运行链的 witness 以及 Decentralised Pixa Fund。仅仅持有一无所获 —— <2>奖励只来自动手去做</2>。",
             "the_fixed_shares_of_new_emission_within": "新增发行的固定份额。在内容之内，创作者取 60 %，策展人取 40 % —— 谁能得到，由投票决定。",
-            "pxa_is_the_liquid_equivalent_of_pxp": "PXA 是 PXP 的液态等价物 —— 它不带有单独的分类，也不构成对 Pixagram SA 的任何请求权。"
+            "pxa_is_the_liquid_equivalent_of_pxp": "PXA 是 PXP 的液态等价物 —— 它不带有单独的分类，也不构成对 Pixagram SA 的任何请求权。",
+            "creating_pxs_burns_pxa": "转换也会改变 PXA 的供应量：创建 PXS 会销毁 PXA，把 PXS 转换回去则会创建新的 PXA。为了不让任何一个方向来得过急，链会根据账户持有的 PXP 对两者都加以限制。"
         },
         "pixa_wallet_power_info_dialog": {
             "your_voice": "你的声音",
@@ -1534,11 +1535,14 @@ export default {
             "pxp_is_the_body_0_at_rest": "PXP 是<0>静止</0>的身体 — 是<1>重量</1>，也是<2>声音</2>。",
             "pixa_is_one_living_being_and_pxa": "Pixa 是一个活着的整体，而 PXA 与 PXP 是它的<0>身体</0> —— <1>阿特拉斯</1>，同一种物质的两种相态。PXP 是<2> 固态相</2>：按 1:1 凝固的 PXA，赋予这个整体<3> 重量</3>（治理）以及免手续费的带宽。它也是为<4>心智</4>定向的压舱物 —— witness 由质押的 PXP 选出，因此心智是身体对自身作出的判断。你可以随时把它重新融为液态 PXA，经由一次任何一方都无法改变的十三周释放。",
             "pxp_is_pxa_0_frozen_solid_0": "PXP 是<0>凝固成固态</0>的 PXA —— 按一比一质押，以赋予身体重量与声音。<1>把它融化</1>，它便经十三周的释放回到液态 PXA。同一种物质，两种相态；二者合在一起就是<2>阿特拉斯</2>。",
-            "staking_is_not_idle_it_buys_four": "质押并非闲置。它买来四样东西 —— 其中一样在无声中为心智定向。",
+            "staking_is_not_idle_it_buys_four": "质押并非闲置。它买来五样东西 —— 其中一样在无声中为心智定向。",
             "unstaking_is_gradual_and_fixed_power_down": "解除质押是渐进而固定的。释能后，你的 PXP 会以<0> 十三笔等额的每周份额</0>融回液态 PXA —— 约九十一天。速率由协议设定；任何一方都无法加快或放慢。",
             "each_week_another_equal_slice_melts_back": "每一周又有一份等量的份额融回液态 PXA，于是你的余额沿着平稳、可预期的上行曲线逐步可用，直至 100 %。此为时间表的示意，并非实时数据。",
             "pxp_is_a_nutzungs_token_a_utility": "依据 FINMA 于 2025 年 3 月 27 日的认定（编号 G01518211），PXP 是一种 Nutzungs-Token —— 即实用型代币。",
-            "it_confers_protocol_functionality_governance_and": "它赋予的是协议功能 —— 治理与免手续费的带宽 —— 而非对 Pixagram SA 收益或资产的请求权。参与治理不是投资；为协助协议运行而质押不是集体投资计划。关键在于：持有 PXP 不支付<0>任何利息</0> —— 回报只来自主动参与（发帖、投票、策展），从不来自被动收益。它不是支付手段，也不是存款 —— 不存在负有偿还义务的发行人，CISA 亦不适用。"
+            "it_confers_protocol_functionality_governance_and": "它赋予的是协议功能 —— 治理与免手续费的带宽 —— 而非对 Pixagram SA 收益或资产的请求权。参与治理不是投资；为协助协议运行而质押不是集体投资计划。关键在于：持有 PXP 不支付<0>任何利息</0> —— 回报只来自主动参与（发帖、投票、策展），从不来自被动收益。它不是支付手段，也不是存款 —— 不存在负有偿还义务的发行人，CISA 亦不适用。",
+            "room_to_convert": "转换额度",
+            "the_more_pxp_you_hold": "你持有的 PXP 越多，每周能在 PXA 与 PXS 之间转换的数量就越多。新的 PXP 立即计入。",
+            "your_pxp_decides_how_much": "7 天内能转换多少，由你的 PXP 决定：转换为 PXS 的额度是转换回 PXA 的两倍。"
         },
         "pixa_wallet_supra_info_dialog": {
             "mental_abstract": "心智的 · 抽象",
@@ -1561,13 +1565,13 @@ export default {
             "a_median_across_the_twenty_one_witnesses_rejects": "跨二十一位 witness 的中位数剔除失信的上报者；跨 84 小时窗口 —— 三天半，按小时采样 —— 的中位数剔除瞬时尖峰。收买代价高昂，操纵过程缓慢：稳健源于构造，而非信任。没有央行，没有 IMF 一篮子，没有 BIS 报价。",
             "settlement": "结算",
             "reading_haircut": "读数 × 折扣",
-            "when_you_settle_the_atlas_is_delivered": "结算时，阿特拉斯在执行的那一刻以 PXA 交付 —— 即 Oracle 所命名的读数，乘以当时的折扣。没有任何一方介入；没有任何人签字。",
+            "when_you_settle_the_atlas_is_delivered": "结算时，阿特拉斯在约 3.5 天后以 PXA 交付 —— 即 Oracle 届时所命名的读数，乘以当时的折扣，且绝不超过你发起请求时你的 PXS 所值的 PXA 数量。协议自行结算；没有任何人签字。",
             "tired_body": "疲惫的身体",
             "below_3": "低于 3×",
             "below_the_floor_the_haircut_falls_linearly_toward": "跌破下限后，折扣线性地趋向于零。结算交付的严格少于读数 —— 那是灵魂在如实示意：身体累了。这是诚实，而非稳定化。",
             "viable_corridor": "可存续的走廊",
             "3_10": "3× – 10×",
-            "reserves_sit_at_three_to_ten_times": "储备处于心智所命名重量的三至十倍之间。折扣等于一。读数在执行的那一刻被完整兑现。",
+            "reserves_sit_at_three_to_ten_times": "储备处于心智所命名重量的三至十倍之间。折扣等于一。读数被完整兑现，但不超过你发起请求时你的 PXS 所值的 PXA 数量。",
             "deep_capacity": "深厚的余量",
             "above_10": "高于 10×",
             "the_body_simply_has_more_capacity_than": "身体只是拥有多于所需的余量；结算照常进行。走廊本身也可经共识修改。",
@@ -1607,7 +1611,7 @@ export default {
             "10_capacity": "10× 余量",
             "delivered": "已交付",
             "held_back_by_haircut": "被折扣留存",
-            "when_you_settle_the_body_is_delivered": "结算时，身体在执行的那一刻以 PXA 交付 —— 金额等于预言机隐含的重量乘以折扣。这正是「标的资产」一词不成立的原因：标的意味着两项分开的资产，一件事物与建立其上的衍生品。但 supra 与 atlas 并非两件事物。它们是同一个身体在两个层面上的显现 —— 身体就是它自身；supra 则是心智所说这个身体应当投射出的样子。意识不是身体所拥有的某物。它就是醒着的身体。",
+            "when_you_settle_the_body_is_delivered": "结算时，身体在执行的那一刻以 PXA 交付 —— 金额等于预言机隐含的重量乘以折扣，且绝不超过你发起请求时的金额。这正是「标的资产」一词不成立的原因：标的意味着两项分开的资产，一件事物与建立其上的衍生品。但 supra 与 atlas 并非两件事物。它们是同一个身体在两个层面上的显现 —— 身体就是它自身；supra 则是心智所说这个身体应当投射出的样子。意识不是身体所拥有的某物。它就是醒着的身体。",
             "no_monetary_mechanism_removes_risk_a_stablecoin_concentrates": "没有任何货币机制能消除风险。法币储备型代币把风险集中在该储备的完整性与发行方的偿付能力上。supra 则把这份风险移到创作经济的波动性 —— 阿特拉斯的方差 —— 以及共识的完整性 —— witness 罗盘的可靠程度 —— 之上，随后通过超额抵押与一个不作防守的折扣公开地加以管理，而不是把它藏在一个被防守的数字背后。",
             "body_at_the_weight": "{{label}} 处的身体 重量",
             "pixa_supra_pxs": "Pixa Supra · PXS",
@@ -1648,7 +1652,9 @@ export default {
             "fiat_is_itself_a_living_being_its": "法币本身也是一个活着的整体 —— 有它自己的心智、身体与灵魂。supra 亦然，而它是另一种生物，有独立的器官，运行着自己的代谢。法币储备型代币与法币<0> 紧密耦合</0>：它共用法币的身体（对储备的请求权）与法币的心智（法币计价单位），因此当法币的基础动摇，它也随之动摇。supra 是<1>解耦的</1> —— 没有共用的参照，没有共用的抵押，也没有价值转移。",
             "two_grammars_that_dont_translate_the_words": "两套彼此无法互译的语法。左边的词汇会把法币储备型代币的框架一并带入；右边的词汇才是唯一能够描述 supra 而不使其失真的说法。这是最可靠的检验：若右侧语法贴合，而左侧语法无法贴合，那它就是一枚 supracoin。",
             "pxs_is_a_supracoin_a_category_of": "PXS 是一枚以巨无霸为参照的 supracoin —— 一个自成一类的类别，与既有类别并列。",
-            "oriented_to_an_ideal_of_purchasing_power": "朝向一种购买力的理想，不受任何单一实体控制；抵押基础是<0> PXA + PXP</0>，由协议机制维持在重量的三至十倍，且只能经网络共识更改；预言机是一张去中心化的格网，不受任何央行或 BIS 级别机构影响；价格自由浮动，无任何一方防守，也不向任何法币流通量增添供应。PXS <1>没有发行人，也没有创始人份额</1> —— 除了在创世时一次性注入无私钥的 Decentralised Pixa Fund 的 245,098 PXS 之外，它只在 PXA 通过协议被转换时才存在，从不随意铸造，也不按面值赎回，并且不支付利息。其中没有任何一处指向银行体系，因此在构造上不承担银行风险。"
+            "oriented_to_an_ideal_of_purchasing_power": "朝向一种购买力的理想，不受任何单一实体控制；抵押基础是<0> PXA + PXP</0>，由协议机制维持在重量的三至十倍，且只能经网络共识更改；预言机是一张去中心化的格网，不受任何央行或 BIS 级别机构影响；价格自由浮动，无任何一方防守，也不向任何法币流通量增添供应。PXS <1>没有发行人，也没有创始人份额</1> —— 除了在创世时一次性注入无私钥的 Decentralised Pixa Fund 的 245,098 PXS 之外，它只在 PXA 通过协议被转换时才存在，从不随意铸造，也不按面值赎回，并且不支付利息。其中没有任何一处指向银行体系，因此在构造上不承担银行风险。",
+            "the_haircut_decides_what_it_delivers": "折扣决定一次转换能换得多少。而你总共能转换多少，无论哪个方向，都由你的 PXP 决定。",
+            "on_the_chain_the_haircut_starts": "这些是设计数值。在实际运行的链上，折扣从约 2.3×（即债务比率 30%）起生效。"
         },
         "pixa_wallet_keys_dialog": {
             "copy_to_clipboard": "复制到剪贴板",
@@ -3948,7 +3954,22 @@ export default {
         "conversion_rules": {
             "each_account_converts_by_its_pxp": "7 天内，一个账户可以创建相当于其 PXP 价值 {{created}} 的 PXS，或转换相当于其 PXP 价值 {{converted}} 的 PXS。PXS 转换支付的 PXA 绝不会超过转换开始时这些 PXS 所值的数量：如果 PXA 下跌，剩余的 PXS 会返还。",
             "between_start_and_limit": "在 {{start}} 与 {{limit}} 之间，供应量越接近上限，内容奖励中以 PXS 支付的部分就越小。对提案的付款也以同样方式减少，并在达到 {{limit}} 时停止。",
-            "still_waiting_at_the_hardfork": "如果 PXS 的转换在硬分叉 {{hardfork}} 开始时（{{date}}）仍在等待，则不会以 PXA 支付：PXS 会在约 3.5 天期满时返还。"
+            "still_waiting_at_the_hardfork": "如果 PXS 的转换在硬分叉 {{hardfork}} 开始时（{{date}}）仍在等待，则不会以 PXA 支付：PXS 会在约 3.5 天期满时返还。",
+            "converting_between_pxa_and_pxs": "PXA 与 PXS 之间的转换",
+            "limit_for_new_pxs": "7 天内创建新 PXS 的额度，占你的 PXP 价值的比例",
+            "limit_for_converted_pxs": "7 天内转换 PXS 的额度，占你的 PXP 价值的比例",
+            "closed_right_now": "暂不可用",
+            "half_is_converted_at_once": "一半 PXA 会立即转换，并扣除 5% 手续费。另一半作为抵押锁定，约 3.5 天后按届时价格调整后返还。",
+            "own_pxp_worth_more_than_your_pxs": "你自己的 PXP（包括你委托给他人的 PXP）的价值必须高于你持有的全部 PXS（包括新的 PXS）的价值。",
+            "only_below_the_debt_limit": "仅在债务比率低于 {{limit}} 时可用。债务比率是指流通中的 PXS 占全部 PXA、PXP 和 PXS 总价值的比例。",
+            "the_pxa_arrives_later": "不收手续费。PXA 约 3.5 天后按届时 witness 的中位数价格到账。债务比率高于 30% 时，折扣会使到账数量减少。",
+            "never_more_than_when_you_asked": "你得到的 PXA 绝不会超过你发起转换时这些 PXS 所值的数量。如果 PXA 在此期间下跌，剩余的 PXS 会返还。",
+            "both_ways_share_one_limit": "两个方向共用一个额度：把 PXS 转换为 PXA 时，额度会以两倍的速度消耗。已用的额度会在 7 到 8 天后恢复。",
+            "the_pxp_that_counts": "计算这一额度时，计入的是你自己的 PXP 和他人委托给你的 PXP；你委托给他人的 PXP 和下一次释能支付的部分不计入。新的 PXP 立即计入。",
+            "without_pxp_you_can_still": "在 PXS 的各种用途中，只有转换需要 PXP。没有 PXP，你仍然可以接收、持有和发送 PXS，也可以在链上自有市场用它换取 PXA。",
+            "witnesses_can_restrict_an_account": "21 位 witness 中的 17 位可以共同限制一个账户。",
+            "each_witness_publishes_two_lists": "每位 witness 都会发布两份任何人都能查看的名单。只要有 17 位在第一份名单中列入同一个账户，该账户就无法转出任何资产：不能转账、转换、在市场挂单或交易 NFT。只要有 17 位在第二份名单中列入它，它就无法投票。",
+            "nobody_can_take_what_it_holds": "没有人能拿走该账户持有的资产。它仍然可以接收资产、领取奖励，并为自己充能或释能。列入该账户的 witness 少于 17 位后，限制最迟在 7 天内解除。"
         },
         "chain_refusals": {
             "restricted_no_value_can_leave": "@{{account}} 在 witness 的转账黑名单上：该账户无法转出任何资产。",

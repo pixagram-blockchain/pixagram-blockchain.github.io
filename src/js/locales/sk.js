@@ -1479,9 +1479,9 @@ export default {
             "marketplace_unit_royalties": "Jednotka trhoviska a royalty",
             "pixel_art_nfts_are_priced_and_traded_in": "Pixel-artové NFT sa oceňujú a obchodujú v PXA a royalty tvorcov sa vracajú v PXA pri každom ďalšom predaji.",
             "the_gateway_to_pxp": "Brána k PXP",
-            "power_up_and_pxa_freezes_one_for_one": "Vykonajte power up a PXA sa okamžite zmrazí jedna k jednej do PXP — získate hlas a priepustnosť bez poplatkov.",
+            "power_up_and_pxa_freezes_one_for_one": "Vykonajte power up a PXA sa okamžite zmrazí jedna k jednej do PXP — získate hlas, priepustnosť bez poplatkov a priestor na konverzie.",
             "where_the_supra_lands": "Kde Supra pristáva",
-            "when_a_supra_settles_the_body_is_delivered": "Keď sa supra vysporiada, telo sa doručí ako PXA v okamihu vykonania. PXA je miesto, kde vedomie spočinie.",
+            "when_a_supra_settles_the_body_is_delivered": "Keď sa supra vysporiada, ~3,5 dňa po vašej žiadosti, telo sa doručí ako PXA — nikdy nie viac, než koľko zodpovedalo hodnote vášho PXS v čase žiadosti. PXA je miesto, kde vedomie spočinie.",
             "pay_for_the_work": "Platba za prácu",
             "protocol_emission_reaches_authors_curators_and_witnesses_as": "Emisia protokolu prichádza autorom, kurátorom a witnessom ako PXA — sieť platí za prácu, ktorá dáva telu jeho silu.",
             "it_is_earned_through_protocol_emission_not": "Zarába sa emisiou protokolu, nevydáva ani nepredáva ho žiadna spoločnosť. Jeho držba nie je podiel, nie je to vklad ani prísľub zisku; nedáva žiadne právo na výnosy či aktíva akejkoľvek entity. Nie je propagovaný ako platobný token. Keďže PXA je jednoducho PXP v likvidnej fáze, rovnaké odôvodnenie FINMA o utility tokene, ktoré pokrýva PXP (Nutzungs-Token, 27. marca 2025, ref. G01518211), pokrýva aj jeho — úplný záznam nájdete v prehľade PXP.",
@@ -1502,7 +1502,8 @@ export default {
             "power_up_and_pxa_0_freezes_0": "Vykonajte power up a PXA sa <0>zmrazí</0> do PXP, jedna k jednej, okamžite. Vykonajte power down a PXP sa <1>roztopí</1> späť do PXA počas trinásťtýždňového uvoľňovania. Rovnaká substancia, dve fázy — spolu sú <2>Atlasom</2>, telom, ktoré nesie váhu supry.",
             "no_company_prints_pxa_the_protocol_0": "Žiadna spoločnosť netlačí PXA. Protokol ho <0>razí podľa pevného, pomaly klesajúceho harmonogramu</0> a smeruje ho ľuďom, ktorých práca dáva telu silu: tvorcovia a kurátori berú <1>najväčší podiel</1> každého bloku, zvyšok platí witnessov, ktorí prevádzkujú reťazec, a Decentralizovaný fond Pixa. Samotná držba nezarába nič — <2>odmeny prichádzajú len za vykonanú prácu</2>.",
             "the_fixed_shares_of_new_emission_within": "Pevné podiely novej emisie. V rámci obsahu berú tvorcovia 60% a kurátori 40% — kto zarába, rozhodujú hlasy.",
-            "pxa_is_the_liquid_equivalent_of_pxp": "PXA je likvidný ekvivalent PXP — nenesie samostatnú klasifikáciu ani žiadny nárok voči Pixagram SA."
+            "pxa_is_the_liquid_equivalent_of_pxp": "PXA je likvidný ekvivalent PXP — nenesie samostatnú klasifikáciu ani žiadny nárok voči Pixagram SA.",
+            "creating_pxs_burns_pxa": "Ponuku PXA menia aj konverzie: pri vytvorení PXS sa PXA spáli a pri spätnej konverzii PXS vznikne nové PXA. Aby ani jedno neprebiehalo v zhone, reťazec oboje obmedzuje podľa toho, koľko PXP účet drží."
         },
         "pixa_wallet_power_info_dialog": {
             "your_voice": "Váš hlas",
@@ -1537,11 +1538,14 @@ export default {
             "pxp_is_the_body_0_at_rest": "PXP je telo <0>v pokoji</0> — <1>váha</1> a <2>hlas</2>.",
             "pixa_is_one_living_being_and_pxa": "Pixa je jedna živá bytosť a PXA a PXP sú jej <0>telo</0> — <1>Atlas</1>, jedna substancia v dvoch fázach. PXP je <2>pevná fáza</2>: PXA zmrazená 1:1, aby bytosť dostala <3>váhu</3> (riadenie) a priepustnosť bez poplatkov. Je aj záťažou, ktorá mieri <4>myseľ</4> — witnessovia sú volení stakovaným PXP, takže myseľ je niečo, čo telo vytvára o sebe samom. Roztopte ho späť do likvidnej PXA kedykoľvek chcete, cez trinásťtýždňové uvoľňovanie, ktoré žiadna strana nemôže zmeniť.",
             "pxp_is_pxa_0_frozen_solid_0": "PXP je PXA <0>zmrazená na pevno</0> — stakovaná jedna k jednej, aby telo dostalo váhu a hlas. <1>Roztopte</1> ju a vráti sa do likvidnej PXA počas trinásťtýždňového uvoľňovania. Rovnaká substancia, dve fázy; spolu sú <2>Atlasom</2>.",
-            "staking_is_not_idle_it_buys_four": "Staking nie je nečinnosť. Kupuje štyri veci — a jedna z nich potichu mieri myseľ.",
+            "staking_is_not_idle_it_buys_four": "Staking nie je nečinnosť. Kupuje päť vecí — a jedna z nich potichu mieri myseľ.",
             "unstaking_is_gradual_and_fixed_power_down": "Unstaking je postupný a pevne daný. Vykonajte power down a váš PXP sa roztopí späť do likvidnej PXA v <0>trinástich rovnakých týždenných tranžiach</0> — asi deväťdesiatjeden dní. Tempo určuje protokol; žiadna strana ho nemôže zrýchliť ani spomaliť.",
             "each_week_another_equal_slice_melts_back": "Každý týždeň sa ďalší rovnaký diel roztopí späť do likvidnej PXA, takže váš zostatok sa stáva použiteľným v stabilnom, predvídateľnom stúpaní k 100%. Ilustrácia harmonogramu, nie naživo.",
             "pxp_is_a_nutzungs_token_a_utility": "PXP je Nutzungs-Token — utility token — podľa výkladu FINMA z 27. marca 2025 (ref. G01518211).",
-            "it_confers_protocol_functionality_governance_and": "Udeľuje funkčnosť protokolu — riadenie a priepustnosť bez poplatkov — nie nárok na výnosy či aktíva Pixagram SA. Účasť na riadení nie je investícia; staking na pomoc s prevádzkou protokolu nie je schéma kolektívneho investovania. Podstatné je, že držba PXP neprináša <0>žiadny úrok</0>: výnosy prichádzajú len z aktívnej účasti — publikovania, hlasovania, kurátorstva — nikdy z pasívneho výnosu. Nie je to platobný prostriedok ani vklad — neexistuje emitent dlžný splatenie a CISA sa neuplatňuje."
+            "it_confers_protocol_functionality_governance_and": "Udeľuje funkčnosť protokolu — riadenie a priepustnosť bez poplatkov — nie nárok na výnosy či aktíva Pixagram SA. Účasť na riadení nie je investícia; staking na pomoc s prevádzkou protokolu nie je schéma kolektívneho investovania. Podstatné je, že držba PXP neprináša <0>žiadny úrok</0>: výnosy prichádzajú len z aktívnej účasti — publikovania, hlasovania, kurátorstva — nikdy z pasívneho výnosu. Nie je to platobný prostriedok ani vklad — neexistuje emitent dlžný splatenie a CISA sa neuplatňuje.",
+            "room_to_convert": "Priestor na konverzie",
+            "the_more_pxp_you_hold": "Čím viac PXP držíte, tým viac môžete každý týždeň konvertovať medzi PXA a PXS. Nový PXP sa počíta hneď.",
+            "your_pxp_decides_how_much": "Váš PXP určuje, koľko môžete počas siedmich dní skonvertovať: smerom do PXS dvakrát toľko ako späť."
         },
         "pixa_wallet_supra_info_dialog": {
             "mental_abstract": "Mentálne · abstraktné",
@@ -1564,13 +1568,13 @@ export default {
             "a_median_across_the_twenty_one_witnesses_rejects": "Medián naprieč dvadsiatimi jedna witnessmi odmietne skorumpovaného reportéra; medián cez 84-hodinové okno — tri a pol dňa, vzorkované každú hodinu — odmietne chvíľkový výkyv. Drahé skorumpovať, pomalé zmanipulovať: robustné konštrukciou, nie dôverou. Žiadna centrálna banka, žiadny kôš MMF, žiadny feed BIS.",
             "settlement": "Vysporiadanie",
             "reading_haircut": "čítanie × zrážka",
-            "when_you_settle_the_atlas_is_delivered": "Keď sa vysporiadate, Atlas sa doručí ako PXA v okamihu vykonania — čítanie, ktoré pomenoval Oracle, vynásobené platnou zrážkou. Žiadna strana nezasahuje; žiadny človek nepodpisuje.",
+            "when_you_settle_the_atlas_is_delivered": "Keď sa vysporiadate, Atlas sa doručí ako PXA o ~3,5 dňa neskôr — čítanie, ktoré Oracle vtedy pomenuje, vynásobené platnou zrážkou, a nikdy nie viac PXA, než koľko zodpovedalo hodnote vášho PXS v čase žiadosti. Protokol vykoná vysporiadanie sám; žiadny človek nepodpisuje.",
             "tired_body": "Unavené telo",
             "below_3": "pod 3×",
             "below_the_floor_the_haircut_falls_linearly_toward": "Pod podlahou zrážka lineárne klesá k nule. Vysporiadanie doručí striktne menej než čítanie — duša pravdivo signalizuje, že telo je unavené. Poctivosť, nie stabilizácia.",
             "viable_corridor": "Životaschopný koridor",
             "3_10": "3× – 10×",
-            "reserves_sit_at_three_to_ten_times": "Rezervy sedia na trojnásobku až desaťnásobku váhy, ktorú myseľ pomenúva. Zrážka sa rovná jednej. Čítanie sa ctí v plnej výške v okamihu vykonania.",
+            "reserves_sit_at_three_to_ten_times": "Rezervy sedia na trojnásobku až desaťnásobku váhy, ktorú myseľ pomenúva. Zrážka sa rovná jednej. Čítanie sa ctí v plnej výške, najviac však v hodnote, akú malo vaše PXS v čase žiadosti.",
             "deep_capacity": "Hlboká kapacita",
             "above_10": "nad 10×",
             "the_body_simply_has_more_capacity_than": "Telo má jednoducho viac kapacity, než potrebuje; vysporiadanie pokračuje bez zmeny. Samotný koridor je meniteľný konsenzom.",
@@ -1610,7 +1614,7 @@ export default {
             "10_capacity": "10× kapacita",
             "delivered": "Doručené",
             "held_back_by_haircut": "Zadržané zrážkou",
-            "when_you_settle_the_body_is_delivered": "Keď sa vysporiadate, telo sa doručí ako PXA v okamihu vykonania — suma rovná váhe implikovanej orákulom, vynásobenej zrážkou. Preto je „podkladové aktívum“ nesprávne slovo: podklad predpokladá dve oddelené aktíva, vec a derivát na ňu. Ale supra a atlas nie sú dve veci. Sú jedným telom videným v dvoch registroch — telo je tým, čím je; supra je tým, čím by sa podľa mysle malo toto telo premietať. Vedomie nie je niečo, čo telo vlastní. Je to telo, prebudené.",
+            "when_you_settle_the_body_is_delivered": "Keď sa vysporiadate, telo sa doručí ako PXA v okamihu vykonania — suma rovná váhe implikovanej orákulom, vynásobenej zrážkou, a nikdy nie vyššia, než bola v čase žiadosti. Preto je „podkladové aktívum“ nesprávne slovo: podklad predpokladá dve oddelené aktíva, vec a derivát na ňu. Ale supra a atlas nie sú dve veci. Sú jedným telom videným v dvoch registroch — telo je tým, čím je; supra je tým, čím by sa podľa mysle malo toto telo premietať. Vedomie nie je niečo, čo telo vlastní. Je to telo, prebudené.",
             "no_monetary_mechanism_removes_risk_a_stablecoin_concentrates": "Žiadny menový mechanizmus neodstraňuje riziko. Minca s fiat rezervou ho koncentruje v integrite tejto rezervy a solventnosti emitenta. Supra presúva toto riziko na volatilitu tvorivej ekonomiky — varianciu Atlasu — a integritu konsenzu — spoľahlivosť kompasu witnessov — a potom ho otvorene riadi cez nadmerné zabezpečenie a nebrániacu zrážku, namiesto toho, aby ho maskoval za bráneným číslom.",
             "body_at_the_weight": "Telo na {{label}} váhy",
             "pixa_supra_pxs": "Pixa Supra · PXS",
@@ -1650,7 +1654,9 @@ export default {
             "fiat_is_itself_a_living_being_its": "Fiat je sám osebe živou bytosťou — má vlastnú myseľ, telo a dušu. Aj supra, a je to iný tvor, s oddelenými orgánmi, na vlastnom metabolizme. Minca s fiat rezervou je <0>tesne zviazaná</0> s fiatom: zdieľa fiat telo (rezervný nárok) a fiat myseľ (fiat jednotku), takže keď sa základňa fiatu zakolíše, zakolíše sa aj ona. Supra je <1>odpojená</1> — žiadna spoločná referencia, žiadny spoločný kolaterál, žiadny prenos hodnoty.",
             "two_grammars_that_dont_translate_the_words": "Dve gramatiky, ktoré sa nedajú preložiť. Slová vľavo importujú rámec mincí s fiat rezervou; slová vpravo sú jediné, ktoré opisujú supru bez skreslenia. To je najistejší test: ak pravá gramatika sedí a ľavá nie, je to supracoin.",
             "pxs_is_a_supracoin_a_category_of": "PXS je supracoin s Big Mac referenciou — kategória sama osebe, vedľa existujúcich.",
-            "oriented_to_an_ideal_of_purchasing_power": "Orientovaný na ideál kúpnej sily, mimo kontroly akejkoľvek jedinej entity; kolaterálová základňa je <0>PXA + PXP</0>, držaná mechanizmom protokolu na troj- až desaťnásobku váhy a meniteľná len konsenzom siete; orákul je decentralizovaná mriežka, bez akejkoľvek centrálnej banky či autority triedy BIS; cena pláva voľne, nebránená žiadnou stranou, nepridávajúc žiadnu ponuku do žiadneho fiat obehu. PXS <1>nemá emitenta ani alokáciu pre zakladateľov</1> — okrem 245 098 PXS, ktoré boli raz pri genesis nasadené do bezkľúčového Decentralizovaného fondu Pixa, existuje len vtedy, keď sa PXA konvertuje cez protokol, nikdy sa nerazí svojvoľne ani nevykupuje v nominále, a neplatí žiadny úrok. Nič neodkazuje na bankový systém, takže konštrukčne nenesie žiadne bankové riziko."
+            "oriented_to_an_ideal_of_purchasing_power": "Orientovaný na ideál kúpnej sily, mimo kontroly akejkoľvek jedinej entity; kolaterálová základňa je <0>PXA + PXP</0>, držaná mechanizmom protokolu na troj- až desaťnásobku váhy a meniteľná len konsenzom siete; orákul je decentralizovaná mriežka, bez akejkoľvek centrálnej banky či autority triedy BIS; cena pláva voľne, nebránená žiadnou stranou, nepridávajúc žiadnu ponuku do žiadneho fiat obehu. PXS <1>nemá emitenta ani alokáciu pre zakladateľov</1> — okrem 245 098 PXS, ktoré boli raz pri genesis nasadené do bezkľúčového Decentralizovaného fondu Pixa, existuje len vtedy, keď sa PXA konvertuje cez protokol, nikdy sa nerazí svojvoľne ani nevykupuje v nominále, a neplatí žiadny úrok. Nič neodkazuje na bankový systém, takže konštrukčne nenesie žiadne bankové riziko.",
+            "the_haircut_decides_what_it_delivers": "Zrážka určuje, koľko konverzia doručí. Váš PXP určuje, koľko vôbec môžete skonvertovať, a to v oboch smeroch.",
+            "on_the_chain_the_haircut_starts": "Toto sú hodnoty návrhu. Na samotnom reťazci sa zrážka začína približne pri 2,3×, teda pri pomere dlhu 30%."
         },
         "pixa_wallet_keys_dialog": {
             "copy_to_clipboard": "Kopírovať do schránky",
@@ -3950,7 +3956,22 @@ export default {
         "conversion_rules": {
             "each_account_converts_by_its_pxp": "Počas siedmich dní môže účet vytvoriť PXS vo výške {{created}} hodnoty svojho PXP, alebo skonvertovať PXS vo výške {{converted}} tejto hodnoty. Konverzia PXS nikdy nevyplatí viac PXA, než koľko zodpovedalo hodnote PXS pri jej začatí: ak cena PXA klesne, nevyužité PXS sa vráti.",
             "between_start_and_limit": "Medzi {{start}} a {{limit}} platí, že čím bližšie je ponuka k limitu, tým menšia časť odmien za obsah sa vypláca v PXS. Platby návrhom klesajú rovnakým spôsobom a pri {{limit}} sa zastavia.",
-            "still_waiting_at_the_hardfork": "Ak konverzia PXS pri spustení hardforku {{hardfork}} ({{date}}) ešte čaká, nevyplatí sa v PXA: PXS sa vráti po uplynutí jej ~3,5 dňa."
+            "still_waiting_at_the_hardfork": "Ak konverzia PXS pri spustení hardforku {{hardfork}} ({{date}}) ešte čaká, nevyplatí sa v PXA: PXS sa vráti po uplynutí jej ~3,5 dňa.",
+            "converting_between_pxa_and_pxs": "Konverzia medzi PXA a PXS",
+            "limit_for_new_pxs": "Limit pre nové PXS počas siedmich dní ako podiel z hodnoty vášho PXP",
+            "limit_for_converted_pxs": "Limit pre skonvertované PXS počas siedmich dní ako podiel z hodnoty vášho PXP",
+            "closed_right_now": "Teraz uzavreté",
+            "half_is_converted_at_once": "Polovica PXA sa hneď skonvertuje, po odpočítaní poplatku 5%. Druhá polovica zostane uzamknutá ako zábezpeka a vráti sa po ~3,5 dňa, upravená podľa ceny v čase vrátenia.",
+            "own_pxp_worth_more_than_your_pxs": "Hodnota vášho vlastného PXP vrátane toho, ktoré delegujete iným, musí byť vyššia než hodnota všetkých PXS, ktoré máte, vrátane nových.",
+            "only_below_the_debt_limit": "Možné len vtedy, keď je pomer dlhu pod {{limit}}. Je to podiel PXS v obehu na hodnote všetkých PXA, PXP a PXS.",
+            "the_pxa_arrives_later": "Bez poplatku. PXA príde po ~3,5 dňa za mediánovú cenu witnessov v danom okamihu. Pri pomere dlhu nad 30% ju zrážka znižuje.",
+            "never_more_than_when_you_asked": "Nikdy nedostanete viac PXA, než koľko zodpovedalo hodnote vášho PXS pri začatí konverzie. Ak cena PXA medzitým klesne, nevyužité PXS sa vráti.",
+            "both_ways_share_one_limit": "Oba smery majú jeden spoločný limit: konverzia PXS na PXA ho čerpá dvakrát rýchlejšie. Čo vyčerpáte, sa obnoví po siedmich až ôsmich dňoch.",
+            "the_pxp_that_counts": "Pre tento limit sa počíta vaše vlastné PXP a PXP delegované vám, ale nie PXP, ktoré delegujete iným, ani najbližšia výplata vášho power down. Nové PXP sa počíta hneď.",
+            "without_pxp_you_can_still": "Zo všetkého, čo môžete s PXS robiť, si PXP vyžaduje len konverzia. Aj bez PXP môžete PXS prijímať, držať a posielať a na vlastnom trhu reťazca ho vymeniť za PXA.",
+            "witnesses_can_restrict_an_account": "17 z 21 witnessov môže obmedziť účet.",
+            "each_witness_publishes_two_lists": "Každý witness zverejňuje dva zoznamy, ktoré si môže prečítať ktokoľvek. Kým 17 witnessov uvádza účet na prvom zozname, nemôžu ho opustiť žiadne prostriedky: žiadne prevody, konverzie, príkazy na trhu ani obchody s NFT. Kým ho 17 witnessov uvádza na druhom zozname, nemôže hlasovať.",
+            "nobody_can_take_what_it_holds": "Čo účet drží, mu nikto nemôže vziať. Naďalej môže prijímať prostriedky, vyzdvihovať si odmeny a vykonávať power up aj power down sám pre seba. Obmedzenie sa skončí, keď počet witnessov, ktorí účet uvádzajú, klesne pod 17, najneskôr sedem dní potom."
         },
         "chain_refusals": {
             "restricted_no_value_can_leave": "@{{account}} je na čiernej listine prevodov, ktorú vedú witnessovia: účet nemôžu opustiť žiadne prostriedky.",

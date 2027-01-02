@@ -3185,9 +3185,9 @@ export default {
             "marketplace_unit_royalties": "Marketplace unit & royalties",
             "pixel_art_nfts_are_priced_and_traded_in": "Pixel-art NFTs are priced and traded in PXA, and creator royalties stream back in PXA on every resale.",
             "the_gateway_to_pxp": "The gateway to PXP",
-            "power_up_and_pxa_freezes_one_for_one": "Power up and PXA freezes one-for-one into PXP — instantly — to gain a voice and fee-less bandwidth.",
+            "power_up_and_pxa_freezes_one_for_one": "Power up and PXA freezes one-for-one into PXP — instantly — to gain a voice, fee-less bandwidth and room to convert.",
             "where_the_supra_lands": "Where the Supra lands",
-            "when_a_supra_settles_the_body_is_delivered": "When a supra settles, the body is delivered as PXA at the moment of execution. PXA is where the consciousness comes to rest.",
+            "when_a_supra_settles_the_body_is_delivered": "When a supra settles, ~3.5 days after you ask, the body is delivered as PXA — never more than your PXS was worth when you asked. PXA is where the consciousness comes to rest.",
             "pay_for_the_work": "Pay for the work",
             "protocol_emission_reaches_authors_curators_and_witnesses_as": "Protocol emission reaches authors, curators and witnesses as PXA — the network paying for the work that gives the body its strength.",
             "it_is_earned_through_protocol_emission_not": "It is earned through protocol emission, not issued or sold by a company. Holding it is not equity, not a deposit, and not a promise of profit; it confers no right to any entity's earnings or assets. It is not advertised as a payment token. Because PXA is simply PXP in its liquid phase, the same FINMA utility-token reasoning that covers PXP (Nutzungs-Token, 27 March 2025, ref. G01518211) covers it — see the PXP sheet for the full record.",
@@ -3208,7 +3208,8 @@ export default {
             "the_fixed_shares_of_new_emission_within": "The fixed shares of new emission. Within content, creators take 60% and curators 40% — who earns depends on the votes.",
             "pxa_is_the_liquid_equivalent_of_pxp": "PXA is the liquid equivalent of PXP — it carries no separate classification, and no claim on Pixagram SA.",
             "liquid_to_move_solid_to_govern_one": "Liquid to move, solid to govern, one body throughout.",
-            "liquid_by_design_durable_by_consensus": "Liquid by design, durable by consensus."
+            "liquid_by_design_durable_by_consensus": "Liquid by design, durable by consensus.",
+            "creating_pxs_burns_pxa": "Conversions move the supply of PXA too: creating PXS burns PXA, and converting PXS back creates new PXA. So that neither happens in a rush, the chain limits both by the PXP an account holds."
         },
         "pixa_wallet_power_dialog": {
 
@@ -3245,7 +3246,7 @@ export default {
             "finma_27_mar_2025": "FINMA · 27 Mar 2025",
             "pxp_is_pxa_0_frozen_solid_0": "PXP is PXA <0>frozen solid</0> — staked one-for-one to give the body weight and a voice. <1>Melt</1> it and it returns to liquid PXA over a thirteen-week release. Same substance, two phases; together they are the <2>Atlas</2>.",
             "what_the_solid_does": "What the solid does",
-            "staking_is_not_idle_it_buys_four": "Staking is not idle. It buys four things — and one of them quietly aims the mind.",
+            "staking_is_not_idle_it_buys_four": "Staking is not idle. It buys five things — and one of them quietly aims the mind.",
             "getting_liquid_again": "Getting liquid again",
             "unstaking_is_gradual_and_fixed_power_down": "Unstaking is gradual and fixed. Power down and your PXP melts back into liquid PXA in <0> thirteen equal weekly tranches</0> — about ninety-one days. The rate is set by the protocol; no party can speed it up or slow it down.",
             "each_tranche": "Each tranche",
@@ -3260,7 +3261,10 @@ export default {
             "pxp_is_a_nutzungs_token_a_utility": "PXP is a Nutzungs-Token — a utility token — under FINMA's reading of 27 March 2025 (ref. G01518211).",
             "it_confers_protocol_functionality_governance_and": "It confers protocol functionality — governance and fee-less bandwidth — not a claim on Pixagram SA's earnings or assets. Participating in governance is not an investment; staking to help operate the protocol is not a collective investment scheme. Crucially, holding PXP pays <0>no interest</0>: returns come only from active participation — posting, voting, curating — never from passive yield. It is not a means of payment, and not a deposit — there is no issuer owing repayment, and the CISA does not apply.",
             "frozen_to_give_the_being_its_weight": "Frozen to give the being its weight, and its will.",
-            "hold_long_vote_true": "Hold long, vote true."
+            "hold_long_vote_true": "Hold long, vote true.",
+            "room_to_convert": "Room to convert",
+            "the_more_pxp_you_hold": "The more PXP you hold, the more you can convert between PXA and PXS every week. New PXP counts at once.",
+            "your_pxp_decides_how_much": "Your PXP decides how much you can convert in any seven days: twice as much on the way into PXS as on the way back."
         },
         "pixa_wallet_savings_dialog": {
             "funds_in_savings_can_be_withdrawn_at": "Funds in savings can be withdrawn at any time. Withdrawals take 3 days to clear.",
@@ -3332,13 +3336,13 @@ export default {
             "a_median_across_the_twenty_one_witnesses_rejects": "A median across the twenty-one witnesses rejects a corrupt reporter; a median across an 84-hour window — three and a half days, sampled hourly — rejects a momentary spike. Expensive to corrupt, slow to manipulate: robust by construction, not by trust. No central bank, no IMF basket, no BIS feed.",
             "settlement": "Settlement",
             "reading_haircut": "reading × haircut",
-            "when_you_settle_the_atlas_is_delivered": "When you settle, the Atlas is delivered as PXA at the moment of execution — the reading the Oracle named, multiplied by the prevailing haircut. No party intervenes; no human signs.",
+            "when_you_settle_the_atlas_is_delivered": "When you settle, the Atlas is delivered as PXA ~3.5 days later — the reading the Oracle names then, multiplied by the prevailing haircut, and never more PXA than your PXS was worth when you asked. The protocol settles on its own; no human signs.",
             "tired_body": "Tired body",
             "below_3": "below 3×",
             "below_the_floor_the_haircut_falls_linearly_toward": "Below the floor, the haircut falls linearly toward zero. Settlement delivers strictly less than the reading — the soul signalling, truthfully, that the body is tired. Honesty, not stabilisation.",
             "viable_corridor": "Viable corridor",
             "3_10": "3× – 10×",
-            "reserves_sit_at_three_to_ten_times": "Reserves sit at three to ten times the weight the mind names. The haircut equals one. The reading is honoured in full at the moment of execution.",
+            "reserves_sit_at_three_to_ten_times": "Reserves sit at three to ten times the weight the mind names. The haircut equals one. The reading is honoured in full, up to what your PXS was worth when you asked.",
             "deep_capacity": "Deep capacity",
             "above_10": "above 10×",
             "the_body_simply_has_more_capacity_than": "The body simply has more capacity than it needs; settlement continues unchanged. The corridor itself is amendable by consensus.",
@@ -3377,7 +3381,7 @@ export default {
             "10_capacity": "10× capacity",
             "delivered": "Delivered",
             "held_back_by_haircut": "Held back by haircut",
-            "when_you_settle_the_body_is_delivered": "When you settle, the body is delivered as PXA at the moment of execution — an amount equal to the oracle-implied weight multiplied by the haircut. This is why \"underlying\" is the wrong word: an underlying implies two separate assets, a thing and a derivative on it. But the supra and the atlas are not two things. They are one body seen in two registers — the body is what it is; the supra is what the mind says that body should project. The consciousness is not something the body owns. It is the body, awake.",
+            "when_you_settle_the_body_is_delivered": "When you settle, the body is delivered as PXA at the moment of execution — an amount equal to the oracle-implied weight multiplied by the haircut, and never more than it was when you asked. This is why \"underlying\" is the wrong word: an underlying implies two separate assets, a thing and a derivative on it. But the supra and the atlas are not two things. They are one body seen in two registers — the body is what it is; the supra is what the mind says that body should project. The consciousness is not something the body owns. It is the body, awake.",
             "no_monetary_mechanism_removes_risk_a_stablecoin_concentrates": "No monetary mechanism removes risk. A fiat-reserve coin concentrates it in the integrity of that reserve and the solvency of an issuer. The supra moves that risk onto creative-economy volatility — the variance of the Atlas — and consensus integrity — the soundness of the witness compass — then manages it in the open through over-collateralisation and a non-defending haircut, rather than disguising it behind a defended number.",
             "body_at_the_weight": "Body at {{label}} the weight",
             "pixa_supra_pxs": "Pixa Supra · PXS",
@@ -3418,12 +3422,29 @@ export default {
             "oriented_to_an_ideal_of_purchasing_power": "Oriented to an ideal of purchasing power, under no single entity's control; the collateral base is <0> PXA + PXP</0>, held by protocol mechanism at three to ten times the weight and changeable only by network consensus; the oracle is a decentralised lattice, free of any central bank or BIS-class authority; the price floats freely, defended by no party, adding no supply to any fiat float. PXS has <1>no issuer and no founder allocation</1> — beyond the 245,098 PXS seeded once at genesis into the keyless Decentralised Pixa Fund, it exists only when PXA is converted through the protocol, never minted at will or redeemed at par, and it pays no interest. Nothing references the banking system, so it carries no banking risk by construction.",
             "this_design_does_not_remove_risk_it": "This design does not remove risk. It relocates it — openly.",
             "the_oracle_senses_the_atlas_bears_the": "The Oracle senses. The Atlas bears. The Macro regulates. The Supra is observed.",
-            "inherit_eternity_shape_infinity": "Inherit eternity, shape infinity."
+            "inherit_eternity_shape_infinity": "Inherit eternity, shape infinity.",
+            "the_haircut_decides_what_it_delivers": "The haircut decides what a conversion delivers. Your PXP decides how much you can convert at all, in both directions.",
+            "on_the_chain_the_haircut_starts": "These are the figures of the design. On the chain, the haircut starts at about 2.3×, a debt ratio of 30%."
         },
         "conversion_rules": {
             "each_account_converts_by_its_pxp": "In any seven days an account can create PXS worth {{created}} of its PXP, or convert PXS worth {{converted}} of it. A conversion of PXS never pays more PXA than the PXS was worth when it started: if PXA falls, the PXS left over comes back.",
             "between_start_and_limit": "Between {{start}} and {{limit}}, the closer the supply is to the limit, the smaller the part of content rewards that is paid in PXS. Payments to proposals shrink in the same way, and stop at {{limit}}.",
-            "still_waiting_at_the_hardfork": "A conversion of PXS that still waits when hardfork {{hardfork}} starts ({{date}}) is not paid in PXA: the PXS comes back at the end of its ~3.5 days."
+            "still_waiting_at_the_hardfork": "A conversion of PXS that still waits when hardfork {{hardfork}} starts ({{date}}) is not paid in PXA: the PXS comes back at the end of its ~3.5 days.",
+            "converting_between_pxa_and_pxs": "Converting between PXA and PXS",
+            "limit_for_new_pxs": "Limit for new PXS in any seven days, as a share of what your PXP is worth",
+            "limit_for_converted_pxs": "Limit for converted PXS in any seven days, as a share of what your PXP is worth",
+            "closed_right_now": "Closed right now",
+            "half_is_converted_at_once": "Half of the PXA is converted at once, less a 5% fee. The other half stays locked as collateral and returns after ~3.5 days, adjusted for the price then.",
+            "own_pxp_worth_more_than_your_pxs": "Your own PXP, including what you delegate to others, has to be worth more than all the PXS you hold, the new PXS included.",
+            "only_below_the_debt_limit": "Only possible while the debt ratio is below {{limit}}. That is the PXS in circulation, as a share of the value of all PXA, PXP and PXS.",
+            "the_pxa_arrives_later": "No fee. The PXA arrives after ~3.5 days, at the witnesses' median price at that time. Above a debt ratio of 30%, the haircut lowers it.",
+            "never_more_than_when_you_asked": "You never get more PXA than your PXS was worth when you asked. If PXA falls in the meantime, the PXS left over comes back.",
+            "both_ways_share_one_limit": "Both directions share one limit: converting PXS into PXA uses it up twice as fast. What you have used comes back after seven to eight days.",
+            "the_pxp_that_counts": "For this limit, your own PXP and the PXP delegated to you count, but not the PXP you delegate to others or the next payout of your power down. New PXP counts at once.",
+            "without_pxp_you_can_still": "Of all you can do with PXS, only converting needs PXP. Without any PXP, you can still receive, hold and send PXS, and trade it for PXA on the chain's own market.",
+            "witnesses_can_restrict_an_account": "17 of the 21 witnesses can restrict an account.",
+            "each_witness_publishes_two_lists": "Each witness publishes two lists that anyone can read. While 17 of them name an account on the first list, no value can leave it: no transfers, conversions, market orders or NFT trades. While 17 name it on the second list, it can't vote.",
+            "nobody_can_take_what_it_holds": "Nobody can take what the account holds. It can still receive, claim its rewards, and power up or down for itself. The restriction ends when fewer than 17 name the account, at the latest seven days after that."
         },
         "chain_refusals": {
             "restricted_no_value_can_leave": "@{{account}} is on the transfer blacklist of the witnesses: no value can leave the account.",

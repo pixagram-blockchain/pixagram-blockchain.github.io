@@ -1479,9 +1479,9 @@ export default {
             "marketplace_unit_royalties": "Pazar yeri birimi ve telif payları",
             "pixel_art_nfts_are_priced_and_traded_in": "Piksel sanatı NFT'leri PXA ile fiyatlanır ve alınıp satılır; her yeniden satışta yaratıcı telif payları PXA olarak geri akar.",
             "the_gateway_to_pxp": "PXP'ye açılan kapı",
-            "power_up_and_pxa_freezes_one_for_one": "Power up yap, PXA bire bir PXP'ye donsun — anında — söz hakkı ve ücretsiz bant genişliği kazanmak için.",
+            "power_up_and_pxa_freezes_one_for_one": "Power up yap, PXA bire bir PXP'ye donsun — anında — söz hakkı, ücretsiz bant genişliği ve dönüştürme hakkı kazanmak için.",
             "where_the_supra_lands": "Supra nereye iner",
-            "when_a_supra_settles_the_body_is_delivered": "Bir supra sonuçlandığında, beden yürütme anında PXA olarak teslim edilir. Bilincin dinlenmeye geldiği yer PXA'dır.",
+            "when_a_supra_settles_the_body_is_delivered": "Bir supra, talebinden ~3,5 gün sonra sonuçlandığında, beden PXA olarak teslim edilir — ama PXS'inin talep anındaki değerinden fazlası asla verilmez. Bilincin dinlenmeye geldiği yer PXA'dır.",
             "pay_for_the_work": "Emeğin karşılığı",
             "protocol_emission_reaches_authors_curators_and_witnesses_as": "Protokol emisyonu yazarlara, küratörlere ve witness'lara PXA olarak ulaşır — ağ, bedene gücünü veren emeğin karşılığını öder.",
             "it_is_earned_through_protocol_emission_not": "Protokol emisyonuyla kazanılır; bir şirket tarafından ihraç edilmez veya satılmaz. Onu tutmak hisse değildir, mevduat değildir, kâr vaadi de değildir; hiçbir kuruluşun kazançları veya varlıkları üzerinde hak vermez. Bir ödeme tokenı olarak tanıtılmaz. PXA yalnızca PXP'nin likit hâli olduğundan, PXP'yi kapsayan aynı FINMA fayda tokenı gerekçesi (Nutzungs-Token, 27 Mart 2025, ref. G01518211) onu da kapsar — tam kayıt için PXP sayfasına bak.",
@@ -1502,7 +1502,8 @@ export default {
             "power_up_and_pxa_0_freezes_0": "Power up yap, PXA bire bir, anında PXP'ye <0>donar</0>. Power down yap, PXP on üç haftalık serbest bırakmayla geri PXA'ya <1>erir</1>. Aynı madde, iki faz — birlikte <2>Atlas</2>'tırlar; supranın ağırlığını taşıyan beden.",
             "no_company_prints_pxa_the_protocol_0": "Hiçbir şirket PXA basmaz. Protokol onu <0>sabit ve yavaşça azalan bir takvimle basar</0> ve bedene gücünü veren emeğin sahiplerine yönlendirir: her blokta <1>en büyük payı</1> yaratıcılar ve küratörler alır; kalan, zinciri işleten witness'lara ve Decentralised Pixa Fund'a gider. Yalnızca tutmak hiçbir şey kazandırmaz — <2>ödüller yalnızca emekten gelir</2>.",
             "the_fixed_shares_of_new_emission_within": "Yeni emisyonun sabit payları. İçerik içinde yaratıcılar %60, küratörler %40 alır — kimin kazanacağı oylara bağlıdır.",
-            "pxa_is_the_liquid_equivalent_of_pxp": "PXA, PXP'nin likit eşdeğeridir — ayrı bir sınıflandırma taşımaz ve Pixagram SA üzerinde hak vermez."
+            "pxa_is_the_liquid_equivalent_of_pxp": "PXA, PXP'nin likit eşdeğeridir — ayrı bir sınıflandırma taşımaz ve Pixagram SA üzerinde hak vermez.",
+            "creating_pxs_burns_pxa": "Dönüştürmeler de PXA arzını değiştirir: PXS oluşturmak PXA yakar, PXS'i yeniden PXA'ya dönüştürmek ise yeni PXA oluşturur. Hiçbiri aceleye gelmesin diye zincir, ikisini de hesabın tuttuğu PXP'ye göre sınırlar."
         },
         "pixa_wallet_power_info_dialog": {
             "your_voice": "Söz hakkın",
@@ -1537,11 +1538,14 @@ export default {
             "pxp_is_the_body_0_at_rest": "PXP bedendir, <0>dinlenme hâlinde</0> — <1>ağırlık</1> ve <2>söz</2>.",
             "pixa_is_one_living_being_and_pxa": "Pixa tek bir canlı varlıktır; PXA ve PXP onun <0>bedenidir</0> — <1>Atlas</1>, iki fazda tek madde. PXP <2> katı fazdır</2>: varlığa <3> ağırlık</3> (yönetişim) ve ücretsiz bant genişliği vermek için 1:1 donmuş PXA. Aynı zamanda <4>zihni</4> yönelten safradır — witness'lar stake edilmiş PXP ile seçilir; yani zihin, bedenin kendi hakkında ürettiği bir şeydir. İstediğin zaman, hiçbir tarafın değiştiremeyeceği on üç haftalık serbest bırakmayla likit PXA'ya geri erit.",
             "pxp_is_pxa_0_frozen_solid_0": "PXP, <0>katıya donmuş</0> PXA'dır — bedene ağırlık ve söz vermek için bire bir stake edilmiştir. <1>Erit</1>, on üç haftalık serbest bırakmayla likit PXA'ya geri döner. Aynı madde, iki faz; birlikte <2>Atlas</2>'tırlar.",
-            "staking_is_not_idle_it_buys_four": "Stake etmek boş durmak değildir. Dört şey satın alır — ve bunlardan biri sessizce zihni yöneltir.",
+            "staking_is_not_idle_it_buys_four": "Stake etmek boş durmak değildir. Beş şey satın alır — ve bunlardan biri sessizce zihni yöneltir.",
             "unstaking_is_gradual_and_fixed_power_down": "Stake çözmek kademeli ve sabittir. Power down yap, PXP'n <0> on üç eşit haftalık dilimde</0> likit PXA'ya geri erir — yaklaşık doksan bir gün. Hızı protokol belirler; hiçbir taraf hızlandıramaz veya yavaşlatamaz.",
             "each_week_another_equal_slice_melts_back": "Her hafta bir eşit dilim daha likit PXA'ya erir; bakiyen %100'e doğru istikrarlı, öngörülebilir bir tırmanışla harcanabilir hâle gelir. Takvimi göstermek içindir, canlı veri değildir.",
             "pxp_is_a_nutzungs_token_a_utility": "PXP bir Nutzungs-Token'dır — bir fayda tokenı — FINMA'nın 27 Mart 2025 tarihli okumasına göre (ref. G01518211).",
-            "it_confers_protocol_functionality_governance_and": "Protokol işlevselliği sağlar — yönetişim ve ücretsiz bant genişliği — Pixagram SA'nın kazançları veya varlıkları üzerinde bir hak değil. Yönetişime katılmak yatırım değildir; protokolün işletilmesine yardım için stake etmek kolektif yatırım planı da değildir. En önemlisi, PXP tutmak <0>faiz ödemez</0>: getiri yalnızca aktif katılımdan gelir — gönderi paylaşmak, oy vermek, küratörlük — asla pasif getiriden değil. Bir ödeme aracı değildir ve mevduat da değildir — geri ödeme borcu olan bir ihraççı yoktur ve CISA uygulanmaz."
+            "it_confers_protocol_functionality_governance_and": "Protokol işlevselliği sağlar — yönetişim ve ücretsiz bant genişliği — Pixagram SA'nın kazançları veya varlıkları üzerinde bir hak değil. Yönetişime katılmak yatırım değildir; protokolün işletilmesine yardım için stake etmek kolektif yatırım planı da değildir. En önemlisi, PXP tutmak <0>faiz ödemez</0>: getiri yalnızca aktif katılımdan gelir — gönderi paylaşmak, oy vermek, küratörlük — asla pasif getiriden değil. Bir ödeme aracı değildir ve mevduat da değildir — geri ödeme borcu olan bir ihraççı yoktur ve CISA uygulanmaz.",
+            "room_to_convert": "Dönüştürme hakkı",
+            "the_more_pxp_you_hold": "Ne kadar çok PXP tutarsan, PXA ile PXS arasında her hafta o kadar çok dönüştürebilirsin. Yeni PXP hemen sayılır.",
+            "your_pxp_decides_how_much": "Yedi günde ne kadar dönüştürebileceğini PXP'n belirler: PXA'dan PXS'e geçişte bu miktar, geri dönüştekinin iki katıdır."
         },
         "pixa_wallet_supra_info_dialog": {
             "mental_abstract": "Zihinsel · soyut",
@@ -1564,13 +1568,13 @@ export default {
             "a_median_across_the_twenty_one_witnesses_rejects": "Yirmi bir witness arasındaki medyan, bozuk bir bildireni eler; 84 saatlik pencere üzerindeki medyan — üç buçuk gün, saatlik örneklenmiş — anlık bir sıçramayı eler. Bozması pahalı, manipüle etmesi yavaş: güvenle değil, yapısı gereği sağlam. Merkez bankası yok, IMF sepeti yok, BIS beslemesi yok.",
             "settlement": "Sonuçlanma",
             "reading_haircut": "okuma × kesinti",
-            "when_you_settle_the_atlas_is_delivered": "Sonuçlandırdığında Atlas, yürütme anında PXA olarak teslim edilir — Oracle'ın adlandırdığı okuma, geçerli kesintiyle çarpılmış hâliyle. Hiçbir taraf müdahale etmez; hiçbir insan imzalamaz.",
+            "when_you_settle_the_atlas_is_delivered": "Sonuçlandırdığında Atlas, ~3,5 gün sonra PXA olarak teslim edilir — Oracle'ın o sırada adlandırdığı okuma, geçerli kesintiyle çarpılmış hâliyle; PXS'inin talep anındaki değerinden fazla PXA ise asla verilmez. Protokol kendiliğinden sonuçlandırır; hiçbir insan imzalamaz.",
             "tired_body": "Yorgun beden",
             "below_3": "3× altı",
             "below_the_floor_the_haircut_falls_linearly_toward": "Tabanın altında kesinti doğrusal olarak sıfıra iner. Sonuçlanma, okumadan kesinlikle daha azını teslim eder — ruh, bedenin yorgun olduğunu dürüstçe işaret eder. Dürüstlük, istikrar sağlama değil.",
             "viable_corridor": "Yaşanabilir koridor",
             "3_10": "3× – 10×",
-            "reserves_sit_at_three_to_ten_times": "Rezervler, zihnin adlandırdığı ağırlığın üç ila on katında durur. Kesinti bire eşittir. Okuma, yürütme anında eksiksiz karşılanır.",
+            "reserves_sit_at_three_to_ten_times": "Rezervler, zihnin adlandırdığı ağırlığın üç ila on katında durur. Kesinti bire eşittir. Okuma eksiksiz karşılanır, ama en fazla PXS'inin talep anındaki değeri kadar.",
             "deep_capacity": "Derin kapasite",
             "above_10": "10× üstü",
             "the_body_simply_has_more_capacity_than": "Bedenin ihtiyacından fazla kapasitesi vardır; sonuçlanma değişmeden sürer. Koridorun kendisi konsensüsle değiştirilebilir.",
@@ -1610,7 +1614,7 @@ export default {
             "10_capacity": "10× kapasite",
             "delivered": "Teslim edilen",
             "held_back_by_haircut": "Kesintiyle alıkonan",
-            "when_you_settle_the_body_is_delivered": "Sonuçlandırdığında beden, yürütme anında PXA olarak teslim edilir — oracle'ın ima ettiği ağırlığın kesintiyle çarpımına eşit bir tutar. \"Dayanak varlık\" sözünün yanlış olmasının nedeni budur: dayanak, iki ayrı varlık demektir — bir şey ve onun üzerine bir türev. Ama supra ile atlas iki şey değildir. İki kayıtta görülen tek bedendir — beden neyse odur; supra, zihnin o bedenin yansıtması gerektiğini söylediğidir. Bilinç, bedenin sahip olduğu bir şey değildir. Uyanmış bedendir.",
+            "when_you_settle_the_body_is_delivered": "Sonuçlandırdığında beden, yürütme anında PXA olarak teslim edilir — oracle'ın ima ettiği ağırlığın kesintiyle çarpımına eşit, talep anındakinden asla fazla olmayan bir tutar. \"Dayanak varlık\" sözünün yanlış olmasının nedeni budur: dayanak, iki ayrı varlık demektir — bir şey ve onun üzerine bir türev. Ama supra ile atlas iki şey değildir. İki kayıtta görülen tek bedendir — beden neyse odur; supra, zihnin o bedenin yansıtması gerektiğini söylediğidir. Bilinç, bedenin sahip olduğu bir şey değildir. Uyanmış bedendir.",
             "no_monetary_mechanism_removes_risk_a_stablecoin_concentrates": "Hiçbir parasal mekanizma riski ortadan kaldırmaz. Fiat rezervli bir para onu o rezervin bütünlüğünde ve bir ihraççının ödeme gücünde yoğunlaştırır. Supra bu riski yaratıcı ekonomi oynaklığına — Atlas'ın varyansı — ve konsensüs bütünlüğüne — witness pusulasının sağlamlığı — taşır; sonra da onu savunulan bir sayının arkasına gizlemek yerine aşırı teminatlandırma ve savunmayan bir kesintiyle açıkta yönetir.",
             "body_at_the_weight": "Beden, ağırlığın {{label}} katında",
             "pixa_supra_pxs": "Pixa Supra · PXS",
@@ -1650,7 +1654,9 @@ export default {
             "fiat_is_itself_a_living_being_its": "Fiat da başlı başına yaşayan bir varlıktır — kendi zihni, bedeni ve ruhu vardır. Supra da öyledir ve ayrı organları olan, kendi metabolizmasında farklı bir canlıdır. Fiat rezervli bir para fiata <0> sıkıca bağlıdır</0>: fiatın bedenini (bir rezerv alacağı) ve fiatın zihnini (bir fiat birimi) paylaşır; fiatın tabanı sarsıldığında o da sarsılır. Supra <1>ayrışıktır</1> — ortak referans yok, ortak teminat yok, değer aktarımı yok.",
             "two_grammars_that_dont_translate_the_words": "Birbirine çevrilemeyen iki gramer. Soldaki kelimeler fiat rezervli paraların çerçevesini ithal eder; sağdakiler suprayı çarpıtmadan tarif eden tek kelimelerdir. En kesin test budur: sağdaki gramer oturuyor ve soldaki oturmuyorsa, o bir supracoindir.",
             "pxs_is_a_supracoin_a_category_of": "PXS, Big Mac referanslı bir supracoindir — mevcutların yanında kendine ait bir kategori.",
-            "oriented_to_an_ideal_of_purchasing_power": "Bir satın alma gücü idealine yönelmiştir, tek bir kuruluşun kontrolünde değildir; teminat tabanı <0> PXA + PXP</0>'dir, protokol mekanizmasıyla ağırlığın üç ila on katında tutulur ve yalnızca ağ konsensüsüyle değiştirilebilir; oracle, merkez bankası veya BIS sınıfı bir otoriteden bağımsız, merkeziyetsiz bir örgüdür; fiyat serbestçe dalgalanır, hiçbir tarafça savunulmaz, hiçbir fiat arzına ekleme yapmaz. PXS'in <1>ihraççısı ve kurucu tahsisi yoktur</1> — genesis'te bir kez, anahtarsız Decentralised Pixa Fund'a tohumlanan 245.098 PXS dışında, yalnızca PXA protokol üzerinden dönüştürüldüğünde var olur, asla keyfî basılmaz veya başa baş itfa edilmez ve faiz ödemez. Hiçbir şey bankacılık sistemine referans vermez; dolayısıyla yapısı gereği bankacılık riski taşımaz."
+            "oriented_to_an_ideal_of_purchasing_power": "Bir satın alma gücü idealine yönelmiştir, tek bir kuruluşun kontrolünde değildir; teminat tabanı <0> PXA + PXP</0>'dir, protokol mekanizmasıyla ağırlığın üç ila on katında tutulur ve yalnızca ağ konsensüsüyle değiştirilebilir; oracle, merkez bankası veya BIS sınıfı bir otoriteden bağımsız, merkeziyetsiz bir örgüdür; fiyat serbestçe dalgalanır, hiçbir tarafça savunulmaz, hiçbir fiat arzına ekleme yapmaz. PXS'in <1>ihraççısı ve kurucu tahsisi yoktur</1> — genesis'te bir kez, anahtarsız Decentralised Pixa Fund'a tohumlanan 245.098 PXS dışında, yalnızca PXA protokol üzerinden dönüştürüldüğünde var olur, asla keyfî basılmaz veya başa baş itfa edilmez ve faiz ödemez. Hiçbir şey bankacılık sistemine referans vermez; dolayısıyla yapısı gereği bankacılık riski taşımaz.",
+            "the_haircut_decides_what_it_delivers": "Bir dönüşümün ne kadar teslim edeceğini kesinti belirler. Her iki yönde ne kadar dönüştürebileceğini ise PXP'n belirler.",
+            "on_the_chain_the_haircut_starts": "Bunlar tasarımın rakamlarıdır. Zincirin kendisinde ise kesinti yaklaşık 2,3× seviyesinde, yani %30 borç oranında başlar."
         },
         "pixa_wallet_keys_dialog": {
             "copy_to_clipboard": "Panoya kopyala",
@@ -3950,7 +3956,22 @@ export default {
         "conversion_rules": {
             "each_account_converts_by_its_pxp": "Bir hesap yedi günde, PXP'sinin değerinin {{created}} oranına kadar PXS oluşturabilir ya da {{converted}} oranına kadar PXS dönüştürebilir. Bir PXS dönüşümü, PXS'in dönüşüm başladığındaki değerinden fazla PXA asla ödemez: PXA'nın fiyatı düşerse kullanılmayan PXS geri döner.",
             "between_start_and_limit": "{{start}} ile {{limit}} arasında, arz sınıra ne kadar yakınsa içerik ödüllerinin PXS olarak ödenen kısmı o kadar küçük olur. Önerilere yapılan ödemeler de aynı şekilde azalır ve arz {{limit}} sınırına ulaştığında durur.",
-            "still_waiting_at_the_hardfork": "Hardfork {{hardfork}} başladığında ({{date}}) hâlâ bekleyen bir PXS dönüşümü PXA olarak ödenmez: PXS, ~3,5 günlük sürenin sonunda geri döner."
+            "still_waiting_at_the_hardfork": "Hardfork {{hardfork}} başladığında ({{date}}) hâlâ bekleyen bir PXS dönüşümü PXA olarak ödenmez: PXS, ~3,5 günlük sürenin sonunda geri döner.",
+            "converting_between_pxa_and_pxs": "PXA ile PXS arasında dönüştürme",
+            "limit_for_new_pxs": "Yeni PXS için yedi günlük sınır, elindeki PXP'nin değerine oranla",
+            "limit_for_converted_pxs": "Dönüştürülen PXS için yedi günlük sınır, elindeki PXP'nin değerine oranla",
+            "closed_right_now": "Şu anda kapalı",
+            "half_is_converted_at_once": "PXA'nın yarısı %5 ücret düşülerek hemen dönüştürülür. Diğer yarısı teminat olarak kilitli kalır ve ~3,5 gün sonra o anki fiyata göre ayarlanarak geri döner.",
+            "own_pxp_worth_more_than_your_pxs": "Kendi PXP'nin değeri, başkalarına delege ettiğin PXP ile birlikte, yeni PXS dâhil sahip olduğun tüm PXS'in değerinden yüksek olmalı.",
+            "only_below_the_debt_limit": "Yalnızca borç oranı {{limit}} sınırının altındayken mümkündür. Bu oran, dolaşımdaki PXS'in tüm PXA, PXP ve PXS'in toplam değeri içindeki payıdır.",
+            "the_pxa_arrives_later": "Ücret yok. PXA ~3,5 gün sonra witness'ların o anki medyan fiyatından gelir. Borç oranı %30'un üzerindeyse kesinti, gelen PXA miktarını düşürür.",
+            "never_more_than_when_you_asked": "PXS'inin talep anındaki değerinden fazla PXA asla almazsın. Bu arada PXA'nın fiyatı düşerse kullanılmayan PXS geri döner.",
+            "both_ways_share_one_limit": "İki yön tek bir sınırı paylaşır: PXS'i PXA'ya dönüştürmek bu sınırı iki kat hızlı tüketir. Kullandığın kısım yedi ila sekiz gün sonra yeniden kullanılabilir olur.",
+            "the_pxp_that_counts": "Bu sınır için kendi PXP'n ve sana delege edilen PXP sayılır; başkalarına delege ettiğin PXP ve power down'ının bir sonraki ödemesi sayılmaz. Yeni PXP hemen sayılır.",
+            "without_pxp_you_can_still": "PXS ile yapabileceklerin arasında yalnızca dönüştürme PXP gerektirir. Hiç PXP'n olmasa da PXS alabilir, tutabilir, gönderebilir ve zincirin kendi piyasasında PXA ile takas edebilirsin.",
+            "witnesses_can_restrict_an_account": "21 witness'tan 17'si bir hesabı kısıtlayabilir.",
+            "each_witness_publishes_two_lists": "Her witness, herkesin okuyabileceği iki liste yayımlar. 17 witness birinci listede aynı hesabın adını verdiği sürece o hesaptan hiçbir değer çıkamaz: transfer, dönüştürme, piyasa emri ve NFT alım satımı yapılamaz. 17 witness ikinci listede adını verdiği sürece hesap oy veremez.",
+            "nobody_can_take_what_it_holds": "Hesabın sahip olduklarını kimse alamaz. Hesap yine de transfer alabilir, ödüllerini talep edebilir ve kendisi için power up ya da power down yapabilir. Kısıtlama, hesabın adını veren witness sayısı 17'nin altına düştükten sonra en geç yedi gün içinde sona erer."
         },
         "chain_refusals": {
             "restricted_no_value_can_leave": "@{{account}}, witness'ların transfer kara listesinde: hesaptan hiçbir değer çıkamaz.",

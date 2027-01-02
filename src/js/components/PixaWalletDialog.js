@@ -5102,9 +5102,9 @@ class PixaWalletDialog extends React.PureComponent {
                 <PixaWalletSendPowerDialog open={_send_power_dialog_opened} onClose={this._close_send_power_dialog} api={this.state.api} account={broadcastAccount} maxPXP={_powerDownablePxp} locale={this.state._locale} onSendPower={this._handle_send_power_confirm}/>
                 <CreateBulkAccountDialog open={_bulk_create_dialog_opened} onClose={this._close_bulk_create_dialog} api={this.state.api} creator={"initminer"} liquidSymbol={this.state._LIQUID_SYMBOL}/>
                 <PixaWalletBulkPowerDialog open={_bulk_power_dialog_opened} onClose={this._close_bulk_power_dialog} api={this.state.api} account={account} pixaToVest={this.state._pixaToVest} maxPXP={_powerDownablePxp} vestsSymbol={this.state._VESTS_SYMBOL} onBroadcasted={this._refresh_after_tx}/>
-                <PixaWalletSupraInfoDialog open={_supra_info_dialog_opened} onClose={this._close_supra_info_dialog}/>
-                <PixaWalletPowerInfoDialog open={_power_info_dialog_opened} onClose={this._close_power_info_dialog}/>
-                <PixaWalletPixaInfoDialog open={_pixa_info_dialog_opened} onClose={this._close_pixa_info_dialog}/>
+                <PixaWalletSupraInfoDialog open={_supra_info_dialog_opened} globalProps={this.state._globalProps} onClose={this._close_supra_info_dialog}/>
+                <PixaWalletPowerInfoDialog open={_power_info_dialog_opened} globalProps={this.state._globalProps} onClose={this._close_power_info_dialog}/>
+                <PixaWalletPixaInfoDialog open={_pixa_info_dialog_opened} globalProps={this.state._globalProps} onClose={this._close_pixa_info_dialog}/>
                 <PixaWalletSavingsDialog type={_savings_dialog_opened} open={_savings_dialog_opened.length} mode={_savings_dialog_mode} onClose={this._close_savings_dialog} api={this.state.api} account={account} maxDeposit={_savings_dialog_opened === "PIXA" ? _pixaBalance : _pxsBalance} maxWithdraw={_savings_dialog_opened === "PIXA" ? _savingsPixa : _savingsPxs} locale={this.state._locale} onConfirm={this._handle_savings_confirm}/>
                 <PixaWalletTaxesDialog open={_taxes_dialog_opened} onClose={this._close_taxes_dialog} api={this.state.api} account={account} fiatCurrency={cur} vestToPixa={this.state._vestToPixa} pixaToVest={this.state._pixaToVest} globalProps={this.state._globalProps}/>
                 <PixaWalletExchangesDialog open={_exchanges_dialog_opened} onClose={this._close_exchanges_dialog}/>

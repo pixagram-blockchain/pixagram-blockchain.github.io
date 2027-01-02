@@ -14,6 +14,7 @@ import FitnessCenterRounded from "@material-ui/icons/FitnessCenterRounded";
 import BlurOnRounded from "@material-ui/icons/BlurOnRounded";
 import AllInclusiveRounded from "@material-ui/icons/AllInclusiveRounded";
 import CompareArrowsRounded from "@material-ui/icons/CompareArrowsRounded";
+import SwapHorizRounded from "@material-ui/icons/SwapHorizRounded";
 import WidgetsRounded from "@material-ui/icons/WidgetsRounded";
 import ScheduleRounded from "@material-ui/icons/ScheduleRounded";
 import GavelRounded from "@material-ui/icons/GavelRounded";
@@ -30,6 +31,7 @@ import { T } from "../utils/T";
 import { t } from "../utils/text";
 
 import { withLanguage } from "../utils/withLanguage";
+import { ConversionRules, RestrictionRules } from "./CurrencyRules";
 // Heading font stack. Body copy inherits the app's normative font.
 const TITLE_FONT = '"Industry Book", "Normative Pro", sans-serif';
 
@@ -280,6 +282,7 @@ const buildJobs = () => [
     {title: t("components.pixa_wallet_power_info_dialog.fee_less_bandwidth"), body: t("components.pixa_wallet_power_info_dialog.stake_confers_resource_credits_so_you_can_post"), Icon: FlashOnRounded},
     {title: t("components.pixa_wallet_power_info_dialog.it_weights_the_oracle"), body: t("components.pixa_wallet_power_info_dialog.witnesses_are_elected_by_staked_pxp_so"), Icon: ExploreRounded, tie: t("components.pixa_wallet_power_info_dialog.the_body_thinking"), highlight: true},
     {title: t("components.pixa_wallet_power_info_dialog.it_funds_the_fund"), body: t("components.pixa_wallet_power_info_dialog.a_share_of_emission_directed_by_staked_weight"), Icon: AccountBalanceRounded},
+    {title: t("components.pixa_wallet_power_info_dialog.room_to_convert"), body: t("components.pixa_wallet_power_info_dialog.the_more_pxp_you_hold"), Icon: SwapHorizRounded},
 ];
 
 // Power-down: 13 equal weekly tranches. The staircase shows cumulative liquid
@@ -293,7 +296,7 @@ class PixaWalletPowerInfoDialog extends React.Component {
     };
 
     render() {
-        const {classes, open} = this.props;
+        const {classes, open, globalProps} = this.props;
         const active = "body";
 
         const card = (
@@ -500,11 +503,24 @@ class PixaWalletPowerInfoDialog extends React.Component {
                     </div>
                     </Fade>
 
-                    {/* ───── 04 · The serious bit ───── */}
+                    {/* ───── 04 · Converting ───── */}
                     <Fade appear in={!!open} timeout={500} style={{transitionDelay: "1000ms"}}>
                     <div className={classes.section}>
                         <div className={classes.sectionHeader}>
                             <span className={classes.chapterNum}>04</span>
+                            <span className={classes.sectionIcon}><SwapHorizRounded/></span>
+                            <Typography component={"h3"} className={classes.sectionTitle}>{t("components.conversion_rules.converting_between_pxa_and_pxs")}</Typography>
+                        </div>
+                        <Typography component={"p"} className={classes.sectionSubtitle}>{t("components.pixa_wallet_power_info_dialog.your_pxp_decides_how_much")}</Typography>
+                        <ConversionRules globalProps={globalProps}/>
+                    </div>
+                    </Fade>
+
+                    {/* ───── 05 · The serious bit ───── */}
+                    <Fade appear in={!!open} timeout={500} style={{transitionDelay: "1200ms"}}>
+                    <div className={classes.section}>
+                        <div className={classes.sectionHeader}>
+                            <span className={classes.chapterNum}>05</span>
                             <span className={classes.sectionIcon}><GavelRounded/></span>
                             <Typography component={"h3"} className={classes.sectionTitle}>{t("words.the_serious_bit")}</Typography>
                         </div>
@@ -519,10 +535,11 @@ class PixaWalletPowerInfoDialog extends React.Component {
                                     k="components.pixa_wallet_power_info_dialog.it_confers_protocol_functionality_governance_and"
                                     slots={[<span className={classes.bodyEmphasis} key="0" />]} /></Typography>
                         </div>
+                        <RestrictionRules/>
                     </div>
                     </Fade>
 
-                    <Fade appear in={!!open} timeout={500} style={{transitionDelay: "1200ms"}}>
+                    <Fade appear in={!!open} timeout={500} style={{transitionDelay: "1400ms"}}>
                     <div className={classes.footnote}>
                         {t(
                             "components.pixa_wallet_power_info_dialog.frozen_to_give_the_being_its_weight"
