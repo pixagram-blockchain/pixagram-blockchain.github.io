@@ -1478,9 +1478,9 @@ export default {
             "marketplace_unit_royalties": "Unitatea pieței și royalties",
             "pixel_art_nfts_are_priced_and_traded_in": "NFT-urile pixel art sunt evaluate și tranzacționate în PXA, iar royalties pentru creatori curg înapoi în PXA la fiecare revânzare.",
             "the_gateway_to_pxp": "Poarta către PXP",
-            "power_up_and_pxa_freezes_one_for_one": "Fă power up și PXA îngheață unu-la-unu în PXP — instant — pentru a câștiga o voce și lățime de bandă fără taxe.",
+            "power_up_and_pxa_freezes_one_for_one": "Fă power up și PXA îngheață unu-la-unu în PXP — instant — pentru a câștiga o voce, lățime de bandă fără taxe și capacitate de conversie.",
             "where_the_supra_lands": "Unde aterizează Supra",
-            "when_a_supra_settles_the_body_is_delivered": "Când o supra se decontează, corpul este livrat ca PXA în momentul execuției. PXA este locul unde conștiința se așază.",
+            "when_a_supra_settles_the_body_is_delivered": "Când o supra se decontează, la ~3,5 zile de la cererea ta, corpul este livrat ca PXA — niciodată mai mult decât valora PXS-ul tău în momentul cererii. PXA este locul unde conștiința se așază.",
             "pay_for_the_work": "Plata pentru muncă",
             "protocol_emission_reaches_authors_curators_and_witnesses_as": "Emisiunea protocolului ajunge la autori, curatori și witnesses ca PXA — rețeaua plătind pentru munca ce dă corpului puterea.",
             "it_is_earned_through_protocol_emission_not": "Este câștigat prin emisiunea protocolului, nu emis sau vândut de o companie. Deținerea lui nu e acțiune, nu e depozit și nu e o promisiune de profit; nu conferă niciun drept asupra câștigurilor sau activelor vreunei entități. Nu este promovat ca token de plată. Pentru că PXA este pur și simplu PXP în faza lichidă, același raționament FINMA de token utilitar care acoperă PXP (Nutzungs-Token, 27 martie 2025, ref. G01518211) îl acoperă și pe el — vezi fișa PXP pentru consemnarea completă.",
@@ -1501,7 +1501,8 @@ export default {
             "power_up_and_pxa_0_freezes_0": "Fă power up și PXA <0>îngheață</0> în PXP, unu-la-unu, instant. Fă power down și PXP <1>se topește</1> înapoi în PXA printr-o eliberare de treisprezece săptămâni. Aceeași substanță, două faze — împreună sunt <2>Atlasul</2>, corpul care poartă greutatea suprei.",
             "no_company_prints_pxa_the_protocol_0": "Nicio companie nu tipărește PXA. Protocolul <0>îl bate după un calendar fix, în scădere lentă</0> și îl direcționează către oamenii a căror muncă dă corpului puterea: creatorii și curatorii iau <1>partea cea mai mare</1> din fiecare bloc, restul plătind witnesses care rulează lanțul și Decentralised Pixa Fund. Simpla deținere nu câștigă nimic — <2>recompensele vin doar din muncă</2>.",
             "the_fixed_shares_of_new_emission_within": "Părțile fixe ale noii emisiuni. În cadrul conținutului, creatorii iau 60%, iar curatorii 40% — cine câștigă depinde de voturi.",
-            "pxa_is_the_liquid_equivalent_of_pxp": "PXA este echivalentul lichid al PXP — nu poartă o clasificare separată și nicio pretenție asupra Pixagram SA."
+            "pxa_is_the_liquid_equivalent_of_pxp": "PXA este echivalentul lichid al PXP — nu poartă o clasificare separată și nicio pretenție asupra Pixagram SA.",
+            "creating_pxs_burns_pxa": "Și conversiile modifică oferta de PXA: crearea de PXS arde PXA, iar conversia PXS înapoi în PXA creează PXA nou. Ca niciuna să nu se facă în grabă, lanțul le limitează pe amândouă după PXP-ul pe care îl deține contul."
         },
         "pixa_wallet_power_info_dialog": {
             "your_voice": "Vocea ta",
@@ -1536,11 +1537,14 @@ export default {
             "pxp_is_the_body_0_at_rest": "PXP este corpul, <0>în repaus</0> — <1>greutatea</1> și <2>vocea</2>.",
             "pixa_is_one_living_being_and_pxa": "Pixa este o singură ființă vie, iar PXA și PXP sunt <0>corpul</0> ei — <1>Atlasul</1>, o singură substanță în două faze. PXP este <2> faza solidă</2>: PXA înghețat 1:1 pentru a-i da ființei <3> greutate</3> (guvernanță) și lățime de bandă fără taxe. Este și balastul care orientează <4>mintea</4> — witnesses sunt aleși prin PXP în stake, deci mintea este ceva ce corpul face despre sine. Topește-l înapoi în PXA lichid oricând alegi, printr-o eliberare de treisprezece săptămâni pe care nicio parte nu o poate modifica.",
             "pxp_is_pxa_0_frozen_solid_0": "PXP este PXA <0>înghețat solid</0> — pus în stake unu-la-unu pentru a da corpului greutate și o voce. <1>Topește-l</1> și revine în PXA lichid printr-o eliberare de treisprezece săptămâni. Aceeași substanță, două faze; împreună sunt <2>Atlasul</2>.",
-            "staking_is_not_idle_it_buys_four": "Stakingul nu e lenevire. Cumpără patru lucruri — iar unul dintre ele orientează în tăcere mintea.",
+            "staking_is_not_idle_it_buys_four": "Stakingul nu e lenevire. Cumpără cinci lucruri — iar unul dintre ele orientează în tăcere mintea.",
             "unstaking_is_gradual_and_fixed_power_down": "Ieșirea din stake este graduală și fixă. Faci power down și PXP-ul tău se topește înapoi în PXA lichid în <0> treisprezece tranșe săptămânale egale</0> — vreo nouăzeci și una de zile. Ritmul e stabilit de protocol; nicio parte nu îl poate accelera sau încetini.",
             "each_week_another_equal_slice_melts_back": "În fiecare săptămână, încă o felie egală se topește înapoi în PXA lichid, așa că soldul tău devine cheltuibil într-o urcare constantă și previzibilă spre 100%. Ilustrativ pentru calendar, nu în timp real.",
             "pxp_is_a_nutzungs_token_a_utility": "PXP este un Nutzungs-Token — un token utilitar — potrivit interpretării FINMA din 27 martie 2025 (ref. G01518211).",
-            "it_confers_protocol_functionality_governance_and": "Conferă funcționalitate de protocol — guvernanță și lățime de bandă fără taxe — nu o pretenție asupra câștigurilor sau activelor Pixagram SA. Participarea la guvernanță nu e o investiție; stakingul pentru a ajuta la operarea protocolului nu e o schemă de plasament colectiv. Esențial: deținerea de PXP nu plătește <0>nicio dobândă</0> — randamentele vin doar din participare activă — postare, vot, curatoriat — niciodată din randament pasiv. Nu este mijloc de plată și nu este depozit — nu există un emitent care să datoreze rambursare, iar CISA nu se aplică."
+            "it_confers_protocol_functionality_governance_and": "Conferă funcționalitate de protocol — guvernanță și lățime de bandă fără taxe — nu o pretenție asupra câștigurilor sau activelor Pixagram SA. Participarea la guvernanță nu e o investiție; stakingul pentru a ajuta la operarea protocolului nu e o schemă de plasament colectiv. Esențial: deținerea de PXP nu plătește <0>nicio dobândă</0> — randamentele vin doar din participare activă — postare, vot, curatoriat — niciodată din randament pasiv. Nu este mijloc de plată și nu este depozit — nu există un emitent care să datoreze rambursare, iar CISA nu se aplică.",
+            "room_to_convert": "Capacitate de conversie",
+            "the_more_pxp_you_hold": "Cu cât ai mai mult PXP, cu atât poți converti mai mult între PXA și PXS în fiecare săptămână. PXP-ul nou contează imediat.",
+            "your_pxp_decides_how_much": "PXP-ul tău stabilește cât poți converti în șapte zile: din PXA în PXS de două ori mai mult decât din PXS în PXA."
         },
         "pixa_wallet_supra_info_dialog": {
             "mental_abstract": "Mental · abstract",
@@ -1563,13 +1567,13 @@ export default {
             "a_median_across_the_twenty_one_witnesses_rejects": "O mediană peste cei douăzeci și unu de witnesses respinge un raportor corupt; o mediană peste o fereastră de 84 de ore — trei zile și jumătate, eșantionată din oră în oră — respinge un vârf de moment. Scump de corupt, lent de manipulat: robust prin construcție, nu prin încredere. Fără bancă centrală, fără coș FMI, fără feed BIS.",
             "settlement": "Decontare",
             "reading_haircut": "citire × haircut",
-            "when_you_settle_the_atlas_is_delivered": "Când decontezi, Atlasul este livrat ca PXA în momentul execuției — citirea numită de Oracle, înmulțită cu haircutul în vigoare. Nicio parte nu intervine; niciun om nu semnează.",
+            "when_you_settle_the_atlas_is_delivered": "Când decontezi, Atlasul este livrat ca PXA după ~3,5 zile — citirea numită în acel moment de Oracle, înmulțită cu haircutul în vigoare, și niciodată mai mult PXA decât valora PXS-ul tău în momentul cererii. Protocolul decontează singur; niciun om nu semnează.",
             "tired_body": "Corp obosit",
             "below_3": "sub 3×",
             "below_the_floor_the_haircut_falls_linearly_toward": "Sub prag, haircutul scade liniar spre zero. Decontarea livrează strict mai puțin decât citirea — sufletul semnalând, cu sinceritate, că corpul e obosit. Onestitate, nu stabilizare.",
             "viable_corridor": "Coridor viabil",
             "3_10": "3× – 10×",
-            "reserves_sit_at_three_to_ten_times": "Rezervele stau la de trei până la de zece ori greutatea pe care mintea o numește. Haircutul este egal cu unu. Citirea este onorată integral în momentul execuției.",
+            "reserves_sit_at_three_to_ten_times": "Rezervele stau la de trei până la de zece ori greutatea pe care mintea o numește. Haircutul este egal cu unu. Citirea este onorată integral, cel mult până la valoarea pe care o avea PXS-ul tău în momentul cererii.",
             "deep_capacity": "Capacitate adâncă",
             "above_10": "peste 10×",
             "the_body_simply_has_more_capacity_than": "Corpul are pur și simplu mai multă capacitate decât îi trebuie; decontarea continuă neschimbată. Coridorul însuși poate fi modificat prin consens.",
@@ -1609,7 +1613,7 @@ export default {
             "10_capacity": "capacitate 10×",
             "delivered": "Livrat",
             "held_back_by_haircut": "Reținut de haircut",
-            "when_you_settle_the_body_is_delivered": "Când decontezi, corpul este livrat ca PXA în momentul execuției — o sumă egală cu greutatea implicată de oracle, înmulțită cu haircutul. De aceea „underlying” este cuvântul greșit: un activ-suport presupune două active separate, un lucru și un derivat pe el. Dar supra și atlasul nu sunt două lucruri. Sunt un singur corp văzut în două registre — corpul este ceea ce este; supra este ceea ce mintea spune că acel corp ar trebui să proiecteze. Conștiința nu e ceva ce corpul deține. Este corpul, treaz.",
+            "when_you_settle_the_body_is_delivered": "Când decontezi, corpul este livrat ca PXA în momentul execuției — o sumă egală cu greutatea implicată de oracle, înmulțită cu haircutul, și niciodată mai mare decât era în momentul cererii. De aceea „underlying” este cuvântul greșit: un activ-suport presupune două active separate, un lucru și un derivat pe el. Dar supra și atlasul nu sunt două lucruri. Sunt un singur corp văzut în două registre — corpul este ceea ce este; supra este ceea ce mintea spune că acel corp ar trebui să proiecteze. Conștiința nu e ceva ce corpul deține. Este corpul, treaz.",
             "no_monetary_mechanism_removes_risk_a_stablecoin_concentrates": "Niciun mecanism monetar nu elimină riscul. O monedă cu rezervă fiat îl concentrează în integritatea acelei rezerve și în solvabilitatea unui emitent. Supra mută acel risc pe volatilitatea economiei creative — varianța Atlasului — și pe integritatea consensului — soliditatea busolei de witnesses — apoi îl gestionează la vedere, prin supra-colateralizare și un haircut care nu apără, în loc să-l ascundă în spatele unui număr apărat.",
             "body_at_the_weight": "Corp la {{label}} din greutate",
             "pixa_supra_pxs": "Pixa Supra · PXS",
@@ -1649,7 +1653,9 @@ export default {
             "fiat_is_itself_a_living_being_its": "Fiatul este el însuși o ființă vie — cu propria minte, propriul corp și propriul suflet. La fel și supra, iar ea este o creatură diferită, cu organe separate, pe propriul metabolism. O monedă cu rezervă fiat este <0> strâns cuplată</0> la fiat: împarte corpul fiatului (o creanță pe rezervă) și mintea fiatului (o unitate fiat), așa că atunci când baza fiatului șovăie, șovăie și ea. Supra este <1>decuplată</1> — fără referință comună, fără colateral comun, fără transfer de valoare.",
             "two_grammars_that_dont_translate_the_words": "Două gramatici care nu se traduc. Cuvintele din stânga importă cadrul monedelor cu rezervă fiat; cuvintele din dreapta sunt singurele care descriu supra fără să o distorsioneze. Acesta e testul cel mai sigur: dacă gramatica din dreapta se potrivește, iar cea din stânga nu poate, este o supracoin.",
             "pxs_is_a_supracoin_a_category_of": "PXS este o supracoin cu referință Big Mac — o categorie de sine stătătoare, alături de cele existente.",
-            "oriented_to_an_ideal_of_purchasing_power": "Orientată spre un ideal al puterii de cumpărare, sub controlul niciunei entități; baza de colateral este <0> PXA + PXP</0>, ținută prin mecanism de protocol la de trei până la de zece ori greutatea și modificabilă doar prin consensul rețelei; oracle-ul este o rețea descentralizată, liberă de orice bancă centrală sau autoritate de clasă BIS; prețul flotează liber, apărat de nicio parte, fără a adăuga ofertă vreunui float fiat. PXS nu are <1>niciun emitent și nicio alocare pentru fondatori</1> — în afară de cele 245.098 PXS plasate o singură dată, la genesis, în Decentralised Pixa Fund, care nu are chei, ea există doar când PXA este convertit prin protocol, niciodată bătută la voință sau răscumpărată la paritate, și nu plătește dobândă. Nimic nu face referire la sistemul bancar, deci nu poartă risc bancar prin construcție."
+            "oriented_to_an_ideal_of_purchasing_power": "Orientată spre un ideal al puterii de cumpărare, sub controlul niciunei entități; baza de colateral este <0> PXA + PXP</0>, ținută prin mecanism de protocol la de trei până la de zece ori greutatea și modificabilă doar prin consensul rețelei; oracle-ul este o rețea descentralizată, liberă de orice bancă centrală sau autoritate de clasă BIS; prețul flotează liber, apărat de nicio parte, fără a adăuga ofertă vreunui float fiat. PXS nu are <1>niciun emitent și nicio alocare pentru fondatori</1> — în afară de cele 245.098 PXS plasate o singură dată, la genesis, în Decentralised Pixa Fund, care nu are chei, ea există doar când PXA este convertit prin protocol, niciodată bătută la voință sau răscumpărată la paritate, și nu plătește dobândă. Nimic nu face referire la sistemul bancar, deci nu poartă risc bancar prin construcție.",
+            "the_haircut_decides_what_it_delivers": "Haircutul stabilește cât livrează o conversie. PXP-ul tău stabilește cât poți converti, în ambele direcții.",
+            "on_the_chain_the_haircut_starts": "Acestea sunt valorile de proiectare. Pe lanțul propriu-zis, haircutul începe la aproximativ 2,3×, adică la un raport de datorie de 30%."
         },
         "pixa_wallet_keys_dialog": {
             "copy_to_clipboard": "Copiază în clipboard",
@@ -3949,7 +3955,22 @@ export default {
         "conversion_rules": {
             "each_account_converts_by_its_pxp": "În șapte zile, un cont poate crea PXS în valoare de {{created}} din PXP-ul său sau poate converti PXS în valoare de {{converted}} din PXP-ul său. O conversie de PXS nu plătește niciodată mai mult PXA decât valora PXS la început: dacă PXA scade, PXS rămas revine în cont.",
             "between_start_and_limit": "Între {{start}} și {{limit}}, cu cât oferta este mai aproape de limită, cu atât este mai mică partea din recompensele de conținut plătită în PXS. Plățile către propuneri scad în același fel și se opresc la {{limit}}.",
-            "still_waiting_at_the_hardfork": "O conversie de PXS care încă așteaptă când începe hardforkul {{hardfork}} ({{date}}) nu este plătită în PXA: PXS revine la sfârșitul celor ~3,5 zile."
+            "still_waiting_at_the_hardfork": "O conversie de PXS care încă așteaptă când începe hardforkul {{hardfork}} ({{date}}) nu este plătită în PXA: PXS revine la sfârșitul celor ~3,5 zile.",
+            "converting_between_pxa_and_pxs": "Conversia între PXA și PXS",
+            "limit_for_new_pxs": "Limita în șapte zile pentru PXS-ul nou, ca procent din valoarea PXP-ului tău",
+            "limit_for_converted_pxs": "Limita în șapte zile pentru PXS-ul convertit, ca procent din valoarea PXP-ului tău",
+            "closed_right_now": "Închis momentan",
+            "half_is_converted_at_once": "Jumătate din PXA este convertită imediat, minus o taxă de 5%. Cealaltă jumătate rămâne blocată drept colateral și revine după ~3,5 zile, ajustată la prețul din acel moment.",
+            "own_pxp_worth_more_than_your_pxs": "Propriul tău PXP, inclusiv cel pe care îl delegi altora, trebuie să valoreze mai mult decât tot PXS-ul pe care îl ai, inclusiv cel nou.",
+            "only_below_the_debt_limit": "Posibil doar cât timp raportul de datorie este sub {{limit}}. Acest raport arată cât reprezintă PXS-ul aflat în circulație din valoarea totală a PXA, PXP și PXS.",
+            "the_pxa_arrives_later": "Fără taxă. PXA sosește după ~3,5 zile, la prețul median publicat de witnesses în acel moment. Când raportul de datorie depășește 30%, haircutul reduce suma.",
+            "never_more_than_when_you_asked": "Nu primești niciodată mai mult PXA decât valora PXS-ul tău în momentul cererii. Dacă PXA scade între timp, PXS rămas revine în soldul tău.",
+            "both_ways_share_one_limit": "Ambele direcții împart o singură limită: conversia PXS în PXA o consumă de două ori mai repede. Ce ai folosit devine din nou disponibil după șapte-opt zile.",
+            "the_pxp_that_counts": "Pentru această limită contează PXP-ul tău și cel care ți-a fost delegat, dar nu și PXP-ul pe care îl delegi altora sau următoarea plată din power down. PXP-ul nou contează imediat.",
+            "without_pxp_you_can_still": "Din tot ce poți face cu PXS, doar conversia necesită PXP. Chiar și fără PXP, poți primi, păstra și trimite PXS și îl poți schimba pe PXA pe piața proprie a lanțului.",
+            "witnesses_can_restrict_an_account": "17 dintre cei 21 de witnesses pot restricționa un cont.",
+            "each_witness_publishes_two_lists": "Fiecare witness publică două liste pe care le poate citi oricine. Cât timp 17 dintre ei indică un cont pe prima listă, nicio valoare nu poate ieși din el: fără transferuri, conversii, ordine pe piață sau tranzacții cu NFT-uri. Cât timp 17 îl indică pe a doua, contul nu poate vota.",
+            "nobody_can_take_what_it_holds": "Nimeni nu poate lua ce deține contul. Contul poate în continuare să primească, să-și revendice recompensele și să facă power up sau power down pentru sine. Restricția încetează când mai puțin de 17 witnesses indică contul, cel târziu la șapte zile după aceea."
         },
         "chain_refusals": {
             "restricted_no_value_can_leave": "@{{account}} este pe lista neagră pentru transferuri ținută de witnesses: nicio valoare nu poate ieși din cont.",

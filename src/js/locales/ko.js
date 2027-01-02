@@ -1476,9 +1476,9 @@ export default {
             "marketplace_unit_royalties": "마켓의 단위와 로열티",
             "pixel_art_nfts_are_priced_and_traded_in": "픽셀 아트 NFT는 PXA로 값이 매겨지고 거래되며, 창작자 로열티는 재판매마다 PXA로 돌아옵니다.",
             "the_gateway_to_pxp": "PXP로 가는 관문",
-            "power_up_and_pxa_freezes_one_for_one": "파워 업을 하면 PXA가 일대일로 PXP로 얼어붙습니다 — 즉시 — 목소리와 수수료 없는 대역폭을 얻게 됩니다.",
+            "power_up_and_pxa_freezes_one_for_one": "파워 업을 하면 PXA가 일대일로 PXP로 얼어붙습니다 — 즉시 — 목소리와 수수료 없는 대역폭, 그리고 전환 한도를 얻게 됩니다.",
             "where_the_supra_lands": "Supra가 내려앉는 곳",
-            "when_a_supra_settles_the_body_is_delivered": "supra가 정산될 때, 몸은 실행 순간에 PXA로 전달됩니다. PXA는 의식이 내려앉아 쉬는 자리입니다.",
+            "when_a_supra_settles_the_body_is_delivered": "supra가 정산될 때, 몸은 요청한 지 약 3.5일 후에 PXA로 전달됩니다 — 요청했을 때 PXS의 가치에 해당하던 양을 절대 넘지 않습니다. PXA는 의식이 내려앉아 쉬는 자리입니다.",
             "pay_for_the_work": "일에 값을 치릅니다",
             "protocol_emission_reaches_authors_curators_and_witnesses_as": "프로토콜 발행은 저자와 큐레이터, witness에게 PXA로 전해집니다 — 몸에 힘을 주는 일에 네트워크가 값을 치르는 것입니다.",
             "it_is_earned_through_protocol_emission_not": "이것은 프로토콜 발행으로 얻는 것이며, 어떤 회사가 발행하거나 판매하지 않습니다. 보유는 지분도, 예치금도, 수익의 약속도 아니며, 어떤 주체의 수익이나 자산에 대한 권리도 주지 않습니다. 결제용 토큰으로 광고되지도 않습니다. PXA는 PXP의 유동 상태일 뿐이므로, PXP에 적용되는 것과 같은 FINMA의 유틸리티 토큰 판단(Nutzungs-Token, 2025년 3월 27일, ref. G01518211)이 그대로 적용됩니다 — 전체 기록은 PXP 시트를 보십시오.",
@@ -1499,7 +1499,8 @@ export default {
             "power_up_and_pxa_0_freezes_0": "파워 업하면 PXA가 일대일로, 즉시 PXP로 <0>응고</0>합니다. 파워 다운하면 PXP가 열세 주의 방출을 거쳐 <1>다시 액체 PXA로 돌아옵니다</1>. 같은 물질, 두 상 — 함께 <2>아틀라스</2>, supra의 무게를 지탱하는 몸입니다.",
             "no_company_prints_pxa_the_protocol_0": "어떤 회사도 PXA를 찍어내지 않습니다. 프로토콜이 <0>고정되고 서서히 줄어드는 일정에 따라 발행</0>하고, 그 일이 몸에 힘을 주는 사람들에게 보냅니다. 창작자와 큐레이터가 각 블록의 <1>가장 큰 몫</1>을 받고, 나머지는 체인을 돌리는 witness와 Decentralised Pixa Fund에 지급됩니다. 보유만으로는 아무것도 얻지 못합니다 — <2>보상은 일을 함으로써만 나옵니다</2>.",
             "the_fixed_shares_of_new_emission_within": "신규 발행의 고정 배분. 콘텐츠 안에서는 창작자가 60 %, 큐레이터가 40 %를 가져갑니다 — 누가 얻을지는 투표가 정합니다.",
-            "pxa_is_the_liquid_equivalent_of_pxp": "PXA는 PXP의 액체 등가물입니다 — 별도의 분류를 지니지 않으며, Pixagram SA에 대한 어떤 청구권도 없습니다."
+            "pxa_is_the_liquid_equivalent_of_pxp": "PXA는 PXP의 액체 등가물입니다 — 별도의 분류를 지니지 않으며, Pixagram SA에 대한 어떤 청구권도 없습니다.",
+            "creating_pxs_burns_pxa": "전환으로도 PXA 공급량이 달라집니다. PXS를 만들면 PXA가 소각되고, PXS를 다시 PXA로 전환하면 새 PXA가 만들어집니다. 어느 쪽도 급격히 일어나지 않도록, 체인은 계정이 보유한 PXP에 따라 둘 다 제한합니다."
         },
         "pixa_wallet_power_info_dialog": {
             "your_voice": "당신의 목소리",
@@ -1534,11 +1535,14 @@ export default {
             "pxp_is_the_body_0_at_rest": "PXP는 <0>멈춘</0> 몸 — <1>무게</1>이자 <2>목소리</2>입니다.",
             "pixa_is_one_living_being_and_pxa": "Pixa는 하나의 살아 있는 존재이고, PXA와 PXP는 그 <0>몸</0>입니다 — <1>아틀라스</1>, 두 상을 지닌 하나의 물질입니다. PXP는 <2> 고체 상</2>입니다. 1:1로 응고한 PXA로, 존재에 <3> 무게</3>(거버넌스)와 수수료 없는 대역을 줍니다. 또한 <4>정신</4>의 방향을 잡는 바닥짐이기도 합니다 — witness는 스테이킹된 PXP로 선출되므로, 정신은 몸이 스스로에 대해 만들어내는 것입니다. 원할 때 언제든 다시 액체 PXA로 녹이십시오. 어떤 당사자도 바꿀 수 없는 열세 주의 방출을 통해서입니다.",
             "pxp_is_pxa_0_frozen_solid_0": "PXP는 <0>단단히 응고한</0> PXA입니다 — 몸에 무게와 목소리를 주기 위해 일대일로 스테이킹된 것입니다. <1>녹이면</1> 열세 주의 방출을 거쳐 액체 PXA로 돌아옵니다. 같은 물질, 두 상. 함께 <2>아틀라스</2>입니다.",
-            "staking_is_not_idle_it_buys_four": "스테이킹은 놀고 있는 것이 아닙니다. 네 가지를 사들이며 — 그중 하나가 조용히 정신의 방향을 잡습니다.",
+            "staking_is_not_idle_it_buys_four": "스테이킹은 놀고 있는 것이 아닙니다. 다섯 가지를 사들이며 — 그중 하나가 조용히 정신의 방향을 잡습니다.",
             "unstaking_is_gradual_and_fixed_power_down": "스테이킹 해제는 점진적이고 정해져 있습니다. 파워 다운하면 PXP가 <0> 열세 번의 균등한 주간 트랜치</0>로 액체 PXA로 녹아 돌아옵니다 — 약 아흔한 날입니다. 속도는 프로토콜이 정하며, 어떤 당사자도 빠르게 하거나 늦출 수 없습니다.",
             "each_week_another_equal_slice_melts_back": "매주 또 하나의 같은 몫이 액체 PXA로 녹아 돌아오므로, 잔액은 100 %를 향해 꾸준하고 예측 가능한 오름세로 사용 가능해집니다. 일정을 보여주는 예시이며 실시간 데이터가 아닙니다.",
             "pxp_is_a_nutzungs_token_a_utility": "PXP는 2025년 3월 27일 FINMA의 해석(참조 G01518211)에 따른 Nutzungs-Token — 즉 유틸리티 토큰입니다.",
-            "it_confers_protocol_functionality_governance_and": "이것은 프로토콜 기능 — 거버넌스와 수수료 없는 대역 — 을 부여하는 것이며, Pixagram SA의 수익이나 자산에 대한 청구권이 아닙니다. 거버넌스 참여는 투자가 아니며, 프로토콜 운영을 돕기 위한 스테이킹은 집합투자 계획이 아닙니다. 무엇보다, PXP 보유는 <0>이자를 지급하지 않습니다</0> — 수익은 게시·투표·큐레이션 같은 능동적 참여에서만 생기며, 결코 수동적 이율에서 생기지 않습니다. 지급 수단도 예금도 아니며, 상환 의무를 지는 발행자가 없고 CISA는 적용되지 않습니다."
+            "it_confers_protocol_functionality_governance_and": "이것은 프로토콜 기능 — 거버넌스와 수수료 없는 대역 — 을 부여하는 것이며, Pixagram SA의 수익이나 자산에 대한 청구권이 아닙니다. 거버넌스 참여는 투자가 아니며, 프로토콜 운영을 돕기 위한 스테이킹은 집합투자 계획이 아닙니다. 무엇보다, PXP 보유는 <0>이자를 지급하지 않습니다</0> — 수익은 게시·투표·큐레이션 같은 능동적 참여에서만 생기며, 결코 수동적 이율에서 생기지 않습니다. 지급 수단도 예금도 아니며, 상환 의무를 지는 발행자가 없고 CISA는 적용되지 않습니다.",
+            "room_to_convert": "전환 한도",
+            "the_more_pxp_you_hold": "PXP를 많이 보유할수록 매주 PXA와 PXS 사이에서 더 많이 전환할 수 있습니다. 새 PXP는 바로 반영됩니다.",
+            "your_pxp_decides_how_much": "7일 동안 전환할 수 있는 양은 보유한 PXP가 정합니다. PXS로 전환할 때는 PXA로 되돌릴 때의 두 배까지 가능합니다."
         },
         "pixa_wallet_supra_info_dialog": {
             "mental_abstract": "정신적 · 추상",
@@ -1561,13 +1565,13 @@ export default {
             "a_median_across_the_twenty_one_witnesses_rejects": "21인의 witness에 걸친 중앙값은 부정한 보고자를 걸러 내고, 84시간 창 — 사흘 반을 매시간 표본 추출 — 에 걸친 중앙값은 한순간의 급등을 걸러 냅니다. 매수하기에 비싸고 조작하기에 느립니다. 신뢰가 아니라 구조에서 오는 견고함입니다. 중앙은행도, IMF 바스켓도, BIS 피드도 없습니다.",
             "settlement": "정산",
             "reading_haircut": "읽기 × 헤어컷",
-            "when_you_settle_the_atlas_is_delivered": "정산할 때 아틀라스는 실행 순간에 PXA로 전달됩니다 — Oracle이 지명한 읽기에 그때의 헤어컷을 곱한 값입니다. 개입하는 당사자도, 서명하는 사람도 없습니다.",
+            "when_you_settle_the_atlas_is_delivered": "정산하면 아틀라스는 약 3.5일 후에 PXA로 전달됩니다 — 그 시점에 Oracle이 지명하는 읽기에 그때의 헤어컷을 곱한 값이며, 요청했을 때 PXS의 가치에 해당하던 PXA의 양을 절대 넘지 않습니다. 정산은 프로토콜이 스스로 하며, 서명하는 사람은 없습니다.",
             "tired_body": "지친 몸",
             "below_3": "3× 미만",
             "below_the_floor_the_haircut_falls_linearly_toward": "바닥 아래에서는 헤어컷이 선형으로 0을 향해 떨어집니다. 정산은 읽기보다 엄밀히 적게 전달합니다 — 몸이 지쳤다는 것을 영혼이 정직하게 알리는 것입니다. 안정화가 아니라 정직함입니다.",
             "viable_corridor": "존속 가능한 회랑",
             "3_10": "3× – 10×",
-            "reserves_sit_at_three_to_ten_times": "준비는 정신이 지명한 무게의 세 배에서 열 배 사이에 있습니다. 헤어컷은 1이며, 읽기는 실행 순간에 온전히 이행됩니다.",
+            "reserves_sit_at_three_to_ten_times": "준비는 정신이 지명한 무게의 세 배에서 열 배 사이에 있습니다. 헤어컷은 1이며, 읽기는 온전히 이행되지만, 요청했을 때 PXS의 가치에 해당하던 PXA의 양을 절대 넘지 않습니다.",
             "deep_capacity": "깊은 여력",
             "above_10": "10× 초과",
             "the_body_simply_has_more_capacity_than": "몸에 필요 이상의 여력이 있을 뿐, 정산은 그대로 이어집니다. 회랑 자체도 합의로 바꿀 수 있습니다.",
@@ -1607,7 +1611,7 @@ export default {
             "10_capacity": "10× 여력",
             "delivered": "전달됨",
             "held_back_by_haircut": "헤어컷으로 유보됨",
-            "when_you_settle_the_body_is_delivered": "정산할 때 몸은 실행 순간에 PXA로 전달됩니다 — 오라클이 함의한 무게에 헤어컷을 곱한 금액입니다. 그래서 '기초자산'은 틀린 말입니다. 기초자산이라는 말은 사물과 그에 대한 파생이라는 두 개의 별도 자산을 전제하기 때문입니다. 그러나 supra와 atlas는 두 개가 아닙니다. 하나의 몸이 두 개의 층위에서 보이는 것입니다 — 몸은 있는 그대로이고, supra는 그 몸이 투영해야 한다고 정신이 말하는 바입니다. 의식은 몸이 소유하는 무엇이 아닙니다. 그것은 깨어 있는 몸입니다.",
+            "when_you_settle_the_body_is_delivered": "정산할 때 몸은 실행 순간에 PXA로 전달됩니다 — 오라클이 함의한 무게에 헤어컷을 곱한 금액이며, 요청했을 때의 금액을 절대 넘지 않습니다. 그래서 '기초자산'은 틀린 말입니다. 기초자산이라는 말은 사물과 그에 대한 파생이라는 두 개의 별도 자산을 전제하기 때문입니다. 그러나 supra와 atlas는 두 개가 아닙니다. 하나의 몸이 두 개의 층위에서 보이는 것입니다 — 몸은 있는 그대로이고, supra는 그 몸이 투영해야 한다고 정신이 말하는 바입니다. 의식은 몸이 소유하는 무엇이 아닙니다. 그것은 깨어 있는 몸입니다.",
             "no_monetary_mechanism_removes_risk_a_stablecoin_concentrates": "위험을 없애는 화폐 장치는 없습니다. 법정화폐 준비금형 코인은 위험을 그 준비금의 건전성과 발행자의 지급 능력에 몰아넣습니다. supra는 그 위험을 창작 경제의 변동성 — 아틀라스의 분산 — 과 합의의 건전성 — witness 나침반의 견실함 — 으로 옮기고, 방어된 숫자 뒤에 감추는 대신 초과담보와 아무것도 방어하지 않는 헤어컷으로 드러내 놓고 다룹니다.",
             "body_at_the_weight": "{{label}}에서의 몸 무게",
             "pixa_supra_pxs": "Pixa Supra · PXS",
@@ -1648,7 +1652,9 @@ export default {
             "fiat_is_itself_a_living_being_its": "피아트 자체도 살아 있는 존재입니다 — 그 자신의 정신과 몸과 영혼을 지녔습니다. supra도 그렇지만 다른 생물이며, 별개의 장기와 자신만의 대사를 가집니다. 법정화폐 준비금형 코인은 피아트에 <0> 단단히 결합</0>되어 있습니다. 피아트의 몸(준비금에 대한 청구권)과 피아트의 정신(피아트 단위)을 공유하므로, 피아트의 바탕이 흔들리면 함께 흔들립니다. supra는 <1>결합이 풀려</1> 있습니다 — 공유된 기준도, 공유된 담보도, 가치의 이전도 없습니다.",
             "two_grammars_that_dont_translate_the_words": "서로 번역되지 않는 두 문법입니다. 왼쪽의 말들은 법정화폐 준비금형 코인의 틀을 함께 들여옵니다. 오른쪽의 말들만이 supra를 왜곡하지 않고 서술합니다. 그것이 가장 확실한 시험입니다. 오른쪽 문법이 들어맞고 왼쪽 문법이 들어맞을 수 없다면, 그것은 supracoin입니다.",
             "pxs_is_a_supracoin_a_category_of": "PXS는 빅맥을 참조하는 supracoin입니다 — 기존 범주들 옆에 서는 그 자체의 범주입니다.",
-            "oriented_to_an_ideal_of_purchasing_power": "구매력의 이상을 향하며, 어떤 단일 주체의 통제도 받지 않습니다. 담보 기반은 <0> PXA + PXP</0>이고, 프로토콜 장치가 무게의 세 배에서 열 배로 유지하며 네트워크 합의로만 바꿀 수 있습니다. 오라클은 탈중앙 격자이며, 어떤 중앙은행이나 BIS급 당국으로부터도 자유롭습니다. 가격은 자유롭게 부동하고, 어느 당사자도 방어하지 않으며, 어떤 피아트 유통량에도 공급을 더하지 않습니다. PXS는 <1>발행자가 없고 창립자 할당분도 없습니다</1> — 제네시스에서 키 없는 Decentralised Pixa Fund에 단 한 번 마련된 245,098 PXS를 제외하면, PXA가 프로토콜을 통해 전환될 때에만 존재하고, 임의로 발행되거나 액면으로 상환되는 일이 없으며, 이자를 지급하지 않습니다. 은행 시스템을 참조하는 것이 전혀 없으므로, 구조상 은행 리스크를 지지 않습니다."
+            "oriented_to_an_ideal_of_purchasing_power": "구매력의 이상을 향하며, 어떤 단일 주체의 통제도 받지 않습니다. 담보 기반은 <0> PXA + PXP</0>이고, 프로토콜 장치가 무게의 세 배에서 열 배로 유지하며 네트워크 합의로만 바꿀 수 있습니다. 오라클은 탈중앙 격자이며, 어떤 중앙은행이나 BIS급 당국으로부터도 자유롭습니다. 가격은 자유롭게 부동하고, 어느 당사자도 방어하지 않으며, 어떤 피아트 유통량에도 공급을 더하지 않습니다. PXS는 <1>발행자가 없고 창립자 할당분도 없습니다</1> — 제네시스에서 키 없는 Decentralised Pixa Fund에 단 한 번 마련된 245,098 PXS를 제외하면, PXA가 프로토콜을 통해 전환될 때에만 존재하고, 임의로 발행되거나 액면으로 상환되는 일이 없으며, 이자를 지급하지 않습니다. 은행 시스템을 참조하는 것이 전혀 없으므로, 구조상 은행 리스크를 지지 않습니다.",
+            "the_haircut_decides_what_it_delivers": "전환으로 얼마를 받는지는 헤어컷이 정합니다. 애초에 얼마나 전환할 수 있는지는 두 방향 모두 보유한 PXP가 정합니다.",
+            "on_the_chain_the_haircut_starts": "이것은 설계상의 수치입니다. 실제 체인에서는 약 2.3×, 즉 부채 비율 30%부터 헤어컷이 작동합니다."
         },
         "pixa_wallet_keys_dialog": {
             "copy_to_clipboard": "클립보드에 복사",
@@ -3948,7 +3954,22 @@ export default {
         "conversion_rules": {
             "each_account_converts_by_its_pxp": "계정은 7일 동안 자기 PXP 가치의 {{created}}에 해당하는 PXS를 만들거나, {{converted}}에 해당하는 PXS를 전환할 수 있습니다. PXS 전환으로 지급되는 PXA는 전환을 시작할 때 그 PXS의 가치에 해당하던 양을 절대 넘지 않습니다. PXA 가격이 내리면 남은 PXS는 반환됩니다.",
             "between_start_and_limit": "{{start}}와 {{limit}} 사이에서는 공급량이 한도에 가까울수록 콘텐츠 보상 중 PXS로 지급되는 부분이 작아집니다. 제안에 대한 지급도 같은 방식으로 줄어들며 {{limit}}에서 중단됩니다.",
-            "still_waiting_at_the_hardfork": "하드포크 {{hardfork}} 시작 시점({{date}})에 아직 대기 중인 PXS 전환은 PXA로 지급되지 않습니다. PXS는 약 3.5일의 기간이 끝나면 반환됩니다."
+            "still_waiting_at_the_hardfork": "하드포크 {{hardfork}} 시작 시점({{date}})에 아직 대기 중인 PXS 전환은 PXA로 지급되지 않습니다. PXS는 약 3.5일의 기간이 끝나면 반환됩니다.",
+            "converting_between_pxa_and_pxs": "PXA와 PXS 사이의 전환",
+            "limit_for_new_pxs": "7일 동안 새로 만드는 PXS의 한도, 보유한 PXP 가치 대비",
+            "limit_for_converted_pxs": "7일 동안 전환하는 PXS의 한도, 보유한 PXP 가치 대비",
+            "closed_right_now": "현재 중단됨",
+            "half_is_converted_at_once": "PXA의 절반이 바로 전환되며 5% 수수료가 차감됩니다. 나머지 절반은 담보로 잠겼다가 약 3.5일 후 그때의 가격에 맞춰 조정되어 반환됩니다.",
+            "own_pxp_worth_more_than_your_pxs": "본인의 PXP(다른 사람에게 위임한 것 포함)의 가치는 새 PXS를 포함해 보유한 모든 PXS의 가치보다 커야 합니다.",
+            "only_below_the_debt_limit": "부채 비율이 {{limit}} 미만일 때만 가능합니다. 부채 비율은 유통 중인 PXS가 PXA, PXP, PXS 전체의 가치에서 차지하는 비율입니다.",
+            "the_pxa_arrives_later": "수수료가 없습니다. PXA는 약 3.5일 후 그 시점의 witness 중앙값 가격으로 도착합니다. 부채 비율이 30%를 넘으면 헤어컷 때문에 도착하는 양이 줄어듭니다.",
+            "never_more_than_when_you_asked": "받는 PXA는 전환을 요청했을 때 PXS의 가치에 해당하던 양을 절대 넘지 않습니다. 그사이 PXA 가격이 내리면 남은 PXS는 반환됩니다.",
+            "both_ways_share_one_limit": "두 방향이 하나의 한도를 함께 씁니다. PXS를 PXA로 전환하면 한도가 두 배 빨리 줄어듭니다. 사용한 한도는 7~8일 후 다시 쓸 수 있게 됩니다.",
+            "the_pxp_that_counts": "이 한도에는 본인의 PXP와 본인에게 위임된 PXP가 반영됩니다. 다른 사람에게 위임한 PXP와 파워 다운의 다음 지급분은 반영되지 않습니다. 새 PXP는 바로 반영됩니다.",
+            "without_pxp_you_can_still": "PXS로 할 수 있는 일 중 PXP가 필요한 것은 전환뿐입니다. PXP가 없어도 PXS를 받고, 보유하고, 보낼 수 있으며, 체인 자체 시장에서 PXA와 거래할 수도 있습니다.",
+            "witnesses_can_restrict_an_account": "witness 21명 중 17명이 모이면 계정을 제한할 수 있습니다.",
+            "each_witness_publishes_two_lists": "각 witness는 누구나 읽을 수 있는 목록 두 개를 게시합니다. 17명이 첫 번째 목록에서 같은 계정을 지정하는 동안에는 그 계정에서 자산을 내보낼 수 없습니다. 전송, 전환, 시장 주문, NFT 거래가 모두 불가능합니다. 17명이 두 번째 목록에서 지정하는 동안에는 그 계정이 투표할 수 없습니다.",
+            "nobody_can_take_what_it_holds": "계정이 보유한 것은 아무도 가져갈 수 없습니다. 제한된 동안에도 자산을 받고, 보상을 수령하고, 자기 계정을 위해 파워 업이나 파워 다운을 할 수 있습니다. 계정을 지정한 witness가 17명 미만이 되면 제한은 늦어도 그로부터 7일 후에 끝납니다."
         },
         "chain_refusals": {
             "restricted_no_value_can_leave": "@{{account}} 계정은 witness의 전송 블랙리스트에 올라 있어 자산을 내보낼 수 없습니다.",

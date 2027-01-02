@@ -1475,9 +1475,9 @@ export default {
             "marketplace_unit_royalties": "Markkinapaikan yksikkö ja rojaltit",
             "pixel_art_nfts_are_priced_and_traded_in": "Pikselitaide-NFT:t hinnoitellaan ja niillä käydään kauppaa PXA:ssa, ja tekijärojaltit virtaavat takaisin PXA:na jokaisesta jälleenmyynnistä.",
             "the_gateway_to_pxp": "Portti PXP:hen",
-            "power_up_and_pxa_freezes_one_for_one": "Tee power up, ja PXA jäätyy yksi yhteen PXP:ksi — välittömästi — antaen äänen ja maksuttoman kaistan.",
+            "power_up_and_pxa_freezes_one_for_one": "Tee power up, ja PXA jäätyy yksi yhteen PXP:ksi — välittömästi — antaen äänen, maksuttoman kaistan ja muuntovaran.",
             "where_the_supra_lands": "Mihin supra laskeutuu",
-            "when_a_supra_settles_the_body_is_delivered": "Kun supra selvittyy, keho toimitetaan PXA:na toteutushetkellä. PXA on paikka, johon tietoisuus asettuu lepoon.",
+            "when_a_supra_settles_the_body_is_delivered": "Kun supra selvittyy, ~3,5 päivän kuluttua pyynnöstäsi, keho toimitetaan PXA:na — ei koskaan enempää kuin PXS:si arvo oli pyyntöhetkellä. PXA on paikka, johon tietoisuus asettuu lepoon.",
             "pay_for_the_work": "Maksu työstä",
             "protocol_emission_reaches_authors_curators_and_witnesses_as": "Protokollan emissio saavuttaa tekijät, kuraattorit ja witnessit PXA:na — verkko maksaa työstä, joka antaa keholle sen voiman.",
             "it_is_earned_through_protocol_emission_not": "Se ansaitaan protokollan emission kautta, ei yhtiön liikkeeseen laskemana tai myymänä. Sen hallussapito ei ole osakkuutta, ei talletus eikä lupaus voitosta; se ei anna oikeutta minkään tahon tuloihin tai varoihin. Sitä ei markkinoida maksutokenina. Koska PXA on yksinkertaisesti PXP nestemäisessä olomuodossaan, sama FINMAn utility-token-tulkinta, joka kattaa PXP:n (Nutzungs-Token, 27.3.2025, viite G01518211), kattaa myös sen — katso koko aineisto PXP:n tietosivulta.",
@@ -1498,7 +1498,8 @@ export default {
             "power_up_and_pxa_0_freezes_0": "Tee power up, niin PXA <0>jäätyy</0> PXP:ksi, yksi yhteen, välittömästi. Tee power down, niin PXP <1>sulaa</1> takaisin PXA:ksi kolmentoista viikon vapautusaikataululla. Sama aine, kaksi olomuotoa — yhdessä ne ovat <2>Atlas</2>, keho joka kantaa supran painon.",
             "no_company_prints_pxa_the_protocol_0": "Mikään yhtiö ei paina PXA:ta. Protokolla <0>lyö sitä kiinteällä, hitaasti laskevalla aikataululla</0> ja ohjaa sen ihmisille, joiden työ antaa keholle sen voiman: tekijät ja kuraattorit saavat <1>suurimman osuuden</1> jokaisesta lohkosta, ja loput maksetaan ketjua pyörittäville witnesseille ja hajautetulle Pixa-rahastolle. Pelkkä hallussapito ei ansaitse mitään — <2>palkkiot tulevat vain työn tekemisestä</2>.",
             "the_fixed_shares_of_new_emission_within": "Uuden emission kiinteät osuudet. Sisällön sisällä tekijät saavat 60 % ja kuraattorit 40 % — kuka ansaitsee, riippuu äänistä.",
-            "pxa_is_the_liquid_equivalent_of_pxp": "PXA on PXP:n likvidi vastine — sillä ei ole erillistä luokitusta eikä vaadetta Pixagram SA:han."
+            "pxa_is_the_liquid_equivalent_of_pxp": "PXA on PXP:n likvidi vastine — sillä ei ole erillistä luokitusta eikä vaadetta Pixagram SA:han.",
+            "creating_pxs_burns_pxa": "Myös muunnot muuttavat PXA-tarjontaa: PXS:n luominen polttaa PXA:ta, ja PXS:n muuntaminen takaisin luo uutta PXA:ta. Jotta kumpikaan ei tapahtuisi liian nopeasti, ketju rajoittaa molempia sen mukaan, paljonko PXP:tä tilillä on."
         },
         "pixa_wallet_power_info_dialog": {
             "your_voice": "Äänesi",
@@ -1533,11 +1534,14 @@ export default {
             "pxp_is_the_body_0_at_rest": "PXP on keho, <0>levossa</0> — <1>paino</1> ja <2>ääni</2>.",
             "pixa_is_one_living_being_and_pxa": "Pixa on yksi elävä olento, ja PXA & PXP ovat sen <0>keho</0> — <1>Atlas</1>, yksi aine kahdessa olomuodossa. PXP on <2> kiinteä olomuoto</2>: PXA jäädytettynä 1:1 antamaan olennolle <3> painoa</3> (hallinto) ja maksutonta kaistaa. Se on myös painolasti, joka suuntaa <4>mielen</4> — witnessit valitaan steikatulla PXP:llä, joten mieli on jotakin, minkä keho muodostaa itsestään. Sulata se takaisin nestemäiseksi PXA:ksi milloin tahansa haluat, kolmentoista viikon vapautusaikataululla, jota mikään taho ei voi muuttaa.",
             "pxp_is_pxa_0_frozen_solid_0": "PXP on PXA <0>jäätyneenä kiinteäksi</0> — steikattuna yksi yhteen antamaan keholle painon ja äänen. <1>Sulata</1> se, niin se palaa nestemäiseksi PXA:ksi kolmentoista viikon vapautusaikataululla. Sama aine, kaksi olomuotoa; yhdessä ne ovat <2>Atlas</2>.",
-            "staking_is_not_idle_it_buys_four": "Steikkaus ei ole joutilaisuutta. Sillä saa neljä asiaa — ja yksi niistä suuntaa hiljaa mielen.",
+            "staking_is_not_idle_it_buys_four": "Steikkaus ei ole joutilaisuutta. Sillä saa viisi asiaa — ja yksi niistä suuntaa hiljaa mielen.",
             "unstaking_is_gradual_and_fixed_power_down": "Steikkauksen purku on asteittainen ja kiinteä. Tee power down, niin PXP:si sulaa takaisin nestemäiseksi PXA:ksi <0> kolmessatoista yhtä suuressa viikkoerässä</0> — noin yhdeksässäkymmenessäyhdessä päivässä. Vauhdin määrää protokolla; mikään taho ei voi nopeuttaa tai hidastaa sitä.",
             "each_week_another_equal_slice_melts_back": "Joka viikko jälleen yksi yhtä suuri siivu sulaa takaisin nestemäiseksi PXA:ksi, joten saldosi muuttuu käytettäväksi tasaisella, ennustettavalla nousulla kohti 100 %:a. Havainnollistaa aikataulua, ei reaaliaikainen.",
             "pxp_is_a_nutzungs_token_a_utility": "PXP on Nutzungs-Token — utility-token — FINMAn 27.3.2025 antaman tulkinnan mukaan (viite G01518211).",
-            "it_confers_protocol_functionality_governance_and": "Se antaa protokollatoiminnallisuutta — hallintoa ja maksutonta kaistaa — ei vaadetta Pixagram SA:n tuloihin tai varoihin. Hallintoon osallistuminen ei ole sijoitus; steikkaus protokollan toiminnan tueksi ei ole yhteissijoitusjärjestely. Ratkaisevaa on, että PXP:n hallussapito ei maksa <0>korkoa</0>: tuotot tulevat vain aktiivisesta osallistumisesta — julkaisemisesta, äänestämisestä, kuratoinnista — eivät koskaan passiivisesta tuotosta. Se ei ole maksuväline eikä talletus — ei ole liikkeeseenlaskijaa, joka olisi velvollinen takaisinmaksuun, eikä CISA sovellu."
+            "it_confers_protocol_functionality_governance_and": "Se antaa protokollatoiminnallisuutta — hallintoa ja maksutonta kaistaa — ei vaadetta Pixagram SA:n tuloihin tai varoihin. Hallintoon osallistuminen ei ole sijoitus; steikkaus protokollan toiminnan tueksi ei ole yhteissijoitusjärjestely. Ratkaisevaa on, että PXP:n hallussapito ei maksa <0>korkoa</0>: tuotot tulevat vain aktiivisesta osallistumisesta — julkaisemisesta, äänestämisestä, kuratoinnista — eivät koskaan passiivisesta tuotosta. Se ei ole maksuväline eikä talletus — ei ole liikkeeseenlaskijaa, joka olisi velvollinen takaisinmaksuun, eikä CISA sovellu.",
+            "room_to_convert": "Muuntovara",
+            "the_more_pxp_you_hold": "Mitä enemmän PXP:tä sinulla on, sitä enemmän voit muuntaa PXA:n ja PXS:n välillä joka viikko. Uusi PXP lasketaan mukaan heti.",
+            "your_pxp_decides_how_much": "PXP:si ratkaisee, kuinka paljon voit muuntaa seitsemässä päivässä: PXA:sta PXS:ksi kaksi kertaa niin paljon kuin toiseen suuntaan."
         },
         "pixa_wallet_supra_info_dialog": {
             "mental_abstract": "Mentaalinen · abstrakti",
@@ -1560,13 +1564,13 @@ export default {
             "a_median_across_the_twenty_one_witnesses_rejects": "Mediaani kahdenkymmenenyhden witnessin yli hylkää korruptoituneen raportoijan; mediaani 84 tunnin ikkunan yli — kolme ja puoli päivää, tunneittain näytteistettynä — hylkää hetkellisen piikin. Kallis korruptoida, hidas manipuloida: vankka rakenteeltaan, ei luottamuksen varassa. Ei keskuspankkia, ei IMF-koria, ei BIS-syötettä.",
             "settlement": "Selvitys",
             "reading_haircut": "lukema × arvonleikkaus",
-            "when_you_settle_the_atlas_is_delivered": "Kun selvität, Atlas toimitetaan PXA:na toteutushetkellä — Oraclen nimeämä lukema kerrottuna vallitsevalla arvonleikkauksella. Mikään taho ei puutu asiaan; kukaan ihminen ei allekirjoita.",
+            "when_you_settle_the_atlas_is_delivered": "Kun selvität, Atlas toimitetaan PXA:na ~3,5 päivän kuluttua — Oraclen silloin nimeämä lukema kerrottuna vallitsevalla arvonleikkauksella, eikä koskaan enempää PXA:ta kuin PXS:si arvo oli pyyntöhetkellä. Protokolla hoitaa selvityksen itse; kukaan ihminen ei allekirjoita.",
             "tired_body": "Väsynyt keho",
             "below_3": "alle 3×",
             "below_the_floor_the_haircut_falls_linearly_toward": "Lattian alapuolella arvonleikkaus laskee lineaarisesti kohti nollaa. Selvitys toimittaa tiukasti vähemmän kuin lukeman — sielu viestii totuudenmukaisesti, että keho on väsynyt. Rehellisyyttä, ei vakauttamista.",
             "viable_corridor": "Elinkelpoinen käytävä",
             "3_10": "3× – 10×",
-            "reserves_sit_at_three_to_ten_times": "Reservit ovat kolmesta kymmeneen kertaa mielen nimeämä paino. Arvonleikkaus on yksi. Lukema kunnioitetaan täysimääräisesti toteutushetkellä.",
+            "reserves_sit_at_three_to_ten_times": "Reservit ovat kolmesta kymmeneen kertaa mielen nimeämä paino. Arvonleikkaus on yksi. Lukema kunnioitetaan täysimääräisesti, kuitenkin enintään siihen arvoon asti, joka PXS:lläsi oli pyyntöhetkellä.",
             "deep_capacity": "Syvä kapasiteetti",
             "above_10": "yli 10×",
             "the_body_simply_has_more_capacity_than": "Keholla on yksinkertaisesti enemmän kapasiteettia kuin se tarvitsee; selvitys jatkuu muuttumattomana. Käytävä itsessään on muutettavissa konsensuksella.",
@@ -1606,7 +1610,7 @@ export default {
             "10_capacity": "10× kapasiteetti",
             "delivered": "Toimitettu",
             "held_back_by_haircut": "Arvonleikkauksen pidättämä",
-            "when_you_settle_the_body_is_delivered": "Kun selvität, keho toimitetaan PXA:na toteutushetkellä — määrä, joka vastaa oraakkelin implikoimaa painoa kerrottuna arvonleikkauksella. Siksi ”kohde-etuus” on väärä sana: kohde-etuus edellyttää kahta erillistä omaisuuserää, asiaa ja siihen perustuvaa johdannaista. Mutta supra ja atlas eivät ole kaksi asiaa. Ne ovat yksi keho nähtynä kahdessa rekisterissä — keho on mitä se on; supra on se, mitä mieli sanoo kehon tulevan projisoida. Tietoisuus ei ole jotakin, minkä keho omistaa. Se on keho, hereillä.",
+            "when_you_settle_the_body_is_delivered": "Kun selvität, keho toimitetaan PXA:na toteutushetkellä — määrä, joka vastaa oraakkelin implikoimaa painoa kerrottuna arvonleikkauksella, eikä koskaan enempää kuin se oli pyyntöhetkellä. Siksi ”kohde-etuus” on väärä sana: kohde-etuus edellyttää kahta erillistä omaisuuserää, asiaa ja siihen perustuvaa johdannaista. Mutta supra ja atlas eivät ole kaksi asiaa. Ne ovat yksi keho nähtynä kahdessa rekisterissä — keho on mitä se on; supra on se, mitä mieli sanoo kehon tulevan projisoida. Tietoisuus ei ole jotakin, minkä keho omistaa. Se on keho, hereillä.",
             "no_monetary_mechanism_removes_risk_a_stablecoin_concentrates": "Mikään rahamekanismi ei poista riskiä. Fiat-reservikolikko keskittää sen tuon reservin eheyteen ja liikkeeseenlaskijan maksukykyyn. Supra siirtää tuon riskin luovan talouden volatiliteettiin — Atlaksen varianssiin — ja konsensuksen eheyteen — witness-kompassin luotettavuuteen — ja hallitsee sitä sitten avoimesti ylivakuudellisuuden ja puolustamattoman arvonleikkauksen kautta sen sijaan, että naamioisi sen puolustetun luvun taakse.",
             "body_at_the_weight": "Keho {{label}} painosta",
             "pixa_supra_pxs": "Pixa Supra · PXS",
@@ -1646,7 +1650,9 @@ export default {
             "fiat_is_itself_a_living_being_its": "Fiat on itsekin elävä olento — sillä on oma mielensä, kehonsa ja sielunsa. Niin on supralla, ja se on eri olento, erilliset elimet, oma aineenvaihduntansa. Fiat-reservikolikko on <0> tiukasti kytketty</0> fiatiin: se jakaa fiatin kehon (reservivaateen) ja fiatin mielen (fiat-yksikön), joten kun fiatin perusta horjuu, se horjuu myös. Supra on <1>irtikytketty</1> — ei jaettua viitettä, ei jaettua vakuutta, ei arvonsiirtoa.",
             "two_grammars_that_dont_translate_the_words": "Kaksi kielioppia, jotka eivät käänny toisikseen. Vasemman puolen sanat tuovat mukanaan fiat-reservikolikoiden kehyksen; oikean puolen sanat ovat ainoat, jotka kuvaavat supraa vääristämättä sitä. Se on varmin testi: jos oikeanpuoleinen kielioppi sopii eikä vasen voi, kyseessä on supracoin.",
             "pxs_is_a_supracoin_a_category_of": "PXS on Big Mac -viitteinen supracoin — oma kategoriansa, olemassa olevien rinnalla.",
-            "oriented_to_an_ideal_of_purchasing_power": "Suunnattu ostovoiman ihanteeseen, ei minkään yksittäisen tahon hallinnassa; vakuuspohja on <0> PXA + PXP</0>, jota protokollamekanismi pitää kolmesta kymmeneen kertaa painon suuruisena ja jota voi muuttaa vain verkon konsensuksella; oraakkeli on hajautettu hila, vapaa kaikista keskuspankeista ja BIS-luokan auktoriteeteista; hinta kelluu vapaasti, kenenkään puolustamatta, lisäämättä tarjontaa mihinkään fiat-kantaan. PXS:llä <1>ei ole liikkeeseenlaskijaa eikä perustajaosuutta</1> — genesiksessä kerran avaimettomaan hajautettuun Pixa-rahastoon kylvettyjen 245 098 PXS:n lisäksi se syntyy vain, kun PXA muunnetaan protokollan kautta, sitä ei koskaan lyödä mielivaltaisesti eikä lunasteta nimellisarvoon, eikä se maksa korkoa. Mikään ei viittaa pankkijärjestelmään, joten se ei rakenteensa puolesta kanna pankkiriskiä."
+            "oriented_to_an_ideal_of_purchasing_power": "Suunnattu ostovoiman ihanteeseen, ei minkään yksittäisen tahon hallinnassa; vakuuspohja on <0> PXA + PXP</0>, jota protokollamekanismi pitää kolmesta kymmeneen kertaa painon suuruisena ja jota voi muuttaa vain verkon konsensuksella; oraakkeli on hajautettu hila, vapaa kaikista keskuspankeista ja BIS-luokan auktoriteeteista; hinta kelluu vapaasti, kenenkään puolustamatta, lisäämättä tarjontaa mihinkään fiat-kantaan. PXS:llä <1>ei ole liikkeeseenlaskijaa eikä perustajaosuutta</1> — genesiksessä kerran avaimettomaan hajautettuun Pixa-rahastoon kylvettyjen 245 098 PXS:n lisäksi se syntyy vain, kun PXA muunnetaan protokollan kautta, sitä ei koskaan lyödä mielivaltaisesti eikä lunasteta nimellisarvoon, eikä se maksa korkoa. Mikään ei viittaa pankkijärjestelmään, joten se ei rakenteensa puolesta kanna pankkiriskiä.",
+            "the_haircut_decides_what_it_delivers": "Arvonleikkaus ratkaisee, paljonko muunnosta saa. PXP:si ratkaisee, paljonko voit ylipäätään muuntaa, kumpaankin suuntaan.",
+            "on_the_chain_the_haircut_starts": "Nämä luvut ovat järjestelmän suunnitteluarvoja. Itse ketjussa arvonleikkaus alkaa noin 2,3×:n kohdalla, kun velkasuhde on 30 %."
         },
         "pixa_wallet_keys_dialog": {
             "copy_to_clipboard": "Kopioi leikepöydälle",
@@ -3946,7 +3952,22 @@ export default {
         "conversion_rules": {
             "each_account_converts_by_its_pxp": "Seitsemässä päivässä tili voi luoda PXS:ää, jonka arvo on {{created}} tilin PXP:n arvosta, tai muuntaa PXS:ää, jonka arvo on {{converted}} siitä. PXS:n muunnosta ei koskaan saa enempää PXA:ta kuin PXS:n arvo oli muunnon alkaessa: jos PXA:n hinta laskee, yli jäävä PXS palautuu.",
             "between_start_and_limit": "{{start}}:n ja {{limit}}:n välillä pätee: mitä lähempänä rajaa tarjonta on, sitä pienempi osa sisältöpalkkioista maksetaan PXS:nä. Ehdotuksille maksettavat summat pienenevät samalla tavalla, ja maksaminen loppuu {{limit}}:n kohdalla.",
-            "still_waiting_at_the_hardfork": "PXS:n muunnosta, joka odottaa yhä hardforkin {{hardfork}} alkaessa ({{date}}), ei makseta PXA:na: PXS palautuu, kun muunnoksen ~3,5 päivää ovat kuluneet."
+            "still_waiting_at_the_hardfork": "PXS:n muunnosta, joka odottaa yhä hardforkin {{hardfork}} alkaessa ({{date}}), ei makseta PXA:na: PXS palautuu, kun muunnoksen ~3,5 päivää ovat kuluneet.",
+            "converting_between_pxa_and_pxs": "Muuntaminen PXA:n ja PXS:n välillä",
+            "limit_for_new_pxs": "Seitsemän päivän raja uudelle PXS:lle, osuutena PXP:si arvosta",
+            "limit_for_converted_pxs": "Seitsemän päivän raja muunnettavalle PXS:lle, osuutena PXP:si arvosta",
+            "closed_right_now": "Suljettu juuri nyt",
+            "half_is_converted_at_once": "Puolet PXA:sta muunnetaan heti 5 %:n maksua vastaan. Toinen puoli pysyy lukittuna vakuutena ja palautuu ~3,5 päivän kuluttua palautushetken hinnan mukaan.",
+            "own_pxp_worth_more_than_your_pxs": "Oman PXP:si arvon on oltava suurempi kuin kaiken hallussasi olevan PXS:n arvon, uusi PXS mukaan lukien. Myös muille delegoimasi PXP lasketaan omaksesi.",
+            "only_below_the_debt_limit": "Mahdollista vain, kun velkasuhde on alle {{limit}}. Se on liikkeessä olevan PXS:n osuus kaiken PXA:n, PXP:n ja PXS:n arvosta.",
+            "the_pxa_arrives_later": "Ei maksua. PXA saapuu ~3,5 päivän kuluttua witnessien sen hetken mediaanihintaan. Kun velkasuhde on yli 30 %, arvonleikkaus pienentää määrää.",
+            "never_more_than_when_you_asked": "Et koskaan saa enempää PXA:ta kuin PXS:si arvo oli pyyntöhetkellä. Jos PXA:n hinta laskee sillä välin, yli jäävä PXS palautuu.",
+            "both_ways_share_one_limit": "Molemmilla suunnilla on yhteinen raja: PXS:n muuntaminen PXA:ksi kuluttaa sitä kaksi kertaa niin nopeasti. Käyttämäsi osuus vapautuu jälleen seitsemän–kahdeksan päivän kuluttua.",
+            "the_pxp_that_counts": "Tähän rajaan lasketaan oma PXP:si ja sinulle delegoitu PXP, mutta ei muille delegoimaasi PXP:tä eikä power downisi seuraavaa maksuerää. Uusi PXP lasketaan mukaan heti.",
+            "without_pxp_you_can_still": "Kaikesta, mitä voit tehdä PXS:llä, vain muuntaminen vaatii PXP:tä. Ilman PXP:täkin voit vastaanottaa, pitää hallussasi ja lähettää PXS:ää sekä vaihtaa sitä PXA:han ketjun omilla markkinoilla.",
+            "witnesses_can_restrict_an_account": "17 witnessiä 21:stä voi rajoittaa tiliä.",
+            "each_witness_publishes_two_lists": "Jokainen witness julkaisee kaksi listaa, jotka kuka tahansa voi lukea. Niin kauan kuin 17 heistä nimeää tilin ensimmäisellä listalla, tililtä ei voi siirtää mitään arvoa pois: ei siirtoja, muuntoja, markkinatoimeksiantoja eikä NFT-kauppoja. Niin kauan kuin 17 nimeää sen toisella listalla, se ei voi äänestää.",
+            "nobody_can_take_what_it_holds": "Kukaan ei voi viedä sitä, mitä tilillä on. Tili voi yhä vastaanottaa, lunastaa palkkionsa ja tehdä power upin tai power downin itselleen. Kun alle 17 witnessiä nimeää tilin, rajoitus päättyy viimeistään seitsemän päivän kuluttua siitä."
         },
         "chain_refusals": {
             "restricted_no_value_can_leave": "@{{account}} on witnessien siirtoestolistalla: tililtä ei voi siirtää mitään arvoa pois.",

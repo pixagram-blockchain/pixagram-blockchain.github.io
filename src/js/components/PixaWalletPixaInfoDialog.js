@@ -36,6 +36,7 @@ import { T } from "../utils/T";
 import { t } from "../utils/text";
 
 import { withLanguage } from "../utils/withLanguage";
+import { ConversionRules, RestrictionRules } from "./CurrencyRules";
 // Heading font stack. Body copy inherits the app's normative font.
 const TITLE_FONT = '"Industry Book", "Normative Pro", sans-serif';
 
@@ -309,7 +310,7 @@ class PixaWalletPixaInfoDialog extends React.Component {
     };
 
     render() {
-        const {classes, open} = this.props;
+        const {classes, open, globalProps} = this.props;
         const active = "body";
 
         const card = (
@@ -502,11 +503,24 @@ class PixaWalletPixaInfoDialog extends React.Component {
                     </div>
                     </Fade>
 
-                    {/* ───── 04 · The serious bit ───── */}
+                    {/* ───── 04 · Converting ───── */}
                     <Fade appear in={!!open} timeout={500} style={{transitionDelay: "1000ms"}}>
                     <div className={classes.section}>
                         <div className={classes.sectionHeader}>
                             <span className={classes.chapterNum}>04</span>
+                            <span className={classes.sectionIcon}><SwapHorizRounded/></span>
+                            <Typography component={"h3"} className={classes.sectionTitle}>{t("components.conversion_rules.converting_between_pxa_and_pxs")}</Typography>
+                        </div>
+                        <Typography component={"p"} className={classes.sectionSubtitle}>{t("components.pixa_wallet_pixa_info_dialog.creating_pxs_burns_pxa")}</Typography>
+                        <ConversionRules globalProps={globalProps}/>
+                    </div>
+                    </Fade>
+
+                    {/* ───── 05 · The serious bit ───── */}
+                    <Fade appear in={!!open} timeout={500} style={{transitionDelay: "1200ms"}}>
+                    <div className={classes.section}>
+                        <div className={classes.sectionHeader}>
+                            <span className={classes.chapterNum}>05</span>
                             <span className={classes.sectionIcon}><GavelRounded/></span>
                             <Typography component={"h3"} className={classes.sectionTitle}>{t("words.the_serious_bit")}</Typography>
                         </div>
@@ -521,10 +535,11 @@ class PixaWalletPixaInfoDialog extends React.Component {
                                 {t("components.pixa_wallet_pixa_info_dialog.it_is_earned_through_protocol_emission_not")}
                             </Typography>
                         </div>
+                        <RestrictionRules/>
                     </div>
                     </Fade>
 
-                    <Fade appear in={!!open} timeout={500} style={{transitionDelay: "1200ms"}}>
+                    <Fade appear in={!!open} timeout={500} style={{transitionDelay: "1400ms"}}>
                     <div className={classes.footnote}>
                         {t(
                             "components.pixa_wallet_pixa_info_dialog.liquid_to_move_solid_to_govern_one"

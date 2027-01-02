@@ -1475,9 +1475,9 @@ export default {
             "marketplace_unit_royalties": "Markedspladsens enhed & royalties",
             "pixel_art_nfts_are_priced_and_traded_in": "Pixel art-NFT'er prissættes og handles i PXA, og skaber-royalties strømmer tilbage i PXA ved hvert videresalg.",
             "the_gateway_to_pxp": "Porten til PXP",
-            "power_up_and_pxa_freezes_one_for_one": "Lav power up, og PXA størkner én til én til PXP — øjeblikkeligt — for at få en stemme og gebyrfri båndbredde.",
+            "power_up_and_pxa_freezes_one_for_one": "Lav power up, og PXA størkner én til én til PXP — øjeblikkeligt — for at få en stemme, gebyrfri båndbredde og råderum til at konvertere.",
             "where_the_supra_lands": "Hvor Supraen lander",
-            "when_a_supra_settles_the_body_is_delivered": "Når en supra afvikles, leveres kroppen som PXA i udførelsesøjeblikket. PXA er der, hvor bevidstheden falder til ro.",
+            "when_a_supra_settles_the_body_is_delivered": "Når en supra afvikles, ~3,5 dage efter at du bad om det, leveres kroppen som PXA — aldrig mere, end din PXS var værd, da du bad om det. PXA er der, hvor bevidstheden falder til ro.",
             "pay_for_the_work": "Betaling for arbejdet",
             "protocol_emission_reaches_authors_curators_and_witnesses_as": "Protokollens emission når forfattere, kuratorer og witnesses som PXA — netværket betaler for det arbejde, der giver kroppen dens styrke.",
             "it_is_earned_through_protocol_emission_not": "Den optjenes gennem protokollens emission og hverken udstedes eller sælges af et selskab. At eje den er ikke en ejerandel, ikke et indskud og ikke et løfte om gevinst; den giver ingen ret til nogen enheds indtjening eller aktiver. Den markedsføres ikke som betalingstoken. Fordi PXA blot er PXP i sin flydende fase, dækker den samme FINMA-utility-token-vurdering, som gælder PXP (Nutzungs-Token, 27. marts 2025, ref. G01518211), også den — se PXP-arket for den fulde dokumentation.",
@@ -1498,7 +1498,8 @@ export default {
             "power_up_and_pxa_0_freezes_0": "Lav power up, og PXA <0>størkner</0> til PXP, én til én, øjeblikkeligt. Lav power down, og PXP <1>smelter</1> tilbage til PXA over en frigivelse på tretten uger. Samme stof, to faser — sammen er de <2>Atlas</2>, kroppen, der bærer supraens vægt.",
             "no_company_prints_pxa_the_protocol_0": "Intet selskab trykker PXA. Protokollen <0>præger den efter en fast, langsomt faldende plan</0> og leder den til de mennesker, hvis arbejde giver kroppen dens styrke: skabere og kuratorer tager den <1>største andel</1> af hver blok, mens resten betaler de witnesses, der driver chainen, og Decentralised Pixa Fund. At eje alene tjener intet — <2>belønninger kommer kun af udført arbejde</2>.",
             "the_fixed_shares_of_new_emission_within": "De faste andele af ny emission. Inden for indhold tager skabere 60 % og kuratorer 40 % — hvem der tjener, afgøres af stemmerne.",
-            "pxa_is_the_liquid_equivalent_of_pxp": "PXA er den flydende pendant til PXP — den bærer ingen særskilt klassifikation og intet krav på Pixagram SA."
+            "pxa_is_the_liquid_equivalent_of_pxp": "PXA er den flydende pendant til PXP — den bærer ingen særskilt klassifikation og intet krav på Pixagram SA.",
+            "creating_pxs_burns_pxa": "Også konverteringer ændrer PXA-udbuddet: når der skabes PXS, brændes PXA, og når PXS konverteres tilbage, skabes der ny PXA. For at ingen af delene skal ske overilet, begrænser chainen begge dele efter, hvor meget PXP en konto har."
         },
         "pixa_wallet_power_info_dialog": {
             "your_voice": "Din stemme",
@@ -1533,11 +1534,14 @@ export default {
             "pxp_is_the_body_0_at_rest": "PXP er kroppen, <0>i hvile</0> — <1>vægten</1> og <2>stemmen</2>.",
             "pixa_is_one_living_being_and_pxa": "Pixa er ét levende væsen, og PXA & PXP er dets <0>krop</0> — <1>Atlas</1>, ét stof i to faser. PXP er den <2> faste fase</2>: PXA frosset 1:1 for at give væsenet <3> vægt</3> (governance) og gebyrfri båndbredde. Den er også ballasten, der retter <4>sindet</4> — witnesses vælges af staked PXP, så sindet er noget, kroppen danner om sig selv. Smelt den tilbage til flydende PXA, når du vil, over en frigivelse på tretten uger, som ingen part kan ændre.",
             "pxp_is_pxa_0_frozen_solid_0": "PXP er PXA <0>frosset fast</0> — staked én til én for at give kroppen vægt og en stemme. <1>Smelt</1> den, og den vender tilbage til flydende PXA over en frigivelse på tretten uger. Samme stof, to faser; sammen er de <2>Atlas</2>.",
-            "staking_is_not_idle_it_buys_four": "Staking er ikke passivt. Det køber fire ting — og én af dem retter i stilhed sindet.",
+            "staking_is_not_idle_it_buys_four": "Staking er ikke passivt. Det køber fem ting — og én af dem retter i stilhed sindet.",
             "unstaking_is_gradual_and_fixed_power_down": "Unstaking er gradvis og fastlagt. Lav power down, og din PXP smelter tilbage til flydende PXA i <0> tretten lige store ugentlige trancher</0> — cirka enoghalvfems dage. Takten er sat af protokollen; ingen part kan sætte den op eller ned.",
             "each_week_another_equal_slice_melts_back": "Hver uge smelter endnu en lige stor bid tilbage til flydende PXA, så din saldo bliver spendérbar i en jævn, forudsigelig stigning mod 100 %. Illustrerer planen, ikke live.",
             "pxp_is_a_nutzungs_token_a_utility": "PXP er en Nutzungs-Token — en utility token — efter FINMA's læsning af 27. marts 2025 (ref. G01518211).",
-            "it_confers_protocol_functionality_governance_and": "Den giver protokolfunktionalitet — governance og gebyrfri båndbredde — ikke et krav på Pixagram SA's indtjening eller aktiver. Deltagelse i governance er ikke en investering; at stake for at hjælpe med at drive protokollen er ikke en kollektiv investeringsordning. Afgørende er, at det at eje PXP betaler <0>ingen rente</0>: afkast kommer kun af aktiv deltagelse — at poste, stemme, kuratere — aldrig af passivt afkast. Den er ikke et betalingsmiddel og ikke et indskud — der er ingen udsteder, der skylder tilbagebetaling, og CISA finder ikke anvendelse."
+            "it_confers_protocol_functionality_governance_and": "Den giver protokolfunktionalitet — governance og gebyrfri båndbredde — ikke et krav på Pixagram SA's indtjening eller aktiver. Deltagelse i governance er ikke en investering; at stake for at hjælpe med at drive protokollen er ikke en kollektiv investeringsordning. Afgørende er, at det at eje PXP betaler <0>ingen rente</0>: afkast kommer kun af aktiv deltagelse — at poste, stemme, kuratere — aldrig af passivt afkast. Den er ikke et betalingsmiddel og ikke et indskud — der er ingen udsteder, der skylder tilbagebetaling, og CISA finder ikke anvendelse.",
+            "room_to_convert": "Råderum til at konvertere",
+            "the_more_pxp_you_hold": "Jo mere PXP du har, desto mere kan du konvertere mellem PXA og PXS hver uge. Ny PXP tæller med det samme.",
+            "your_pxp_decides_how_much": "Din PXP afgør, hvor meget du kan konvertere på syv dage: dobbelt så meget fra PXA til PXS som den anden vej."
         },
         "pixa_wallet_supra_info_dialog": {
             "mental_abstract": "Mentalt · abstrakt",
@@ -1560,13 +1564,13 @@ export default {
             "a_median_across_the_twenty_one_witnesses_rejects": "En median på tværs af de enogtyve witnesses afviser en korrupt rapportør; en median over et 84-timers vindue — tre en halv dag, målt hver time — afviser et øjebliks udsving. Dyrt at korrumpere, langsomt at manipulere: robust af konstruktion, ikke af tillid. Ingen centralbank, ingen IMF-kurv, intet BIS-feed.",
             "settlement": "Afvikling",
             "reading_haircut": "aflæsning × haircut",
-            "when_you_settle_the_atlas_is_delivered": "Når du afvikler, leveres Atlas som PXA i udførelsesøjeblikket — den aflæsning, Oracle udpegede, ganget med det gældende haircut. Ingen part griber ind; intet menneske underskriver.",
+            "when_you_settle_the_atlas_is_delivered": "Når du afvikler, leveres Atlas som PXA ~3,5 dage senere — den aflæsning, Oracle udpeger på det tidspunkt, ganget med det gældende haircut, og aldrig mere PXA, end din PXS var værd, da du bad om det. Protokollen afvikler af sig selv; intet menneske underskriver.",
             "tired_body": "Træt krop",
             "below_3": "under 3×",
             "below_the_floor_the_haircut_falls_linearly_toward": "Under gulvet falder haircuttet lineært mod nul. Afvikling leverer strengt mindre end aflæsningen — sjælen, der sandfærdigt signalerer, at kroppen er træt. Ærlighed, ikke stabilisering.",
             "viable_corridor": "Levedygtig korridor",
             "3_10": "3× – 10×",
-            "reserves_sit_at_three_to_ten_times": "Reserverne ligger på tre til ti gange den vægt, sindet udpeger. Haircuttet er lig én. Aflæsningen honoreres fuldt ud i udførelsesøjeblikket.",
+            "reserves_sit_at_three_to_ten_times": "Reserverne ligger på tre til ti gange den vægt, sindet udpeger. Haircuttet er lig én. Aflæsningen honoreres fuldt ud, dog højst med det, din PXS var værd, da du bad om det.",
             "deep_capacity": "Dyb kapacitet",
             "above_10": "over 10×",
             "the_body_simply_has_more_capacity_than": "Kroppen har ganske enkelt mere kapacitet, end den behøver; afvikling fortsætter uændret. Selve korridoren kan ændres ved konsensus.",
@@ -1606,7 +1610,7 @@ export default {
             "10_capacity": "10× kapacitet",
             "delivered": "Leveret",
             "held_back_by_haircut": "Tilbageholdt af haircut",
-            "when_you_settle_the_body_is_delivered": "Når du afvikler, leveres kroppen som PXA i udførelsesøjeblikket — et beløb lig den oracle-udledte vægt ganget med haircuttet. Derfor er ”underliggende” det forkerte ord: et underliggende aktiv forudsætter to adskilte aktiver, en ting og et derivat på den. Men supraen og atlasset er ikke to ting. De er én krop set i to registre — kroppen er, hvad den er; supraen er det, sindet siger, at kroppen bør projicere. Bevidstheden er ikke noget, kroppen ejer. Den er kroppen, vågen.",
+            "when_you_settle_the_body_is_delivered": "Når du afvikler, leveres kroppen som PXA i udførelsesøjeblikket — et beløb lig den oracle-udledte vægt ganget med haircuttet, og aldrig mere, end det var, da du bad om det. Derfor er ”underliggende” det forkerte ord: et underliggende aktiv forudsætter to adskilte aktiver, en ting og et derivat på den. Men supraen og atlasset er ikke to ting. De er én krop set i to registre — kroppen er, hvad den er; supraen er det, sindet siger, at kroppen bør projicere. Bevidstheden er ikke noget, kroppen ejer. Den er kroppen, vågen.",
             "no_monetary_mechanism_removes_risk_a_stablecoin_concentrates": "Ingen monetær mekanisme fjerner risiko. En fiat-reservemønt koncentrerer den i denne reserves integritet og en udsteders solvens. Supraen flytter den risiko over på den kreative økonomis volatilitet — Atlas' varians — og konsensus-integritet — witness-kompassets soliditet — og styrer den derefter i det åbne gennem overkollateralisering og et ikke-forsvarende haircut i stedet for at skjule den bag et forsvaret tal.",
             "body_at_the_weight": "Krop på {{label}} af vægten",
             "pixa_supra_pxs": "Pixa Supra · PXS",
@@ -1646,7 +1650,9 @@ export default {
             "fiat_is_itself_a_living_being_its": "Fiat er selv et levende væsen — med sit eget sind, sin egen krop og sjæl. Det er supraen også, og den er et andet væsen, med adskilte organer, på sit eget stofskifte. En fiat-reservemønt er <0> tæt koblet</0> til fiat: den deler fiats krop (et krav på en reserve) og fiats sind (en fiat-enhed), så når fiats grundlag vakler, vakler den også. Supraen er <1>afkoblet</1> — ingen fælles reference, ingen fælles sikkerhedsstillelse, ingen værdioverførsel.",
             "two_grammars_that_dont_translate_the_words": "To grammatikker, der ikke lader sig oversætte. Ordene til venstre importerer fiat-reservemønternes ramme; ordene til højre er de eneste, der beskriver supraen uden at forvride den. Det er den sikreste prøve: hvis den højre grammatik passer, og den venstre ikke kan, er det en supracoin.",
             "pxs_is_a_supracoin_a_category_of": "PXS er en Big Mac-refereret supracoin — en kategori for sig, ved siden af de eksisterende.",
-            "oriented_to_an_ideal_of_purchasing_power": "Orienteret mod et ideal om købekraft, under ingen enkelt enheds kontrol; sikkerhedsgrundlaget er <0> PXA + PXP</0>, holdt af protokolmekanismen på tre til ti gange vægten og kun foranderligt ved netværkskonsensus; Oracle er et decentraliseret gitter, frit for enhver centralbank eller autoritet af BIS-klasse; prisen flyder frit, forsvares af ingen part og føjer intet udbud til noget fiat-omløb. PXS har <1>ingen udsteder og ingen tildeling til stiftere</1> — ud over de 245.098 PXS, der én gang ved genesis blev lagt ind i den nøgleløse Decentralized Pixa Fund, findes den kun, når PXA konverteres gennem protokollen, mintes aldrig efter forgodtbefindende og indløses aldrig til pari, og den betaler ingen rente. Intet refererer til banksystemet, så den bærer per konstruktion ingen bankrisiko."
+            "oriented_to_an_ideal_of_purchasing_power": "Orienteret mod et ideal om købekraft, under ingen enkelt enheds kontrol; sikkerhedsgrundlaget er <0> PXA + PXP</0>, holdt af protokolmekanismen på tre til ti gange vægten og kun foranderligt ved netværkskonsensus; Oracle er et decentraliseret gitter, frit for enhver centralbank eller autoritet af BIS-klasse; prisen flyder frit, forsvares af ingen part og føjer intet udbud til noget fiat-omløb. PXS har <1>ingen udsteder og ingen tildeling til stiftere</1> — ud over de 245.098 PXS, der én gang ved genesis blev lagt ind i den nøgleløse Decentralized Pixa Fund, findes den kun, når PXA konverteres gennem protokollen, mintes aldrig efter forgodtbefindende og indløses aldrig til pari, og den betaler ingen rente. Intet refererer til banksystemet, så den bærer per konstruktion ingen bankrisiko.",
+            "the_haircut_decides_what_it_delivers": "Haircuttet afgør, hvad en konvertering giver. Din PXP afgør, hvor meget du overhovedet kan konvertere, i begge retninger.",
+            "on_the_chain_the_haircut_starts": "Dette er tallene fra designet. På selve chainen begynder haircuttet ved omkring 2,3×, et gældsforhold på 30 %."
         },
         "pixa_wallet_keys_dialog": {
             "copy_to_clipboard": "Kopiér til udklipsholderen",
@@ -3946,7 +3952,22 @@ export default {
         "conversion_rules": {
             "each_account_converts_by_its_pxp": "På syv dage kan en konto skabe PXS svarende til {{created}} af værdien af sin PXP eller konvertere PXS svarende til {{converted}} af den. En konvertering af PXS udbetaler aldrig mere PXA, end den pågældende PXS var værd ved starten: hvis prisen på PXA falder, kommer den resterende PXS tilbage.",
             "between_start_and_limit": "Mellem {{start}} og {{limit}} gælder: jo tættere udbuddet er på grænsen, desto mindre er den del af indholdsbelønningerne, der udbetales i PXS. Betalingerne til forslag falder på samme måde og stopper ved {{limit}}.",
-            "still_waiting_at_the_hardfork": "En konvertering af PXS, der stadig venter, når hardfork {{hardfork}} starter ({{date}}), udbetales ikke i PXA: PXS kommer tilbage, når de ~3,5 dage er gået."
+            "still_waiting_at_the_hardfork": "En konvertering af PXS, der stadig venter, når hardfork {{hardfork}} starter ({{date}}), udbetales ikke i PXA: PXS kommer tilbage, når de ~3,5 dage er gået.",
+            "converting_between_pxa_and_pxs": "Konvertering mellem PXA og PXS",
+            "limit_for_new_pxs": "Grænse for ny PXS inden for syv dage, som andel af værdien af din PXP",
+            "limit_for_converted_pxs": "Grænse for konverteret PXS inden for syv dage, som andel af værdien af din PXP",
+            "closed_right_now": "Lukket lige nu",
+            "half_is_converted_at_once": "Halvdelen af PXA konverteres med det samme, fratrukket et gebyr på 5 %. Den anden halvdel forbliver låst som sikkerhedsstillelse og returneres efter ~3,5 dage, justeret efter prisen til den tid.",
+            "own_pxp_worth_more_than_your_pxs": "Din egen PXP, også den, du delegerer til andre, skal være mere værd end al den PXS, du har, inklusive den nye PXS.",
+            "only_below_the_debt_limit": "Kun muligt, så længe gældsforholdet er under {{limit}}. Det er den PXS, der er i omløb, som andel af værdien af al PXA, PXP og PXS.",
+            "the_pxa_arrives_later": "Intet gebyr. PXA ankommer efter ~3,5 dage til medianprisen fra witnesses på det tidspunkt. Når gældsforholdet er over 30 %, sænker haircuttet beløbet.",
+            "never_more_than_when_you_asked": "Du får aldrig mere PXA, end din PXS var værd, da du bad om konverteringen. Hvis prisen på PXA falder i mellemtiden, kommer den resterende PXS tilbage.",
+            "both_ways_share_one_limit": "Begge retninger deler én grænse: når du konverterer PXS til PXA, bruges den op dobbelt så hurtigt. Det, du har brugt, bliver ledigt igen efter syv til otte dage.",
+            "the_pxp_that_counts": "For denne grænse tæller din egen PXP og den PXP, der er delegeret til dig, men ikke den PXP, du delegerer til andre, eller den næste udbetaling af din power down. Ny PXP tæller med det samme.",
+            "without_pxp_you_can_still": "Af alt, hvad du kan gøre med PXS, er det kun konvertering, der kræver PXP. Uden PXP kan du stadig modtage, beholde og sende PXS og handle den mod PXA på chainens eget marked.",
+            "witnesses_can_restrict_an_account": "17 af de 21 witnesses kan begrænse en konto.",
+            "each_witness_publishes_two_lists": "Hver witness udgiver to lister, som alle kan læse. Så længe 17 af dem nævner en konto på den første liste, kan ingen værdier forlade den: ingen overførsler, konverteringer, markedsordrer eller NFT-handler. Så længe 17 nævner den på den anden liste, kan den ikke stemme.",
+            "nobody_can_take_what_it_holds": "Ingen kan tage det, kontoen ejer. Den kan stadig modtage, indløse sine belønninger og lave power up eller power down for sig selv. Når færre end 17 witnesses nævner kontoen, ophører begrænsningen senest syv dage efter."
         },
         "chain_refusals": {
             "restricted_no_value_can_leave": "@{{account}} står på witnesses' sortliste for overførsler: ingen værdier kan forlade kontoen.",
